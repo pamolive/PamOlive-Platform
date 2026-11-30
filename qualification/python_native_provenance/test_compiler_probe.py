@@ -42,7 +42,13 @@ class CompilerProbeTests(TestCase):
                 self.cwd / "new.o",
             ),
         )
-        for flags in (["-x", "c++"], ["-fplugin=extension.so"], ["@flags"], ["-MF", "new.d"]):
+        for flags in (
+            ["-x", "c++"],
+            ["-fplugin=extension.so"],
+            ["@flags"],
+            ["-MF", "new.d"],
+            ["-ffile-prefix-map=/tmp/build=/arbitrary"],
+        ):
             with self.subTest(flags=flags), self.assertRaises(probe.ProbeError):
                 probe.parse_invocation([*flags, *base], self.cwd)
         for changed in (base[:-1] + ["../outside.o"], base[:-1] + ["main.o"]):
@@ -104,6 +110,7 @@ class CompilerProbeTests(TestCase):
             self.assertEqual(argv[0], probe.GCC)
             self.assertEqual(argv[1:5], arguments)
             self.assertEqual(cwd, self.cwd)
+            self.assertEqual(argv[5], f"-ffile-prefix-map={self.cwd}=.")
             self.assertEqual(argv[-2:], ["-MT", "pamolive-provenance"])
             self.assertIn("-MD", argv)
             Path(argv[argv.index("-MF") + 1]).write_bytes(dependency)
@@ -123,6 +130,8 @@ class CompilerProbeTests(TestCase):
         report = json.loads(receipt.read_bytes())
         self.assertEqual(report["kind"], "compile")
         self.assertEqual(report["tool"], observed_tool)
+        self.assertEqual(report["cwd"], str(self.cwd))
+        self.assertIn(f"-ffile-prefix-map={self.cwd}=.", report["argv"])
         self.assertEqual(report["source"], probe.measured(self.cwd / "main.c"))
         self.assertEqual(report["output"], probe.measured(self.cwd / "new.o"))
         self.assertEqual(report["dependency_sha256"], hashlib.sha256(dependency).hexdigest())

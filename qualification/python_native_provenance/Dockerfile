@@ -23,7 +23,14 @@ COPY --chmod=0555 qualification/python_native_provenance/compiler_probe.py /opt/
 COPY --chmod=0444 qualification/python_native_provenance/validate_observations.py ./
 USER 65534:65534
 ENV HOME=/tmp PATH=/usr/local/bin:/usr/bin:/bin PAMOLIVE_PROVENANCE_DIR=/opt/trace
-RUN --network=none CC=/opt/compiler-probe LDSHARED='/opt/compiler-probe -shared' CXX=/bin/false \
+ARG NATIVE_BUILD_SIDE=first
+ARG NATIVE_BUILD_TRIAL=0-0
+RUN --network=none set -eu; \
+    case "$NATIVE_BUILD_SIDE" in first|second) ;; *) exit 64 ;; esac; \
+    case "$NATIVE_BUILD_TRIAL" in ''|*[!0-9-]*) exit 64 ;; esac; \
+    build_tmp="/tmp/pamolive-native-$NATIVE_BUILD_SIDE"; \
+    mkdir -m 0700 "$build_tmp"; \
+    TMPDIR="$build_tmp" CC=/opt/compiler-probe LDSHARED='/opt/compiler-probe -shared' CXX=/bin/false \
     python -m pip wheel --no-cache-dir --no-index --find-links=/opt/python-inputs/sources \
     --no-binary=:all: --no-build-isolation --check-build-dependencies --no-deps --require-hashes \
     --wheel-dir /opt/wheels -r requirements-python-native-sources-linux.lock \
