@@ -13,6 +13,7 @@ from deploy.jansson_image_absence import _hash_stream, _regular_input
 from deploy.qualify_image_scan import BoundedTarInfo
 from qualification.debian_138_refresh.verify_refresh import controls
 
+SCHEMA = "pamolive.acl-runtime-inventory/1"
 VERSION = "2.4.0-1~pamolive13u1"
 ELF_SHA256 = "32d112de5fb4ec3124c7a4b859b738b45e4c4a9db3b3115f167625f082909dd1"
 SONAME = "libacl.so.1"
@@ -148,7 +149,7 @@ def inventory(source, data_file):
         "acl_missing_abi",
     )
     return {
-        "schema": "pamolive.acl-runtime-inventory/1",
+        "schema": SCHEMA,
         "package_version": VERSION,
         "elf_sha256": library_hash,
         "consumers": consumers,

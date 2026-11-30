@@ -98,6 +98,78 @@ class AclConsumerRuntimeTests(TestCase):
         self.assertEqual(report["image_config_id"], IMAGE["image_id"])
         self.assertEqual(report["archive_sha256"], IMAGE["archive_sha256"])
 
+    def rootfs_report(self, report):
+        return {
+            "schema": acl.SCHEMA,
+            "image_config_id": report["image_config_id"],
+            "package_version": acl.VERSION,
+            "elf_sha256": acl.ELF_SHA256,
+            "export_sha256": "c" * 64,
+            "consumers": {
+                path: {**consumer, "direct_dependency": True, "legacy_path_imports": []}
+                for path, consumer in report["consumers"].items()
+            },
+        }
+
+    def test_rootfs_export_and_saved_archive_measure_the_same_consumers(self):
+        report = self.measure()
+        rootfs = self.rootfs_report(report)
+        self.assertNotEqual(rootfs["export_sha256"], report["archive_sha256"])
+        runtime.require_matching_rootfs(rootfs, report)
+
+    def test_rootfs_comparison_refuses_reports_with_wrong_identity_or_consumer_scope(self):
+        report = self.measure()
+        rootfs = self.rootfs_report(report)
+        extra = {**rootfs["consumers"], "/usr/bin/unreviewed": rootfs["consumers"]["/usr/bin/cp"]}
+        missing = {name: row for name, row in rootfs["consumers"].items() if name != "/usr/bin/cp"}
+        for override, reason in (
+            ({"schema": runtime.SCHEMA}, "schema"),
+            ({"image_config_id": "sha256:" + "f" * 64}, "identity"),
+            ({"elf_sha256": "f" * 64}, "identity"),
+            ({"package_version": "2.4.0-1"}, "identity"),
+            ({"consumers": extra}, "scope"),
+            ({"consumers": missing}, "scope"),
+        ):
+            with self.subTest(override=override), self.assertRaisesRegex(
+                acl.InventoryError, f"acl_consumer_rootfs_{reason}"
+            ):
+                runtime.require_matching_rootfs({**rootfs, **override}, report)
+
+    def test_rootfs_comparison_refuses_changed_consumer_metadata(self):
+        report = self.measure()
+        for override in (
+            {"direct_dependency": False},
+            {"direct_dependency": 1},
+            {"sha256": "f" * 64},
+            {"imports": []},
+            {"legacy_path_imports": ["acl_set_file@ACL_1.0"]},
+        ):
+            rootfs = self.rootfs_report(report)
+            rootfs["consumers"]["/usr/bin/cp"].update(override)
+            with self.subTest(override=override), self.assertRaisesRegex(
+                acl.InventoryError, "acl_consumer_rootfs_consumer"
+            ):
+                runtime.require_matching_rootfs(rootfs, report)
+
+    def test_cli_checks_rootfs_before_creating_the_archive_receipt(self):
+        report = self.measure()
+        rootfs = self.rootfs_report(report)
+        rootfs["consumers"]["/usr/bin/cp"]["imports"] = []
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            input_path = root / "rootfs.json"
+            input_path.write_text(gate.canonical(rootfs), encoding="ascii")
+            output = root / "report.json"
+            args = ["acl_consumer_runtime", "--bundle", str(root), "--revision", IMAGE["revision"],
+                    "--rootfs-report", str(input_path), "--output", str(output)]
+            with (
+                patch("sys.argv", args),
+                patch.object(runtime, "inspect_bundle", return_value=report),
+                self.assertRaisesRegex(SystemExit, "acl_consumer_rootfs_consumer"),
+            ):
+                runtime.main()
+            self.assertFalse(output.exists())
+
     def test_pinned_python_relocatable_has_no_runtime_program_headers(self):
         path = runtime.PYTHON_OBJECT
         ident = b"\x7fELF\x02\x01\x01" + b"\x00" * 9

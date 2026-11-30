@@ -393,7 +393,7 @@ jobs:
             --archive "$acl_snapshot" --image-config-id "$config_id" > "$proof/acl-runtime.json"
           timeout --signal=TERM --kill-after=5s 180s python -B -m deploy.acl_consumer_runtime \
             --bundle "$RUNNER_TEMP/pamolive-qualified-image" --revision "$GITHUB_SHA" \
-            --output "$proof/acl-consumers-image.json"
+            --rootfs-report "$proof/acl-runtime.json" --output "$proof/acl-consumers-image.json"
           timeout --signal=TERM --kill-after=5s 180s \
             python -B -m qualification.python_native_provenance.verify_image \
             --bundle "$RUNNER_TEMP/pamolive-qualified-image" --revision "$GITHUB_SHA" \

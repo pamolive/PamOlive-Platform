@@ -199,14 +199,38 @@ def inspect_bundle(bundle, revision):
     return inspect_facts(facts, metadata)
 
 
+def require_matching_rootfs(rootfs, report):
+    """Cross-check native consumers measured from the independent rootfs export."""
+    acl.need(isinstance(rootfs, dict) and rootfs.get("schema") == acl.SCHEMA
+             and report.get("schema") == SCHEMA, "acl_consumer_rootfs_schema")
+    acl.need(rootfs.get("image_config_id") == report["image_config_id"]
+             and rootfs.get("package_version") == acl.VERSION
+             and rootfs.get("elf_sha256") == acl.ELF_SHA256,
+             "acl_consumer_rootfs_identity")
+    exported = rootfs.get("consumers")
+    consumers = report["consumers"]
+    acl.need(isinstance(exported, dict) and exported.keys() == consumers.keys(),
+             "acl_consumer_rootfs_scope")
+    for path, archive in consumers.items():
+        observed = exported[path]
+        acl.need(isinstance(observed, dict) and observed.get("direct_dependency") is True
+                 and observed.get("sha256") == archive["sha256"]
+                 and observed.get("imports") == archive["imports"]
+                 and observed.get("legacy_path_imports") == [],
+                 "acl_consumer_rootfs_consumer")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--rootfs-report", type=Path, help="Independent ACL rootfs inventory")
     args = parser.parse_args()
     try:
         report = inspect_bundle(args.bundle, args.revision)
+        if args.rootfs_report is not None:
+            require_matching_rootfs(gate.read_json(args.rootfs_report, 128 * 1024), report)
         descriptor = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "w", encoding="ascii", newline="\n") as stream:
             stream.write(gate.canonical(report) + "\n")
