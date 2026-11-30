@@ -1,4 +1,4 @@
-name: OpenSSL Trixie DANE candidate qualification
+name: OpenSSL Trixie full advisory qualification
 
 on:
   push:
@@ -16,12 +16,13 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           persist-credentials: false
-      - name: Verify the DANE source receipt contract
+      - name: Verify historical and current source contracts
         shell: bash
         run: |
           PYTHONPATH="$GITHUB_WORKSPACE/deploy/krb5-remediation" \
-            python3 -B -m unittest qualification.openssl_trixie_backport.test_check
-      - name: Rebuild Debian OpenSSL and qualify the same native ABI and TLS runtime
+            python3 -B -m unittest qualification.openssl_trixie_backport.test_check \
+              qualification.openssl_trixie_backport.advisory_20261124.test_source_plan
+      - name: Rebuild Debian OpenSSL and qualify native ABI and TLS
         shell: bash
         run: |
           set -euo pipefail
@@ -37,7 +38,7 @@ jobs:
             | tar -x -C "$context" --no-same-owner
           docker build --platform linux/amd64 --no-cache --progress plain \
             --target openssl-trixie-backport-evidence --output "type=local,dest=$evidence" \
-            --file "$context/qualification/openssl_trixie_backport/Dockerfile" "$context"
+            --file "$context/qualification/openssl_trixie_backport/advisory_20261124/Dockerfile" "$context"
           cmp <(find "$evidence" -mindepth 1 -printf '%f\n' | LC_ALL=C sort) - <<'EXPECTED'
           buildinfo
           candidate.json
