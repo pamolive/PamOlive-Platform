@@ -285,7 +285,14 @@ def record(arguments, cwd, trace, environment):
         suffix = ".d" if kind == "compile" else ".map"
         auxiliary = Path(work) / ("result" + suffix)
         capture_flags = (
-            ["-MD", "-MF", str(auxiliary), "-MT", "pamolive-provenance"]
+            [
+                f"-ffile-prefix-map={cwd}=.",
+                "-MD",
+                "-MF",
+                str(auxiliary),
+                "-MT",
+                "pamolive-provenance",
+            ]
             if kind == "compile"
             else ["-Wl,-Map," + str(auxiliary)]
         )
@@ -324,7 +331,10 @@ def main():
     try:
         require(sys.platform == "linux", "linux_required")
         cwd = Path.cwd().resolve(strict=True)
-        require(cwd != BUILD_ROOT and cwd.is_relative_to(BUILD_ROOT), "build_directory")
+        require(
+            cwd != BUILD_ROOT and cwd.is_relative_to(BUILD_ROOT) and PATH_WORD.fullmatch(str(cwd)),
+            "build_directory",
+        )
         trace = Path(os.environ.get("PAMOLIVE_PROVENANCE_DIR", str(TRACE_ROOT)))
         require(trace == TRACE_ROOT and trace.resolve(strict=True) == trace, "trace_directory")
         info = trace.stat(follow_symlinks=False)
