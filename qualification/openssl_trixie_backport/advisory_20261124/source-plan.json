@@ -1,0 +1,124 @@
+{
+  "additional_source_qualification_sha256": "1973392f6e3f7186bada92df7e8dec96d5f41892c4aa981ea2952ef5c4e7b1f7",
+  "dane_source_identical": true,
+  "local_backport_package_version": "3.5.9-1~deb13u1+pamolive4",
+  "rows": [
+    {
+      "advisory": "CVE-2026-88823",
+      "commit": "159e1de0c448d7b9f09ad768c8e141def4aa1eb4",
+      "previous_pin_verified": true,
+      "projection_sha256": "f2e8cec97a1545498c4edec70fba6d7271a31d26f51aadaa17b8cc499f11ac29",
+      "target_paths": [
+        "providers/implementations/ciphers/cipher_aes_gcm_siv.c",
+        "providers/implementations/ciphers/cipher_aes_gcm_siv_hw.c"
+      ],
+      "upstream_patch_sha256": "a945077c0a978dbfe5af5e4f7174a2151466547f8fb94562f395baa7b6b7c147"
+    },
+    {
+      "advisory": "CVE-2026-107496",
+      "commit": "a0051cfe699bf5a047bc1c4faef65f80f7987366",
+      "previous_pin_verified": true,
+      "projection_sha256": "fb9bf0bb7439e01fa4d6b74705d1b54d18e3b5b1ad149a31790fdac72c70a166",
+      "target_paths": [
+        "crypto/ec/ec_key.c"
+      ],
+      "upstream_patch_sha256": "77d3759d279c71af59629c4a0fa82d8272a099762f2fa9e3f66d7ca5ed544157"
+    },
+    {
+      "advisory": "CVE-2026-95692",
+      "commit": "257a3427aa0ef8d9dd2ef5b3e2d1c021a221b116",
+      "previous_pin_verified": true,
+      "projection_sha256": "b48459c4fd2a2e953a5467e30ab1c89f25674d41d0c9af7d64c1044e1f136c62",
+      "target_paths": [
+        "providers/implementations/ciphers/cipher_aes_gcm_siv.c"
+      ],
+      "upstream_patch_sha256": "0e328604c0038de6629a29322ae5f02d2f5f5128c2625b57ca64262efab99e05"
+    },
+    {
+      "advisory": "CVE-2026-95691",
+      "commit": "f6244675833e097c2429a40d1b206d95385bd42f",
+      "previous_pin_verified": true,
+      "projection_sha256": "3b182fe6294b41935bccf3133cfa2c86a5cc752d6e3574f30cfd969b3373c708",
+      "target_paths": [
+        "include/internal/quic_strm_reas.h",
+        "ssl/quic/quic_rstream.c",
+        "ssl/quic/quic_strm_reas.c"
+      ],
+      "upstream_patch_sha256": "93d8e82fdc995172a6d5cc6952491658106191bd5ac221d34596adbddfcd1afe"
+    },
+    {
+      "advisory": "CVE-2026-107493",
+      "commit": "c8f6d04f8e6d40b1bf83334e4a2ec9daf5943a3d",
+      "previous_pin_verified": true,
+      "projection_sha256": "55d871e8cf445de92d9b37d931721c985516d841d84cf04679c626e224d6eec1",
+      "target_paths": [
+        "crypto/pem/pem_info.c"
+      ],
+      "upstream_patch_sha256": "6176d694ac38251bfa4e11198d002d8720f9efb05deffb35703adb93be6173e1"
+    },
+    {
+      "advisory": "CVE-2026-124709",
+      "commit": "f3acb0a3328046741479482c51cec815839e1b05",
+      "previous_pin_verified": true,
+      "projection_sha256": "2e24213ed33ee71044e15a5639c0a97cfbccf72514b26e6f7a707aa69af84bea",
+      "target_paths": [
+        "ssl/quic/quic_stream_map.c"
+      ],
+      "upstream_patch_sha256": "d52a6af23bc966daaa9eded816a392d429a67bb76faafd922f4c4cf35a9349f4"
+    },
+    {
+      "advisory": "CVE-2026-121482",
+      "commit": "468c287cf451a834b370b69ab321b8ffdfac23aa",
+      "previous_pin_verified": true,
+      "projection_sha256": "c1cd7f81cb9599ed6b0463afd1f091d2698aff3e10633d906722cea39e9b42c9",
+      "target_paths": [
+        "crypto/x509/x509_vfy.c"
+      ],
+      "upstream_patch_sha256": "6bdbb111a7ce640e42c558aaf912fe19b3770aa9afc7c8c5a0d36d20dcb2d5e9"
+    },
+    {
+      "advisory": "CVE-2026-107494",
+      "commit": "734c6cd7444bdbf589bfec917e47598c1b21ddd3",
+      "parent": "d27e958231a41a03b12e44fde2ad85d12e91971a",
+      "previous_pin_verified": false,
+      "projection_sha256": "74b089fc3cb3e4bd169e87bc61bbed57a1d2524edcfc5b9fc1c5870b933f60d0",
+      "signature_status": "unsigned",
+      "target_paths": [
+        "include/internal/quic_channel.h",
+        "ssl/quic/quic_channel.c",
+        "ssl/quic/quic_channel_local.h"
+      ],
+      "upstream_patch_sha256": "c1726a50d589b2dc289727865c184382c2bd846733ddb139427062713ebeb5bd"
+    },
+    {
+      "advisory": "CVE-2026-84786",
+      "commit": "1ad851363d5b8588b0d40edcc045fd633e93f0c2",
+      "parent": "06e65eb6e1e3ea53603ecf60dec62cf187dc4982",
+      "previous_pin_verified": false,
+      "projection_sha256": "4f1e1a73a70be64ad40aca4908eda5bc0eee969c7b17e33ce8f41d3f76e86002",
+      "signature_status": "unsigned",
+      "target_paths": [
+        "crypto/x509/x509_vfy.c"
+      ],
+      "upstream_patch_sha256": "ba6d7ad89dc2bb79a236cfc3ce3168f40b97b687f4ae2c8838ec116987ad30b9"
+    },
+    {
+      "advisory": "CVE-2026-84785",
+      "commit": "7a14b6e410c881365881596231ea6f88e7d27c6e",
+      "projection_sha256": "192a89d07c9862fdb364413cad6ebaba6cbe51cd82925b5848df627ab7ae8a64",
+      "target_paths": [
+        "include/internal/quic_strm_reas.h",
+        "ssl/quic/quic_strm_reas.c"
+      ],
+      "upstream_capture": "production changes in commit file records, exact official Git blobs checked"
+    }
+  ],
+  "source_materials_sha256": "2847f1ef338ec8a27262fb919925f873cfcc61379bb7d3d50da015f34b8b8713",
+  "source_qualification_sha256": "087bc4a09c698f168bde733dbd6026355d0271155f98472a471bbd5842609247",
+  "verified_advisory_scope": [
+    "CVE-2026-84785",
+    "CVE-2026-84786",
+    "CVE-2026-107494",
+    "CVE-2026-121482"
+  ]
+}

@@ -4,6 +4,9 @@
 *.gz binary
 *.sh text eol=lf
 *.patch text eol=lf
+qualification/openssl_trixie_backport/dane.patch whitespace=-blank-at-eol
+# Preserve byte-exact upstream unified-diff context.
+qualification/openssl_trixie_backport/advisory_20261124/patches/*.patch whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
 Dockerfile text eol=lf
 # Preserve mandatory unified-diff context spaces and upstream tab indentation.
 deploy/freerdp-jansson-compat.patch whitespace=-blank-at-eol,-space-before-tab
