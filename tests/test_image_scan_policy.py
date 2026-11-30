@@ -131,12 +131,21 @@ class ImageScanPolicyTests(TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((source_root / path).read_bytes())
             evidence.append({"path": path, "sha256": digest})
+        patch_path = "deploy/expat-remediation/CVE-2026-137992.patch"
+        (self.repo / patch_path).write_bytes((source_root / patch_path).read_bytes())
         self.policy["findings"] = [{
             **template, "fingerprint": key, "finding": finding,
             "disposition": "fixed_by_backport", "conditions": [gate.EXPAT_CONDITION],
             "local_evidence": evidence,
             "vendor_evidence": [finding["data_source"], gate.EXPAT_RELEASE_NOTES],
         } for key, finding in gate.high_groups(self.os, "os").items()]
+        backport = next(entry for entry in self.policy["findings"]
+                        if entry["finding"]["vulnerability_id"] == "CVE-2026-137992")
+        backport["vendor_evidence"][1] = gate.EXPAT_BACKPORT_COMMITS["CVE-2026-137992"]
+        backport["local_evidence"] = [*evidence, {
+            "path": patch_path, "sha256": gate.hash_file(source_root / patch_path),
+        }]
+        return backport
 
     def expat_archive_for_scan(self, audit=b"synthetic source evidence", dpkg_status=None):
         def mutate(proof, files):
@@ -154,8 +163,8 @@ class ImageScanPolicyTests(TestCase):
             config = tar.extractfile("config.json").read()
         return archive, image_id, config
 
-    def test_expat_rebuild_checks_all_four_findings_against_archive_and_sbom(self):
-        self.expat_scan_entries()
+    def test_expat_rebuild_checks_all_reviewed_findings_against_archive_and_sbom(self):
+        backport = self.expat_scan_entries()
         archive, self.config_id, self.config = self.expat_archive_for_scan()
         target = self.os["source"]["target"]
         target.update(imageID=self.config_id, config=base64.b64encode(self.config).decode())
@@ -182,10 +191,8 @@ class ImageScanPolicyTests(TestCase):
             result = self.evaluate(archive=archive, archive_sha256=report["archive_sha256"])
             self.assertTrue(result["passed"])
             self.assertFalse(result["all_findings_clear"])
-            self.assertEqual(len(result["decisions"]), 4)
-            unresolved = copy.deepcopy(self.os["matches"][0])
-            unresolved["vulnerability"].update(id="CVE-2026-137992")
-            self.os["matches"].append(unresolved)
+            self.assertEqual(len(result["decisions"]), 5)
+            self.policy["findings"].remove(backport)
             with self.subTest("the new local backport needs its own review"):
                 result = self.evaluate(archive=archive, archive_sha256=report["archive_sha256"])
                 self.assertFalse(result["passed"])
@@ -195,7 +202,16 @@ class ImageScanPolicyTests(TestCase):
                 self.assertEqual(
                     result["blockers"][0]["finding"]["vulnerability_id"], "CVE-2026-137992",
                 )
-            self.os["matches"].pop()
+            self.policy["findings"].append(backport)
+            vendor = backport["vendor_evidence"]
+            backport["vendor_evidence"] = [vendor[0], gate.EXPAT_RELEASE_NOTES]
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_rebuild_scope"):
+                self.evaluate(archive=archive, archive_sha256=report["archive_sha256"])
+            backport["vendor_evidence"] = vendor
+            patch_proof = backport["local_evidence"].pop()
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_rebuild_recipe"):
+                self.evaluate(archive=archive, archive_sha256=report["archive_sha256"])
+            backport["local_evidence"].append(patch_proof)
             with self.assertRaisesRegex(gate.ScanPolicyError, "expat_rebuild_archive"):
                 self.evaluate(archive=archive, archive_sha256="0" * 64)
             with self.assertRaisesRegex(gate.ScanPolicyError, "expat_rebuild_bundle"):

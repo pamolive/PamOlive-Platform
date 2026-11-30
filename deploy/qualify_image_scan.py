@@ -156,8 +156,14 @@ EXPAT_FIX_STATES = {
     "CVE-2026-115506": "wont-fix",
     "CVE-2026-117610": "not-fixed",
     "CVE-2026-118370": "not-fixed",
+    "CVE-2026-137992": "not-fixed",
 }
 EXPAT_RELEASE_NOTES = "https://github.com/libexpat/libexpat/blob/R_2_10_0/expat/Changes"
+EXPAT_BACKPORT_COMMITS = {
+    "CVE-2026-137992": (
+        "https://github.com/libexpat/libexpat/commit/ae1ada35c87169f48202ac37b007c27c92cc5a61"
+    ),
+}
 EXPAT_MATERIALS = "deploy/expat-remediation/materials.json"
 EXPAT_PROOFS = {
     EXPAT_MATERIALS: "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084",
@@ -1394,25 +1400,33 @@ def pruned_runtime_holds(entry, finding, *, facts, proofs):
 
 
 def expat_rebuild_holds(entry, finding, *, proofs, report):
-    from deploy.expat_image import REBUILD_VERSION
+    from deploy.expat_image import LOCAL_BACKPORT_PROOF, REBUILD_VERSION
 
     cve = finding["vulnerability_id"]
     state = EXPAT_FIX_STATES.get(cve)
+    backport_commit = EXPAT_BACKPORT_COMMITS.get(cve)
+    vendor_evidence = backport_commit or EXPAT_RELEASE_NOTES
     purl = f"pkg:deb/debian/libexpat1@{quote(REBUILD_VERSION, safe='')}"
     purl += "?arch=amd64&distro=debian-13.8&upstream=expat"
     package = {"name": "libexpat1", "type": "deb", "version": REBUILD_VERSION, "purl": purl}
-    require(state and EXPAT_RELEASE_NOTES in entry["vendor_evidence"] and finding == {
+    require(state and vendor_evidence in entry["vendor_evidence"] and finding == {
         "vulnerability_id": cve, "source_package": "expat", "scope": "os",
         "severity": "High", "distro": {"name": "debian", "version": "13.8"},
         "fix_state": state, "namespace": "debian:distro:debian:13",
         "data_source": "https://security-tracker.debian.org/tracker/" + cve,
         "packages": [package],
     }, "expat_rebuild_scope")
+    expected_proofs = EXPAT_PROOFS
+    if backport_commit:
+        patch_name = f"{cve}.patch"
+        expected_proofs = EXPAT_PROOFS | {
+            f"deploy/expat-remediation/{patch_name}": LOCAL_BACKPORT_PROOF["patches"][patch_name],
+        }
     require(entry["disposition"] == "fixed_by_backport"
             and entry["conditions"] == [EXPAT_CONDITION]
             and not {"trixie_backport_receipt", "backport_inventory", "build_recipe"} & entry.keys()
             and all({"path": path, "sha256": digest} in proofs
-                    for path, digest in EXPAT_PROOFS.items()), "expat_rebuild_recipe")
+                    for path, digest in expected_proofs.items()), "expat_rebuild_recipe")
     require(report is not None, "expat_rebuild_image")
     return True
 
