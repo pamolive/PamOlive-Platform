@@ -30,8 +30,8 @@ INDEX_FILES = {
     "Packages": ("dists/stable/main/binary-amd64/Packages", 256 * 1024),
 }
 PACKAGE_FIELDS = ("Package", "Architecture", "Version", "Filename", "Size", "SHA256", "Depends")
-# This pins only the stanza authenticated by run 45163889050, for inventory.
-INVENTORY_PACKAGE_RECORD = "64e4fdd36d04a88b49b9a5a067dd42aa84814645cf5a7a6ee9775563a2b05406"
+# This pins the signed Chrome 158.0.8127.88-1 stanza for inventory only.
+INVENTORY_PACKAGE_RECORD = "246f22487ae9fd6eb4d7ed3db0446a11a9c96824d02792b697fae94890bc7e5f"
 
 
 def run_identity(env):
