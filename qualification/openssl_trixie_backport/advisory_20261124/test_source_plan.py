@@ -1,7 +1,7 @@
-from pathlib import Path
 import shutil
-from tempfile import TemporaryDirectory
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from .apply_patches import ADVISORIES, INPUTS, verified_patches
 

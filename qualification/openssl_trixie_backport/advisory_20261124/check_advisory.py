@@ -1,13 +1,11 @@
 """Record the complete advisory candidate using the historical ABI/TLS check."""
 
 import json
-from pathlib import Path
 import sys
-
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
-
 
 INPUTS = Path("/opt/openssl-inputs")
 VERSION = check.BASELINE + "+pamolive4"

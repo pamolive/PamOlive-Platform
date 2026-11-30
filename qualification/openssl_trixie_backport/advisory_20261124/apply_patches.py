@@ -1,11 +1,10 @@
 """Install the reviewed production deltas into the Debian quilt series."""
 
-from hashlib import sha256
 import json
-from pathlib import Path
 import re
 import sys
-
+from hashlib import sha256
+from pathlib import Path
 
 INPUTS = Path(__file__).resolve().parent
 PATH = rb"(?:crypto|include|providers|ssl)/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.[ch]"
