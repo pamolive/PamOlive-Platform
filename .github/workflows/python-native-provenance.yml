@@ -1,0 +1,68 @@
+name: Python extension compilation provenance lab
+
+on:
+  push:
+    branches: [agent/gcc-python-native-provenance]
+
+permissions:
+  contents: read
+
+jobs:
+  observe-native-wheels:
+    if: github.repository == 'pamolive/PamOlive-Platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - name: Verify the observer and the wheel bindings with synthetic records
+        run: >-
+          python3 -B -m unittest tests.test_python_native_provenance
+          qualification.python_native_provenance.test_compiler_probe
+          qualification.python_native_provenance.test_compare_rebuilds
+      - name: Compare two offline builds of the locked wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          context="$RUNNER_TEMP/python-native-$GITHUB_RUN_ID"
+          evidence="$RUNNER_TEMP/python-native-evidence-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -m 700 "$context"
+          test ! -e "$evidence"
+          git archive "$GITHUB_SHA" \
+            qualification/python_native_provenance \
+            deploy/python_materials.py deploy/native_inventory.py \
+            deploy/python-materials.linux-amd64.json requirements-bootstrap.lock \
+            requirements-python-runtime-linux.lock requirements-python-build-tools-linux.lock \
+            requirements-python-native-sources-linux.lock requirements-python-native-test-linux.lock \
+            | tar --extract --directory "$context" --no-same-owner
+          trial="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker build --platform=linux/amd64 --no-cache --progress=plain \
+            --build-arg NATIVE_BUILD_TRIAL="$trial" \
+            --file "$context/qualification/python_native_provenance/Dockerfile" \
+            --target evidence --output "type=local,dest=$evidence" "$context"
+          second="$RUNNER_TEMP/python-native-rebuild-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test ! -e "$second"
+          docker build --platform=linux/amd64 --progress=plain \
+            --build-arg NATIVE_BUILD_SIDE=second --build-arg NATIVE_BUILD_TRIAL="$trial" \
+            --file "$context/qualification/python_native_provenance/Dockerfile" \
+            --target evidence --output "type=local,dest=$second" "$context"
+          python3 -B "$context/qualification/python_native_provenance/compare_rebuilds.py" \
+            "$evidence" "$second" "$GITHUB_SHA" > "$second.json"
+          mv -- "$second.json" "$second/reproducibility.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: python-native-provenance-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-native-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: python-native-rebuild-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/python-native-rebuild-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 7
