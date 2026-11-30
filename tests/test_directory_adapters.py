@@ -16,6 +16,7 @@ from django.test import SimpleTestCase, override_settings
 from platform_modules.connectors.directory_adapters import (
     DirectoryFailure,
     _graph_response,
+    _GraphReader,
     _ldap_rows,
     normalize_destination,
     normalize_directory_records,
@@ -150,6 +151,35 @@ class GraphHttpsTests(SimpleTestCase):
         with self.assertRaisesMessage(DirectoryFailure, "directory_next_link_invalid"):
             self.read()
         self.assertEqual(len(self.peer.requests), 3)
+
+    def test_graph_pagination_rejects_present_but_invalid_cursor(self):
+        self.enable_group_collection()
+        user = self.user()
+        path = f"/v1.0/users/{user['id']}/memberOf"
+        for member_page in (False, True):
+            expected_requests = 3 if member_page else 2
+            for cursor in (None, "", False, 0, [], {}):
+                with self.subTest(member_page=member_page, cursor=cursor):
+                    self.peer.pages = [{"value": [user]}]
+                    if member_page:
+                        self.peer.membership_pages[path] = [
+                            {"value": [], "@odata.nextLink": cursor}
+                        ]
+                    else:
+                        self.peer.pages[0]["@odata.nextLink"] = cursor
+                    calls_before = len(self.peer.requests)
+                    with self.assertRaisesMessage(DirectoryFailure, "directory_next_link_invalid"):
+                        self.read()
+                    self.assertEqual(len(self.peer.requests) - calls_before, expected_requests)
+
+    def test_graph_realm_does_not_admit_pagination(self):
+        realm = {"value": [{"id": self.tenant}], "@odata.nextLink": None}
+        with (
+            patch.object(_GraphReader, "_request", return_value=realm) as request,
+            self.assertRaisesMessage(DirectoryFailure, "directory_realm_mismatch"),
+        ):
+            self.read()
+        request.assert_called_once()
 
     def test_membership_read_revalidates_authority_before_credentials(self):
         self.enable_group_collection()

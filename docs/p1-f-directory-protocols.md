@@ -24,6 +24,13 @@ uniquement les UUID visibles avec le jeton de lecture, avec les limites
 ou `directory_group_limit`. Les indices d'absence restent soumis à revue.
 [Microsoft Graph — appartenances directes](https://learn.microsoft.com/graph/api/user-list-memberof?view=graph-rest-1.0)
 
+Une page termine la pagination si la propriété
+`@odata.nextLink` est absente. Une valeur présente doit être une URL valide et
+rester attachée à la même collection. Les valeurs vides ou d'un autre type
+font échouer la lecture. La vérification du tenant exige une seule réponse
+et refuse la présence d'un curseur sur `/organization`.
+
+
 ## Réseau et TLS
 
 La v1 refuse toute exécution `synthetic=False`, les hôtes hors localhost/loopback/`.invalid` et toute adresse résolue non loopback, même présente dans une allowlist. Les fixtures Linux utilisent un FQDN `.invalid`, un certificat éphémère SAN correspondant et une résolution de test vers leur seule socket loopback. Aucun NAS, AD, Graph ou compte réel n'est qualifié.

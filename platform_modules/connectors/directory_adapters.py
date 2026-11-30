@@ -313,7 +313,10 @@ def _graph_response(sock, *args, deadline, **kwargs):
     return http.client.HTTPResponse(_DeadlineSocket(sock, deadline), *args, **kwargs)
 
 
-def _graph_next_target(destination, link, *, path, select):
+def _graph_next_target(destination, page, *, path, select):
+    if "@odata.nextLink" not in page:
+        return None
+    link = page["@odata.nextLink"]
     try:
         new = urlsplit(_text(link, 8192))
         origin = urlsplit(destination["endpoint"])
@@ -415,6 +418,7 @@ class _GraphReader:
             page = self._request(destination, target, secret, before_auth, deadline)
             if type(page) is not dict or type(page.get("value")) is not list:
                 raise DirectoryFailure("directory_response_invalid")
+            next_target = _graph_next_target(destination, page, path=path, select="id")
             for item in page["value"]:
                 if type(item) is not dict or not isinstance(item.get("@odata.type"), str):
                     raise DirectoryFailure("directory_response_invalid")
@@ -429,10 +433,9 @@ class _GraphReader:
                 if len(groups) == MAX_GROUPS:
                     return sorted(groups), request_count, "directory_group_limit"
                 groups.add(group_id)
-            link = page.get("@odata.nextLink")
-            if not link:
+            if next_target is None:
                 return sorted(groups), request_count, None
-            target = _graph_next_target(destination, link, path=path, select="id")
+            target = next_target
         return sorted(groups), budget, "graph_group_request_budget"
 
     def pages(self, destination, secret, before_auth, deadline):
@@ -445,7 +448,7 @@ class _GraphReader:
             or type(realm.get("value")) is not list
             or len(realm["value"]) != 1
             or realm["value"][0] != {"id": expected}
-            or realm.get("@odata.nextLink")
+            or "@odata.nextLink" in realm
         ):
             raise DirectoryFailure("directory_realm_mismatch")
         self.identity = {"realm_id": expected}
@@ -462,6 +465,7 @@ class _GraphReader:
             page = self._request(destination, target, secret, before_auth, deadline)
             if type(page) is not dict or type(page.get("value")) is not list:
                 raise DirectoryFailure("directory_response_invalid")
+            next_target = _graph_next_target(destination, page, path=user_path, select=user_select)
             rows = []
             limitation = (
                 "graph_direct_groups_only" if collect_groups
@@ -484,11 +488,10 @@ class _GraphReader:
                     if limit:
                         limitations.add(limit)
                 rows.append({**row, "accountEnabled": row.get("accountEnabled"), "groups": groups})
-            next_link = page.get("@odata.nextLink")
-            yield rows, bool(next_link), tuple(sorted(limitations))
-            if not next_link:
+            yield rows, next_target is not None, tuple(sorted(limitations))
+            if next_target is None:
                 return
-            target = _graph_next_target(destination, next_link, path=user_path, select=user_select)
+            target = next_target
 
 
 def _one(attributes, name):
