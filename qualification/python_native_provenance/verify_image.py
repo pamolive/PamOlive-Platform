@@ -5,8 +5,8 @@ import re
 import tarfile
 from pathlib import Path
 
+from deploy import embedded_openssl, qualified_image
 from deploy import python_materials as materials
-from deploy import qualified_image
 from deploy import qualify_image_scan as gate
 from qualification.python_native_provenance import validate_observations as compiler
 
@@ -15,12 +15,12 @@ SITE_PACKAGES = "/usr/local/lib/python3.12/site-packages/"
 BUILD = PREFIX + "compiler-build.json"
 OBSERVATIONS = PREFIX + "compiler-observations.json"
 DERIVED = PREFIX + "derived-manifest.json"
-INPUTS = PREFIX + "python-materials.linux-amd64.json"
+INPUTS = embedded_openssl.MANIFEST
 EXTENSIONS = frozenset(
     SITE_PACKAGES + path for paths in materials.SO_PATHS.values() for path in paths
 )
 RECEIPTS = frozenset({BUILD, OBSERVATIONS, DERIVED, INPUTS})
-READ_PATHS = RECEIPTS | EXTENSIONS
+READ_PATHS = RECEIPTS | EXTENSIONS | {embedded_openssl.EXTENSION}
 SCHEMA = "pamolive.python-native-image/1"
 VERSION = re.compile(r"[0-9][A-Za-z0-9.+:~\-]{0,126}\Z")
 
@@ -114,6 +114,10 @@ def main():
             read_paths=sorted(READ_PATHS), attribute_paths=sorted(READ_PATHS),
         )
         report = inspect_facts(facts, metadata, manifest, input_sha)
+        report["schema"] = embedded_openssl.RECEIPT_SCHEMA
+        report["embedded_openssl"] = embedded_openssl.inspect_facts(
+            facts, manifest, input_sha, require=compiler.require,
+        )
         with args.output.open("x", encoding="ascii", newline="\n") as stream:
             stream.write(gate.canonical(report) + "\n")
     except (KeyError, TypeError, OSError, ValueError, tarfile.TarError):

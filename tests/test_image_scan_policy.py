@@ -16,6 +16,7 @@ from urllib.parse import quote
 
 from deploy import (
     debian_refresh_inventory,
+    embedded_openssl,
     expat_image,
     glibc_trixie_materials,
     native_sbom,
@@ -26,6 +27,7 @@ from deploy import (
 from deploy import qualify_image_scan as gate
 from tests import test_expat_product as expat_test
 from tests import test_krb5_inventory as krbtest
+from tests import test_native_sbom as sbom_test
 from tests.test_native_inventory import elf as dynamic_elf
 
 
@@ -1106,6 +1108,15 @@ class ImageScanPolicyTests(TestCase):
             "io.pamolive.source.license": "AGPL-3.0-or-later"}}}
         layer = io.BytesIO()
         binary = dynamic_elf()
+        extension = binary + b"\0OpenSSL 4.0.3\0"
+        extension_sha = hashlib.sha256(extension).hexdigest()
+        self.enterContext(patch.object(embedded_openssl, "ELF_SHA256", extension_sha))
+        manifest_path = (
+            Path(__file__).resolve().parents[1] / "deploy/python-materials.linux-amd64.json"
+        )
+        input_manifest = manifest_path.read_bytes()
+        (self.repo / "deploy").mkdir()
+        (self.repo / "deploy" / manifest_path.name).write_bytes(input_manifest)
         with tarfile.open(fileobj=layer, mode="w") as layer_tar:
             member = tarfile.TarInfo("usr/bin/probe")
             member.size = len(binary)
@@ -1114,13 +1125,17 @@ class ImageScanPolicyTests(TestCase):
             alias.type = tarfile.SYMTYPE
             alias.linkname = "probe"
             layer_tar.addfile(alias)
+            for name, data in ((embedded_openssl.MANIFEST, input_manifest),
+                               (embedded_openssl.EXTENSION, extension)):
+                member = tarfile.TarInfo(name.lstrip("/"))
+                member.size = len(data)
+                layer_tar.addfile(member, io.BytesIO(data))
         config["rootfs"] = {"type": "layers", "diff_ids": [
             "sha256:" + hashlib.sha256(layer.getvalue()).hexdigest()]}
         self.config = gate.canonical(config).encode()
         self.config_id = "sha256:" + hashlib.sha256(self.config).hexdigest()
         self.os["source"]["target"].update(imageID=self.config_id,
                                            config=base64.b64encode(self.config).decode())
-        self.sbom["metadata"]["properties"][1]["value"] = self.config_id
         archive = bundle / gate.qualified_image.ARCHIVE
         config_name = self.config_id[7:] + ".json"
         manifest = [{"Config": config_name, "RepoTags": [gate.qualified_image.TAG],
@@ -1131,6 +1146,21 @@ class ImageScanPolicyTests(TestCase):
                 member = tarfile.TarInfo(name)
                 member.size = len(data)
                 output.addfile(member, io.BytesIO(data))
+        sbom_fixture = sbom_test.NativeSbomTests()
+        sbom_fixture.setUp()
+        sbom_fixture.app["components"].append(
+            {"type": "library", "name": "cryptography", "version": "50.0.2", "bom-ref": "wheel"},
+        )
+        self.sbom = native_sbom.merge(
+            sbom_fixture.app, sbom_fixture.manifest, sbom_fixture.report,
+            image_digest=self.config_id, image_digest_kind="image_config",
+            input_hashes={**sbom_fixture.hashes, "python-native": "b" * 64},
+            python_native_report={
+                "schema": embedded_openssl.RECEIPT_SCHEMA,
+                "image_config_id": self.config_id, "archive_sha256": gate.hash_file(archive),
+                "product_image_measured": True, "embedded_openssl": embedded_openssl.identity(),
+            },
+        )
         def write(path, value):
             path.write_bytes((gate.canonical(value) + "\n").encode())
             return gate.hash_file(path)
@@ -1193,6 +1223,8 @@ class ImageScanPolicyTests(TestCase):
                 {"path": "/usr/bin/probe", "type": "elf", "class": 64, "machine": 62,
                  "sha256": hashlib.sha256(binary).hexdigest()},
                 {"path": "/usr/bin/probe-alias", "type": "symlink", "target": "probe"},
+                {"path": embedded_openssl.EXTENSION, "type": "elf", "class": 64, "machine": 62,
+                 "sha256": extension_sha},
             ],
         )
         self.assertFalse(inventory["build_verified"])
@@ -1212,6 +1244,7 @@ class ImageScanPolicyTests(TestCase):
             **inventory, "schema": "pamolive.image-elf-inventory.v2",
             "elf_linkage": {
                 hashlib.sha256(binary).hexdigest(): {"status": "observed", "needed": ["libc.so.6"]},
+                extension_sha: {"status": "observed", "needed": ["libc.so.6"]},
             },
         })
         too_small = self.repo / "limited-inventory.json"
@@ -1229,6 +1262,19 @@ class ImageScanPolicyTests(TestCase):
         with patch.object(gate, "TOOL_SHA256", scanner_sha):
             self.assertEqual(gate.main(collision), 1)
         self.assertEqual(inventory_path.read_bytes(), same_inventory)
+
+        embedded = self.sbom["components"].pop()
+        write(self.repo / "compiled-sbom.json", self.sbom)
+        missing = list(args)
+        missing[missing.index("--output") + 1] = str(self.repo / "missing-embedded.json")
+        with patch.object(gate, "TOOL_SHA256", scanner_sha):
+            self.assertEqual(gate.main(missing), 1)
+        self.assertEqual(
+            gate.read_json(self.repo / "missing-embedded.json")["error"],
+            "embedded_openssl_sbom_component",
+        )
+        self.sbom["components"].append(embedded)
+        write(self.repo / "compiled-sbom.json", self.sbom)
 
         scanner.write_bytes(b"tampered synthetic release")
         changed = list(blocked)

@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
+from deploy import embedded_openssl
 from deploy import native_sbom as sbom
 
 
@@ -87,6 +88,41 @@ class NativeSbomTests(TestCase):
         original = self.merge()["serialNumber"]
         self.hashes["report"] = "e" * 64
         self.assertNotEqual(self.merge()["serialNumber"], original)
+
+    def test_embedded_openssl_binds_the_wheel_to_the_archive(self):
+        self.app["components"].append(
+            {"type": "library", "name": "cryptography", "version": "50.0.2", "bom-ref": "wheel"},
+        )
+        self.app["dependencies"].append({"ref": "wheel", "dependsOn": ["original-ref"]})
+        self.hashes["python-native"] = "e" * 64
+        archive = "f" * 64
+        observation = embedded_openssl.identity()
+        report = {
+            "schema": embedded_openssl.RECEIPT_SCHEMA,
+            "image_config_id": "sha256:" + "d" * 64, "archive_sha256": archive,
+            "product_image_measured": True, "embedded_openssl": observation,
+        }
+        result = self.merge(image_digest_kind="image_config", python_native_report=report)
+        node = next(item for item in result["components"]
+                    if item["bom-ref"] == embedded_openssl.REF)
+        self.assertEqual(node["purl"], "pkg:generic/openssl@4.0.3")
+        self.assertNotIn("hashes", node)
+        self.assertEqual(result["components"][1]["purl"], "pkg:pypi/cryptography@50.0.2")
+        self.assertNotIn("purl", self.app["components"][1])
+        edge = next(item for item in result["dependencies"] if item["ref"] == "wheel")
+        self.assertEqual(edge["dependsOn"], ["original-ref", embedded_openssl.REF])
+        with self.assertRaisesRegex(sbom.SbomError, "embedded_openssl_sbom_archive"):
+            embedded_openssl.verify_sbom(result, observation, "b" * 64, require=sbom.require)
+        with self.assertRaisesRegex(sbom.SbomError, "embedded_openssl_observation"):
+            self.merge(image_digest_kind="image_config", python_native_report=report | {
+                "embedded_openssl": observation | {"extension_sha256": "a" * 64},
+            })
+        self.app["components"][1]["purl"] = "pkg:npm/cryptography@50.0.2"
+        with self.assertRaisesRegex(sbom.SbomError, "embedded_openssl_owner"):
+            self.merge(image_digest_kind="image_config", python_native_report=report)
+        result["services"] = [{"bom-ref": "wheel", "name": "another-service"}]
+        with self.assertRaisesRegex(sbom.SbomError, "embedded_openssl_owner_ref"):
+            embedded_openssl.verify_sbom(result, observation, archive, require=sbom.require)
 
     def test_invalid_image_tag_or_digest_fails(self):
         for value in ("latest", "host.invalid/image:latest", "sha256:short", "sha256:" + "A" * 64):

@@ -425,7 +425,12 @@ jobs:
           # Same qualified archive/image; Expat evidence never suppresses the existing scans.
           python -m deploy.expat_image --archive "$RUNNER_TEMP/pamolive-qualified-image/pamolive-linux-amd64.tar" --image-id "$config_id" --output "$proof/expat-image.json"
           timeout --signal=TERM --kill-after=15s 120s docker run --rm --pull never --no-healthcheck --user "$(id -u):$(id -g)" --network none --cpus 1 --memory 512m --memory-swap 512m --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -I -B -S /usr/local/libexec/pamolive-expat4/verify_runtime.py /proof/expat-runtime
-          python -m deploy.native_sbom --app-sbom "$proof/application.cdx.json" --native-manifest "$proof/native-manifest.json" --native-report "$proof/native-report.json" --expat-report "$proof/expat-image.json" --debian-report "$proof/debian-runtime-image.json" --acl-report "$proof/acl-consumers-image.json" --image-digest-kind image_config --image-digest "$config_id" --output "$proof/combined.cdx.json"
+          python -m deploy.native_sbom --app-sbom "$proof/application.cdx.json" \
+            --native-manifest "$proof/native-manifest.json" --native-report "$proof/native-report.json" \
+            --expat-report "$proof/expat-image.json" --debian-report "$proof/debian-runtime-image.json" \
+            --acl-report "$proof/acl-consumers-image.json" \
+            --python-native-report "$proof/python-native-image.json" \
+            --image-digest-kind image_config --image-digest "$config_id" --output "$proof/combined.cdx.json"
       - name: Exercise Jansson differential and receive exact-image absence DATA
         timeout-minutes: 15
         shell: bash

@@ -125,6 +125,20 @@ du SDK et les cartes du lien restent des observations du constructeur.
 Ce reçu dépend de l'intégrité du runner, du SDK et des backends. Il n'accorde
 aucune décision dans la politique de scan GCC.
 
+Le reçu `pamolive.python-native-image/2` mesure également l’OpenSSL statique
+embarqué dans la roue `cryptography`. Le contrôle compare le manifeste
+installé et l’ELF à la roue épinglée, lit les dépendances directes de l’ELF
+et vérifie le marqueur de version. Le SBOM relie le composant OpenSSL à
+`cryptography` et conserve les empreintes de la roue et de son ELF.
+Le qualificateur relit ces éléments depuis l’archive à scanner. Il refuse
+un composant absent, dupliqué ou associé à une autre roue ou archive.
+
+Le composant embarqué dispose de son propre PURL et CPE. Les paquets
+OpenSSL Debian conservent leurs identités. Lors d’une mise à jour de
+`cryptography`, vérifier la nouvelle roue et son ELF avant d’actualiser
+les empreintes et la version d’OpenSSL. Les reçus historiques restent
+vérifiables avec le code de leur commit.
+
 Upstream inspection and additional role copies use their checked buffer too;
 generated-wheel inspection uses exactly the buffer hashed in its per-run record.
 This avoids a hash/parse mismatch on reopening a path. A compromised runner can

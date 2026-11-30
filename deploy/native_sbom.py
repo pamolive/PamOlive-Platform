@@ -477,7 +477,7 @@ def acl_components(report, image_digest, image_digest_kind):
 
 
 def merge(app, manifest, report, *, image_digest, input_hashes, image_digest_kind="oci_manifest",
-          expat_report=None, debian_report=None, acl_report=None):
+          expat_report=None, debian_report=None, acl_report=None, python_native_report=None):
     for value in (app, manifest, report):
         bounded(value)
     require(isinstance(image_digest, str) and
@@ -490,6 +490,13 @@ def merge(app, manifest, report, *, image_digest, input_hashes, image_digest_kin
         inputs.add("debian")
     if acl_report is not None:
         inputs.add("acl")
+    if python_native_report is not None:
+        try:
+            from deploy import embedded_openssl
+        except ModuleNotFoundError:  # Direct invocation: python deploy/native_sbom.py
+            import embedded_openssl
+
+        inputs.add("python-native")
     require(isinstance(input_hashes, dict) and set(input_hashes) == inputs
             and all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
                     for value in input_hashes.values()),
@@ -553,6 +560,25 @@ def merge(app, manifest, report, *, image_digest, input_hashes, image_digest_kin
     # the complete container artifact or can be used as a registry pull digest.
     if image_digest_kind == "oci_manifest":
         image["hashes"] = [{"alg": "SHA-256", "content": image_digest[7:]}]
+    if python_native_report is not None:
+        bounded(python_native_report)
+        require(isinstance(python_native_report, dict) and image_digest_kind == "image_config"
+                and python_native_report.get("schema") == embedded_openssl.RECEIPT_SCHEMA
+                and python_native_report.get("image_config_id") == image_digest
+                and python_native_report.get("product_image_measured") is True
+                and re.fullmatch(r"[0-9a-f]{64}", python_native_report["archive_sha256"]),
+                "embedded_openssl_image_binding")
+        observation = python_native_report.get("embedded_openssl")
+        components.append(embedded_openssl.component(observation, require=require))
+        wheel = embedded_openssl.owner_component(original, require=require)
+        wheel.setdefault("purl", embedded_openssl.PACKAGE_PURL)
+        owner = wheel["bom-ref"]
+        dependencies = result.setdefault("dependencies", [])
+        edge = next((item for item in dependencies if item["ref"] == owner), None)
+        if edge is None:
+            edge = {"ref": owner, "dependsOn": []}
+            dependencies.append(edge)
+        edge.setdefault("dependsOn", []).append(embedded_openssl.REF)
     original.extend([image, *components])
     result.setdefault("dependencies", []).extend([
         {"ref": image_ref, "dependsOn": sorted(refs | set(roots))}, *deps])
@@ -576,10 +602,16 @@ def merge(app, manifest, report, *, image_digest, input_hashes, image_digest_kin
     if acl_report is not None:
         provenance["acl-archive-sha256"] = acl_report["archive_sha256"]
         provenance["acl-qualification-sha256"] = acl_report["qualification_sha256"]
+    if python_native_report is not None:
+        provenance["embedded-openssl-archive-sha256"] = python_native_report["archive_sha256"]
     properties.extend({"name": "pamolive:sbom:" + key, "value": value}
                       for key, value in sorted(provenance.items()))
     result["serialNumber"] = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL,
                                                        "pamolive-sbom:" + digest(provenance)))
+    if python_native_report is not None:
+        embedded_openssl.verify_sbom(
+            result, observation, python_native_report["archive_sha256"], require=require,
+        )
     validate_schema(result)
     return result
 
@@ -591,6 +623,7 @@ def main(argv=None):
     parser.add_argument("--expat-report")
     parser.add_argument("--debian-report")
     parser.add_argument("--acl-report")
+    parser.add_argument("--python-native-report")
     parser.add_argument("--image-digest-kind", choices=("oci_manifest", "image_config"),
                         default="oci_manifest")
     args = parser.parse_args(argv)
@@ -604,6 +637,7 @@ def main(argv=None):
         expat_report = None
         debian_report = None
         acl_report = None
+        python_native_report = None
         if args.expat_report:
             expat_report, expat_sha = load(args.expat_report)
             extra_hashes["expat"] = expat_sha
@@ -613,9 +647,13 @@ def main(argv=None):
         if args.acl_report:
             acl_report, acl_sha = load(args.acl_report)
             extra_hashes["acl"] = acl_sha
+        if args.python_native_report:
+            python_native_report, python_native_sha = load(args.python_native_report)
+            extra_hashes["python-native"] = python_native_sha
         result = merge(app, manifest, report, image_digest=args.image_digest,
                        image_digest_kind=args.image_digest_kind, expat_report=expat_report,
                        debian_report=debian_report, acl_report=acl_report,
+                       python_native_report=python_native_report,
                        input_hashes={"app": app_sha, "manifest": manifest_sha,
                                      "report": report_sha, **extra_hashes})
         with os.fdopen(fd, "w", encoding="utf-8") as stream:

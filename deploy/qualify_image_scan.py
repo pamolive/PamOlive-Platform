@@ -1848,11 +1848,13 @@ def main(argv=None):
                       if entry.get("disposition") in DISPOSITIONS - {"untriaged"}
                       for condition in entry.get("conditions", [])]
         from deploy import acl_consumer_runtime as acl_runtime
+        from deploy import embedded_openssl, python_materials
 
         config, facts = bound_archive_facts(
             archive, metadata, conditions, capture_elf_set=args.elf_inventory_output is not None,
             observe_elf_linkage=args.observe_elf_linkage,
-            read_paths=acl_runtime.READ_PATHS, attribute_paths=acl_runtime.ATTRIBUTES,
+            read_paths=set(acl_runtime.READ_PATHS) | set(embedded_openssl.READ_PATHS),
+            attribute_paths=set(acl_runtime.ATTRIBUTES) | {embedded_openssl.EXTENSION},
         )
         os_report, compiled, positive, sbom = (read_json(path) for path in (
             args.os_report, args.compiled_report, args.positive_report, args.compiled_sbom))
@@ -1862,6 +1864,11 @@ def main(argv=None):
                 Path(args.compiled_sbom).resolve(), "compiled_sbom_source")
         require(positive_target == "/control.cdx.json" or Path(positive_target).resolve() ==
                 control_path.resolve(), "positive_control_source")
+        manifest, manifest_sha = python_materials.load_manifest(
+            repo / "deploy/python-materials.linux-amd64.json",
+        )
+        observation = embedded_openssl.inspect_facts(facts, manifest, manifest_sha, require=require)
+        embedded_openssl.verify_sbom(sbom, observation, metadata["archive_sha256"], require=require)
         result = qualify(os_report, compiled, positive, sbom, policy,
                          config_id=metadata["image_id"], config_bytes=config, facts=facts,
                          repo=repo, archive=archive, revision=args.revision,
