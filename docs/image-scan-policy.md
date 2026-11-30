@@ -302,8 +302,15 @@ the four matching OS package groups on Debian 13.8.
 The four findings remain visible in the scan output. The archive
 checks are repeated when a matching Expat decision applies. The report
 retains its existing limits on build attestation and operational
-authority. The two local Expat patches and findings from other
-versions, builds or scan scopes require separate decisions.
+authority. The recipe now builds `2.10.0-1+pamolive3` with the authenticated upstream
+source delta for CVE-2026-137992. The package identity, source receipt
+and SBOM carry the new local revision. Its upstream version remains 2.10.0.
+The four reviewed decision entries continue to record the exact previous
+`+pamolive2` package. The reviewed archive verifier requires a matching
+reviewed revision. Qualifying the new revision requires the exact image and
+fresh review of its own package, ELF, source and scan evidence. To verify a
+historical image, use the original verifier at its recorded Git revision.
+[Upstream Expat fix](https://github.com/libexpat/libexpat/pull/1537)
 
 ### ACL command-line utilities and Cyrus SASL
 

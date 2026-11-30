@@ -153,7 +153,7 @@ def main(materials, output):
     old = read(changelog, 1024**2)
     prefix = (
         f"expat ({VERSION}) trixie; urgency=high\n\n"
-        "  * Local reconstruction of authenticated 2.10.0 plus two explicit security backports.\n\n"
+        "  * Local reconstruction of authenticated 2.10.0 plus three security backports.\n\n"
         " -- PamOlive Build <build@example.invalid>  Mon, 16 Nov 2026 00:00:00 +0000\n\n"
     ).encode()
     changelog.write_bytes(prefix + old)

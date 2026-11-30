@@ -10,13 +10,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import HERE, check_materials, material, need, read, record, sha
 
 # These are local transformations of authenticated 2.10.0, not a new upstream release.
-POLICY = "expat-2.10.0-local-two-advisory-v1"
-LOCAL_VERSION = "2.10.0-1+pamolive2"
+POLICY = "expat-2.10.0-local-three-advisory-v1"
+LOCAL_VERSION = "2.10.0-1+pamolive3"
 PATCHES = {
     "CVE-2026-124317.patch": "453f41710ea2394887a8fa5f4b3121ebce36ffb5eadcc4404de2e0dbdf204d1a",
     "CVE-2026-128241.patch": "78203c87cb0d854e3a7a6d36840e90c9370070cb2e49e36cb4ce5e01c8a974f1",
+    "CVE-2026-137992.patch": "9cd6b667103b698b540f58c4fc06ecbc2f47c8e66060bd3793eeeebc3fc0dd85",
 }
 FILE_PINS = {
+    "expat/lib/xmlparse.c": {
+        "base_sha256": "9443794afe78dfab5cccf27e803b30359a55dbf9eaadbd54297522b72356833c",
+        "post_sha256": "de5596a09109619acfa7412283c506aa09549b9a97658ef174dce7b11cd9afd6",
+    },
     "expat/lib/xmltok.c": {
         "base_sha256": "44baab2a4970749f6f29992bbbc1b3c62239ef9ec2a20de96332ef4659b9e32d",
         "post_sha256": "07dda873d9d75643f9e4a1b83878ba0230f7782966375449928387c85a62caf8",

@@ -62,3 +62,13 @@ oracles are prepared, not executed here. The old wide port stays unchanged;
 headers, old four-fix cases, H1 limits, snapshot and strict scan gates stay.
 See ADR035 for local-version lineage, UNKNOWN handling, Linux-only CLI scope,
 cooperative-build TCB and required future qualification. No advisory is closed.
+
+## Qualification candidate for CVE-2026-137992
+
+The isolated `2.10.0-1+pamolive3` candidate adds the single source hunk from
+[the verified upstream merge](https://github.com/libexpat/libexpat/commit/ae1ada35c87169f48202ac37b007c27c92cc5a61). Both source archives provide the same exact preimage.
+The local Linux build rebuilt the two `+pamolive3` packages and both CPython
+XML extensions. The narrow and wide package suites each passed 5,340 checks
+with the ABI and ordinary XML smoke controls passing. The release requires a
+separate exact product build, its complete checks and review of the new scan
+evidence.

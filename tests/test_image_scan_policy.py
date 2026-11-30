@@ -120,8 +120,11 @@ class ImageScanPolicyTests(TestCase):
                 "?arch=amd64&distro=debian-13.8&upstream=expat"
             )
         source_root = Path(__file__).resolve().parents[1]
+        proofs = {path: gate.hash_file(source_root / path) for path in gate.EXPAT_PROOFS}
+        self.enterContext(patch.object(gate, "EXPAT_PROOFS", proofs))
+        self.enterContext(patch.object(expat_image, "REVIEWED_REBUILD_VERSION", version))
         evidence = []
-        for path, digest in gate.EXPAT_PROOFS.items():
+        for path, digest in proofs.items():
             target = self.repo / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((source_root / path).read_bytes())
