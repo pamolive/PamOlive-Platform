@@ -183,6 +183,19 @@ class ImageScanPolicyTests(TestCase):
             self.assertTrue(result["passed"])
             self.assertFalse(result["all_findings_clear"])
             self.assertEqual(len(result["decisions"]), 4)
+            unresolved = copy.deepcopy(self.os["matches"][0])
+            unresolved["vulnerability"].update(id="CVE-2026-137992")
+            self.os["matches"].append(unresolved)
+            with self.subTest("the new local backport needs its own review"):
+                result = self.evaluate(archive=archive, archive_sha256=report["archive_sha256"])
+                self.assertFalse(result["passed"])
+                self.assertEqual(len(result["decisions"]), 4)
+                self.assertEqual(len(result["blockers"]), 1)
+                self.assertEqual(result["blockers"][0]["code"], "untriaged_high")
+                self.assertEqual(
+                    result["blockers"][0]["finding"]["vulnerability_id"], "CVE-2026-137992",
+                )
+            self.os["matches"].pop()
             with self.assertRaisesRegex(gate.ScanPolicyError, "expat_rebuild_archive"):
                 self.evaluate(archive=archive, archive_sha256="0" * 64)
             with self.assertRaisesRegex(gate.ScanPolicyError, "expat_rebuild_bundle"):

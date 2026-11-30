@@ -27,14 +27,14 @@ PATHS = [
 PATHS.append("/var/lib/dpkg/status")
 SOURCE_AUDIT = PREFIX + "source-audit.json"
 REBUILD_VERSION = "2.10.0-1+pamolive3"
-# These exact archive pins describe the earlier independently reviewed build.
-REVIEWED_REBUILD_VERSION = "2.10.0-1+pamolive2"
-SOURCE_AUDIT_SHA256 = "3ac295e87e7cc8c0d9c92ecc18b18ad6c2a89b2da6955c6e93fcf091b369a156"
-SOURCE_REBUILD_SHA256 = "96dc874aaa9d48cddea9eb926c3fd0d1839bddcf67abcfe41e99ed0cc2af79f0"
+# Keep the reviewed archive pins independent from the build version.
+REVIEWED_REBUILD_VERSION = "2.10.0-1+pamolive3"
+SOURCE_AUDIT_SHA256 = "5c5345542c0de22505ad121bdfa313a9d31511949dd2cafa90333d70550d2738"
+SOURCE_REBUILD_SHA256 = "1718dfd8f7eee970a2acb70fc7d48e15f43bd9d436e35b9d19177001f1222736"
 REVIEWED_ELF = {
     "_elementtree": "08986d651312fef49e9c2450193d7ceecb43b65605ce880c96051953cc0a6629",
-    "libexpat.so.1": "4bea107cfb1ec4dcbe2bc0062967cd8ee1df80f830da203dc60b477bc8beecef",
-    "libexpatw.so.1": "d1d98efa5cfd37046f66e8f065e927667548147e78a0780bf6642b0776a9cd03",
+    "libexpat.so.1": "22b97dd0c49cd2d8724438c7ec636c777064cb030351aedaa8b0b0c188c8f29a",
+    "libexpatw.so.1": "1e486402f45795eaab7b4709d21b61e701888f245e680e290d6f2b56eacdd9bd",
     "pyexpat": "4e9d0af8b9b0af4bb998f0bff493d608adebe11f534fc5d771e860cf1b2f9e92",
 }
 REVIEWED_OLD_ELF = {

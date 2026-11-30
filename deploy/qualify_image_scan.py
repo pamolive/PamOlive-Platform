@@ -164,7 +164,7 @@ EXPAT_PROOFS = {
     "deploy/expat-remediation/authenticate.py":
         "ee2fa56b745671af2e2349f663220ed16d1b6389f79c376801eed9bedbd1c803",
     "deploy/expat-remediation/source_audit.py":
-        "7a0f98e4c36ce3c7a9d3c21493986236a3db72e6aa7a9d281e781ee025e2e3a1",
+        "2ddcdffe217a85cc4ed4c9470d46c595e64bb7083abce6ece2448225e8973c0a",
 }
 EXPAT_CONDITION = {"kind": "expat_rebuild", "sha256": EXPAT_PROOFS[EXPAT_MATERIALS]}
 PERL_BASE_PROOFS = {
