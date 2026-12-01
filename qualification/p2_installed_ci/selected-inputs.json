@@ -32,11 +32,11 @@
     },
     "components/pam-trust-verifier/PAYLOAD-MANIFEST.json": {
       "bytes": 72303,
-      "sha256": "3628a50534a0bb37c142ffcee201ca3aaa232d926d13db65b552033627d1c340"
+      "sha256": "3a151d683eb1a04bcbdac78a95543a88ac1b4348f3ddfe68885cbc3e08d8f2f5"
     },
     "components/pam-trust-verifier/README.md": {
-      "bytes": 9906,
-      "sha256": "c39b79ae068887086a31604cbdc48b37d1335647f95e4e687d699b6439fdb465"
+      "bytes": 9885,
+      "sha256": "ff4c0f6e8e731380f0122a55534440207a058558edeb7a14cb5225b85a5765d6"
     },
     "components/pam-trust-verifier/fixtures/adversarial/cases/positive-complete-higher/canonical/01-body.utf8": {
       "bytes": 2599,
@@ -1399,8 +1399,8 @@
       "sha256": "af945eb3ff19ec757a00deddff197800b073be6074ff11684432e3977e232cff"
     },
     "components/pam-trust-verifier/src/pamolive_pam_trust_verifier/_api.py": {
-      "bytes": 10104,
-      "sha256": "e2cc4224d89ce10cc20dbd35d65a9cc77e15e0d6a789f4cfccee062c82af1fa6"
+      "bytes": 10252,
+      "sha256": "71bb5ac0a081a9e414c0eb3734abc9a0667f5dcede3423aaf990f5811c4dbb98"
     },
     "components/pam-trust-verifier/src/pamolive_pam_trust_verifier/_codec.py": {
       "bytes": 4356,
@@ -1419,24 +1419,24 @@
       "sha256": "b7cdaada059a2501b21d6b0fb9e0b5e97ca69fbf179bbb5cdf1d9b7250e37a61"
     },
     "components/pam-trust-verifier/tests/test_verifier.py": {
-      "bytes": 30212,
-      "sha256": "c84788ea5d60a472749765b5ab0bea1a7c1b94b8fe4300b6b411c26b7c11103f"
+      "bytes": 31140,
+      "sha256": "1699c0f67d1c58e84c97fa6ad7bbaac70383be68692bae87c25151a8249d3790"
     },
     "qualification/pam_trust_verifier/README.md": {
       "bytes": 7042,
-      "sha256": "a82cd54dbadbc2cd3732edaf80e644300fb59c4200eacfeba2ffc567d8a6d1f7"
+      "sha256": "2871231dd7ff70786d1ab4897500b827f837d9a4954f460e567cf6caee60d313"
     },
     "qualification/pam_trust_verifier/acquire_materials.py": {
       "bytes": 6373,
-      "sha256": "190666075113c2ffa50946e326a3ec80037af89cf9974ce94ceb05c63844964e"
+      "sha256": "81f0bd1059ef4789aec0ec9f997c1ddfbda37f775f21a09d5db046adbb3b875f"
     },
     "qualification/pam_trust_verifier/acquisition-plan.json": {
       "bytes": 1631,
-      "sha256": "a0108569a4480e8e966c3e081cfbe3c92c865fe818c3273a45de2375897654ba"
+      "sha256": "f309522c0a00dafc4ce52386a6bef51244e58761a8ec270929f00d02683595b9"
     },
     "qualification/pam_trust_verifier/adapter-plan.json": {
       "bytes": 4415,
-      "sha256": "16c16a0a1e8f14cb07192efc4da5a8e0fc9a8ec1b5a7cfe174057f234e8ed98b"
+      "sha256": "f1fc17be83f5137acca41632ba0d67f801efacdfdb0b9efbcca5530677a6a9cb"
     },
     "qualification/pam_trust_verifier/bounded_io.py": {
       "bytes": 6794,
@@ -1452,7 +1452,7 @@
     },
     "qualification/pam_trust_verifier/qualify_installed.py": {
       "bytes": 37164,
-      "sha256": "649ac99037fc41fa24b80fe93bd6833dd968dbdbaf879f51127d25972b5f4878"
+      "sha256": "a80f768071be320d0bbdaab06af9dd805d1cd551a1f6234d07af91f6a9126da2"
     },
     "qualification/pam_trust_verifier/requirements-bootstrap.lock": {
       "bytes": 244,
@@ -1468,7 +1468,7 @@
     },
     "qualification/pam_trust_verifier/run_pure.py": {
       "bytes": 2672,
-      "sha256": "b62b88eaae77d6a5f55b0f3c1fd49d2af1ca30d3d87c041ed540df7ddb14a3c9"
+      "sha256": "42948029a58c67644c7f54a61aa208c460c8213de5d5b1dfedf4c287e2069476"
     },
     "qualification/pam_trust_verifier/test_adapter_pure.py": {
       "bytes": 26353,

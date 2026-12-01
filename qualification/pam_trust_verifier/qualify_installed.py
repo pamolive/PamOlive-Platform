@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parent
 IO_HASH = "98233b610f2d53dfd698d0d91f61f3d3ebcb1693a847983f0472f89a885f414f"
 MATERIALS_HASH = "9984894027d99aa19b51625f1f73ee106272635120d832d7d1fede94243b9d74"
-SOURCE_MANIFEST = "3628a50534a0bb37c142ffcee201ca3aaa232d926d13db65b552033627d1c340"
+SOURCE_MANIFEST = "3a151d683eb1a04bcbdac78a95543a88ac1b4348f3ddfe68885cbc3e08d8f2f5"
 PACKAGE = "pamolive_pam_trust_verifier"
 DISTRIBUTION = "pamolive-pam-trust-verifier"
 VERSION = "0.1.0a1"

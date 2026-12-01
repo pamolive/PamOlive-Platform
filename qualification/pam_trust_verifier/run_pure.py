@@ -15,7 +15,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parent
 CODE = ROOT
 SOURCE = ROOT.parents[1] / "components/pam-trust-verifier"
-SOURCE_MANIFEST = "3628a50534a0bb37c142ffcee201ca3aaa232d926d13db65b552033627d1c340"
+SOURCE_MANIFEST = "3a151d683eb1a04bcbdac78a95543a88ac1b4348f3ddfe68885cbc3e08d8f2f5"
 attempts = {}
 
 
@@ -27,7 +27,7 @@ def refuse(*_args, **_kwargs):
 def main():
     assert (
         hashlib.sha256((SOURCE / "PAYLOAD-MANIFEST.json").read_bytes()).hexdigest()
-        == "3628a50534a0bb37c142ffcee201ca3aaa232d926d13db65b552033627d1c340"
+        == "3a151d683eb1a04bcbdac78a95543a88ac1b4348f3ddfe68885cbc3e08d8f2f5"
     )
     started = time.monotonic()
     sys.path.insert(0, str(CODE))

@@ -15,7 +15,7 @@
     },
     "entrypoint.py": {
       "bytes": 13129,
-      "sha256": "02150a10eae8d07dfac6e7918eb8f9b5f8213a975ac568185e85bbb598d1193d"
+      "sha256": "0465736ef0d9aa7662bfc4d2d0e049533e6f68444279d01a8f1b0412e40ed613"
     },
     "legacy_controller.py": {
       "bytes": 29843,
@@ -27,11 +27,11 @@
     },
     "pins.json": {
       "bytes": 1631,
-      "sha256": "e603616cd4788f12f22dc271234e49252f47b4e82b0b5e7ef8b7e19fc1594441"
+      "sha256": "feb2af8b2adee1bf223ddbbfe362811b4b45e28d51ef534d2335448d248e1b96"
     },
     "selected-inputs.json": {
       "bytes": 86630,
-      "sha256": "4cc42e3973cca72f9d542013cc7b0e01232a2e9a03272b3c5826531bff68827b"
+      "sha256": "b5959ccab1842a2e3577fc9ebacacb22c991caff57ccd0c04d7ae277c59cc7e6"
     }
   },
   "schema": "pamolive.p2-installed-ci-assets/1"

@@ -16,7 +16,7 @@
   },
   "entrypoint.py": {
     "path": "qualification/p2_installed_ci/entrypoint.py",
-    "sha256": "02150a10eae8d07dfac6e7918eb8f9b5f8213a975ac568185e85bbb598d1193d",
+    "sha256": "0465736ef0d9aa7662bfc4d2d0e049533e6f68444279d01a8f1b0412e40ed613",
     "bytes": 13129
   },
   "base-config.json": {
@@ -31,7 +31,7 @@
   },
   "qualify_installed.py": {
     "path": "qualification/pam_trust_verifier/qualify_installed.py",
-    "sha256": "649ac99037fc41fa24b80fe93bd6833dd968dbdbaf879f51127d25972b5f4878",
+    "sha256": "a80f768071be320d0bbdaab06af9dd805d1cd551a1f6234d07af91f6a9126da2",
     "bytes": 37164
   },
   "python_materials.py": {

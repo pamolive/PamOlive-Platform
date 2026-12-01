@@ -25,7 +25,7 @@
     "bounded_io.py": "98233b610f2d53dfd698d0d91f61f3d3ebcb1693a847983f0472f89a885f414f",
     "installed_tests.py": "2c769ce4814d0dbff14994f3fcc14493598064cdb48a15cb8fa3b9ba3c8f8061",
     "materials-plan.json": "9984894027d99aa19b51625f1f73ee106272635120d832d7d1fede94243b9d74",
-    "qualify_installed.py": "649ac99037fc41fa24b80fe93bd6833dd968dbdbaf879f51127d25972b5f4878",
+    "qualify_installed.py": "a80f768071be320d0bbdaab06af9dd805d1cd551a1f6234d07af91f6a9126da2",
     "requirements-bootstrap.lock": "b0a3c24adafaa80938f5a5de87790e7408bf61db711d37a02221d666cdb4d803",
     "requirements-build.lock": "0496f2e6a919f0b7391a91009453b77d9a641b5b8045593d7fa22762e6765a52",
     "requirements-runtime.lock": "2515552b7a6df614896818005840e258a184859eabac15390dfd7b130883842c"
@@ -57,7 +57,7 @@
   "source_aggregate_max_bytes": 8388608,
   "source_fixture_test_stage_siblings": true,
   "source_methods": 30,
-  "source_payload_manifest_sha256": "3628a50534a0bb37c142ffcee201ca3aaa232d926d13db65b552033627d1c340",
+  "source_payload_manifest_sha256": "3a151d683eb1a04bcbdac78a95543a88ac1b4348f3ddfe68885cbc3e08d8f2f5",
   "source_per_file_max_bytes": 2097152,
   "source_r2_independent_review_sha256": "e90a86fb726ef58dc98a69b4fcc851b5377e8c7c152244ec5b4f6f352f7f3d0d",
   "source_runner_forbidden": true,

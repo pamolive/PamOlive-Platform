@@ -268,6 +268,8 @@ def _current(raw, raw_checkpoint, context):
     verify(public, checkpoint["signature"], CHECKPOINT_DOMAIN + canonical(cp, CHECKPOINT_BYTES))
     if not cp_issued <= now < cp_expires:
         fail()
+    # A fresh checkpoint also requires a currently authorized witness key.
+    external_key(context.checkpoint_keys, key_id, now, historical=False)
     return CurrentRegistry(
         *values,
         hashlib.sha256(raw_checkpoint).hexdigest(),

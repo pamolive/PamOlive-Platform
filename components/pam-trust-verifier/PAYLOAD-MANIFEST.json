@@ -25,8 +25,8 @@
       "sha256": "4d91a4c4c9d428b13cb13948280f4699dd397a6856cff1af62ab84894245bca8"
     },
     "README.md": {
-      "bytes": 9906,
-      "sha256": "c39b79ae068887086a31604cbdc48b37d1335647f95e4e687d699b6439fdb465"
+      "bytes": 9885,
+      "sha256": "ff4c0f6e8e731380f0122a55534440207a058558edeb7a14cb5225b85a5765d6"
     },
     "fixtures/adversarial/cases/positive-complete-higher/canonical/01-body.utf8": {
       "bytes": 2599,
@@ -1389,8 +1389,8 @@
       "sha256": "af945eb3ff19ec757a00deddff197800b073be6074ff11684432e3977e232cff"
     },
     "src/pamolive_pam_trust_verifier/_api.py": {
-      "bytes": 10104,
-      "sha256": "e2cc4224d89ce10cc20dbd35d65a9cc77e15e0d6a789f4cfccee062c82af1fa6"
+      "bytes": 10252,
+      "sha256": "71bb5ac0a081a9e414c0eb3734abc9a0667f5dcede3423aaf990f5811c4dbb98"
     },
     "src/pamolive_pam_trust_verifier/_codec.py": {
       "bytes": 4356,
@@ -1409,8 +1409,8 @@
       "sha256": "b7cdaada059a2501b21d6b0fb9e0b5e97ca69fbf179bbb5cdf1d9b7250e37a61"
     },
     "tests/test_verifier.py": {
-      "bytes": 30212,
-      "sha256": "c84788ea5d60a472749765b5ab0bea1a7c1b94b8fe4300b6b411c26b7c11103f"
+      "bytes": 31140,
+      "sha256": "1699c0f67d1c58e84c97fa6ad7bbaac70383be68692bae87c25151a8249d3790"
     }
   },
   "schema": "pamolive.public-pam-verifier-integrated-payload/1",

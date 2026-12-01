@@ -80,9 +80,9 @@ jobs:
       anchor_boot_sha: ${{ steps.anchor_refs.outputs.boot_sha }}
       anchor_artifact_id: ${{ steps.anchor_artifact.outputs.artifact-id }}
     env:
-      VAULT_SOURCES_SHA: 1350225e7775039b7feacb61ae51503ca6769eb640de5076d17683b17ba9105d
-      VAULT_ASSETS_SHA: 71d26e9cc4b1c27465f875879fff28c0c657688f70f797b91f174f86fed6a1eb
-      VAULT_PAYLOAD_SHA: d9e7ff40d7395a109833225b5051feb1f85f6dc9f7061a07c3fa97110bc6b4a6
+      VAULT_SOURCES_SHA: 346051d2d33841c3d8c2eaa0eaa5ab4b3f14137cae6c31f61e8ae5d188e8e996
+      VAULT_ASSETS_SHA: ad1f50dbe882dcdc24d7a1fed57e4ddf0f7921acf2da4352deace1d1723d6ae8
+      VAULT_PAYLOAD_SHA: 93bdf3b952af0b8ce7cfe2442ba5cde01dacbac8a3119e76c4a19c23a10b95a7
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
