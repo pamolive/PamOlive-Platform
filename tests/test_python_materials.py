@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import io
 import os
+import re
 import tarfile
 import tempfile
 import unittest
@@ -164,6 +165,30 @@ class PythonMaterialsTests(unittest.TestCase):
                 pin = line.split(";")[0].split(" --hash")[0]
                 name, version = pin.split("==")
                 self.assertEqual(pm.EXPECTED[name], version)
+
+    def test_ci_tools_lock_matches_versions_and_shared_materials(self):
+        expected = {
+            line
+            for name in ("requirements-security.lock", "requirements-dev.lock")
+            for line in (ROOT / name).read_text().splitlines()
+            if line and not line.startswith(("#", "-r "))
+        }
+        audited = {row["name"]: row for row in manifest()["materials"]}
+        seen = set()
+        for line in (ROOT / "requirements-ci-tools-linux.lock").read_text().splitlines():
+            if not line or line.startswith("#"):
+                continue
+            entry = re.fullmatch(r"(\S+)==([^\s]+) --hash=sha256:([a-f0-9]{64})", line)
+            self.assertIsNotNone(entry, line)
+            package, version, digest = entry.groups()
+            pin = f"{package}=={version}"
+            self.assertNotIn(pin, seen)
+            seen.add(pin)
+            canonical = re.sub(r"[-_.]+", "-", package.split("[")[0]).lower()
+            if canonical in audited:
+                self.assertEqual(version, audited[canonical]["version"])
+                self.assertEqual(digest, audited[canonical]["sha256"])
+        self.assertEqual(seen, expected)
 
     def test_manifest_substitutions_fail(self):
         changes = (

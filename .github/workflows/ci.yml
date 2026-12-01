@@ -18,8 +18,12 @@ jobs:
           python-version: '3.12'
       - name: Install the isolated security toolchain
         run: |
-          python -m pip install --only-binary=:all: --no-deps --require-hashes -r requirements-bootstrap.lock
-          python -m pip install -r requirements-security.lock
+          venv="$RUNNER_TEMP/pamolive-security-venv"
+          python -m venv "$venv"
+          source "$venv/bin/activate"
+          printf '%s\n' "$venv/bin" >> "$GITHUB_PATH"
+          python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --no-cache-dir --only-binary=:all: --force-reinstall --no-deps --require-hashes -r requirements-bootstrap.lock
+          python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --no-cache-dir --only-binary=:all: --no-deps --require-hashes -r requirements-ci-tools-linux.lock
           python -m pip check
       - name: Verify native inventory and SBOM qualification tools
         run: python -m unittest tests.test_acl_runtime_inventory tests.test_acl_consumer_runtime tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_debian_refresh_inventory tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_product tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition
@@ -165,10 +169,14 @@ jobs:
           fi
       - name: Install locked application and qualification dependencies
         run: |
-          python -m pip install --only-binary=:all: --no-deps --require-hashes -r requirements-bootstrap.lock
-          python -m pip install --only-binary=:all: --no-deps --require-hashes -r requirements-native-build.lock
-          python -m pip wheel --no-build-isolation --no-deps --require-hashes --wheel-dir "$RUNNER_TEMP/pamolive-database-wheels" -r requirements-database-build.lock
-          python -m pip install --find-links="$RUNNER_TEMP/pamolive-database-wheels" -r requirements-dev.lock -r requirements-security.lock
+          venv="$RUNNER_TEMP/pamolive-qualification-venv"
+          python -m venv "$venv"
+          source "$venv/bin/activate"
+          printf '%s\n' "$venv/bin" >> "$GITHUB_PATH"
+          python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --no-cache-dir --only-binary=:all: --force-reinstall --no-deps --require-hashes -r requirements-bootstrap.lock
+          python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --no-cache-dir --only-binary=:all: --no-deps --require-hashes -r requirements-native-build.lock
+          python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --no-cache-dir --only-binary=:all: --no-deps --require-hashes -r requirements-python-runtime-linux.lock -r requirements-ci-tools-linux.lock
+          python -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --no-cache-dir --no-binary=:all: --no-build-isolation --no-deps --require-hashes -r requirements-python-native-sources-linux.lock
       - run: python -m pip check
       - name: Require the pinned PostgreSQL 17.12 server before regressions
         run: |
