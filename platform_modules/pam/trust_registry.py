@@ -341,13 +341,16 @@ def _preserve_people(previous, following):
                 _deny()
 
 
-def _verify_transition(organization, envelope, previous=None, *, historical=True):
+def _verify_transition(organization, envelope, previous=None, *, current_at=None):
     if not isinstance(envelope, dict) or set(envelope) - {
         "body", "signatures", "commissioning_signatures"
     }:
         _deny()
     body = envelope.get("body")
+    historical = current_at is None
     issued, expires = _validate_body(body, organization, historical=historical)
+    if current_at is not None and not issued <= current_at < expires:
+        _deny()
     signatures = envelope.get("signatures", {})
     commissioning = envelope.get("commissioning_signatures", {})
     if not isinstance(signatures, dict) or not isinstance(commissioning, dict):
@@ -384,7 +387,10 @@ def _verify_transition(organization, envelope, previous=None, *, historical=True
         for key_id, signed in commissioning.items():
             if key_id not in keys:
                 _deny()
-            public = _external_key(keys[key_id], issued, historical=historical)
+            key = keys[key_id]
+            public = _external_key(key, issued, historical=historical)
+            if current_at is not None:
+                _external_key(key, current_at, historical=False)
             _verify(public, signed, signature_message(body))
         custody = body["custodians"]
         eligible = {person for person, value in custody.items() if value["active"]}
@@ -392,7 +398,6 @@ def _verify_transition(organization, envelope, previous=None, *, historical=True
         _deny()
     for person, signed in signatures.items():
         _verify(custody[person]["public_key"], signed, signature_message(body))
-    return issued, expires
 
 
 def _envelope(row):
@@ -516,10 +521,14 @@ def _checkpoint(organization, row, *, fresh=True):
     key_id = document["key_id"]
     if not isinstance(key_id, str) or key_id not in keys:
         _deny()
-    public = _external_key(keys[key_id], issued, historical=not fresh)
+    key = keys[key_id]
+    public = _external_key(key, issued, historical=not fresh)
     _verify(public, document["signature"], checkpoint_message(body))
-    if fresh and not issued <= timezone.now() < expires:
-        _deny()
+    if fresh:
+        now = timezone.now()
+        if not issued <= now < expires:
+            _deny()
+        _external_key(key, now, historical=False)
     return document
 
 
@@ -630,9 +639,7 @@ def publish_registry(envelope, *, bootstrap=False, recommission=False):
         if bootstrap or operation != "update":
             _deny()
         recognized_registry(organization)
-    issued, expires = _verify_transition(organization, envelope, previous, historical=False)
-    if not issued <= timezone.now() < expires:
-        _deny()
+    _verify_transition(organization, envelope, previous, current_at=timezone.now())
     body = envelope["body"]
     if operation == "update":
         from .trust_auth import consume_enrollment
