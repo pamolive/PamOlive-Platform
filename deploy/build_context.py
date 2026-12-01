@@ -183,9 +183,9 @@ IDENTITY_FIELDS = ("dev", "ino", "mode", "uid", "gid", "nlink", "size", "mtime_n
 
 
 # Finite current-profile policy: never parse arbitrary future .dockerignore rules.
-PROFILE_ID = "pamolive-current-dockerignore-typed-dirs-v3"
-DOCKERIGNORE_SHA = "77b6a4c788d0c18e500cef535493e0baa64736f2d5855a7a28598c23fda304ad"
-DOCKERFILE_SHA = "52e562264660c2e07df4f2b2e4433285f5816fd1cc22e76ff9f82440ecf2da24"
+PROFILE_ID = "pamolive-current-dockerignore-typed-dirs-v4"
+DOCKERIGNORE_SHA = "8b098c1d7f28db12fe6a1976a635d528a18b30685b5fcee23d4b4a302471a2f5"
+DOCKERFILE_SHA = "1e50a0407f28de4d6d6d74c83a8326c11223bdf7517752775935c0a29cd71e7d"
 ROOT_FILES = frozenset(
     {
         "Dockerfile",
@@ -228,6 +228,14 @@ PYTHON_BUILD_DIR = "qualification/python_native_provenance"
 PYTHON_BUILD_INPUTS = frozenset({
     f"{PYTHON_BUILD_DIR}/compiler_probe.py",
     f"{PYTHON_BUILD_DIR}/validate_observations.py",
+})
+OPENSSL_BUILD_DIRS = frozenset({
+    "qualification/openssl_trixie_backport", "qualification/openssl_trixie_release",
+})
+OPENSSL_BUILD_INPUTS = frozenset({
+    "qualification/openssl_trixie_backport/check.py",
+    "qualification/openssl_trixie_release/materials.lock",
+    "qualification/openssl_trixie_release/qualification.py",
 })
 DEBIAN_REFRESH_INPUTS = {
     f"{DEBIAN_REFRESH_DIR}/{name}": digest
@@ -292,6 +300,7 @@ def copy_selected(name):
     path = PurePosixPath(name)
     if not (
         name in ROOT_FILES or name in DEBIAN_REFRESH_INPUTS or name in PYTHON_BUILD_INPUTS
+        or name in OPENSSL_BUILD_INPUTS
         or path.parts[0] in ROOT_DIRS
     ):
         return False
@@ -302,8 +311,9 @@ def copy_selected(name):
 
 
 def copy_directory_selected(name):
-    return name in DEBIAN_REFRESH_DIRS or name == PYTHON_BUILD_DIR or (
-        PurePosixPath(name).parts[0] in ROOT_DIRS and copy_selected(name)
+    return (
+        name in DEBIAN_REFRESH_DIRS or name in OPENSSL_BUILD_DIRS or name == PYTHON_BUILD_DIR
+        or (PurePosixPath(name).parts[0] in ROOT_DIRS and copy_selected(name))
     )
 
 
@@ -340,7 +350,7 @@ def directory_selection(file_names):
         require(len(file_names) + len(directories) <= MAX_FILES, "context_seal_members_budget")
     file_only = (
         ROOT_FILES | set(CONTROLS) | {".env.example"} | DEBIAN_REFRESH_INPUTS.keys()
-        | PYTHON_BUILD_INPUTS
+        | PYTHON_BUILD_INPUTS | OPENSSL_BUILD_INPUTS
     )
     require(not directories & file_only, "context_directory_role")
     expected_nodes([(name, b"", 0o644) for name in file_names])

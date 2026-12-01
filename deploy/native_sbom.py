@@ -560,25 +560,41 @@ def merge(app, manifest, report, *, image_digest, input_hashes, image_digest_kin
     # the complete container artifact or can be used as a registry pull digest.
     if image_digest_kind == "oci_manifest":
         image["hashes"] = [{"alg": "SHA-256", "content": image_digest[7:]}]
+    shared = None
     if python_native_report is not None:
         bounded(python_native_report)
         require(isinstance(python_native_report, dict) and image_digest_kind == "image_config"
-                and python_native_report.get("schema") == embedded_openssl.RECEIPT_SCHEMA
                 and python_native_report.get("image_config_id") == image_digest
                 and python_native_report.get("product_image_measured") is True
                 and re.fullmatch(r"[0-9a-f]{64}", python_native_report["archive_sha256"]),
                 "embedded_openssl_image_binding")
-        observation = python_native_report.get("embedded_openssl")
-        components.append(embedded_openssl.component(observation, require=require))
         wheel = embedded_openssl.owner_component(original, require=require)
         wheel.setdefault("purl", embedded_openssl.PACKAGE_PURL)
+        if python_native_report.get("schema") == embedded_openssl.RECEIPT_SCHEMA:
+            observation = python_native_report.get("embedded_openssl")
+            components.append(embedded_openssl.component(observation, require=require))
+            provider = embedded_openssl.REF
+        else:
+            from deploy import shared_openssl
+
+            require(python_native_report.get("schema") == shared_openssl.SCHEMA
+                    and isinstance(debian_report, dict)
+                    and debian_report.get("archive_sha256")
+                    == python_native_report["archive_sha256"],
+                    "shared_openssl_image_binding")
+            shared = python_native_report["shared_openssl"]
+            provider = shared_openssl.provider_reference(components, deps, shared, require=require)
+            wheel.setdefault("properties", []).extend([
+                {"name": shared_openssl.WHEEL_PROPERTY, "value": shared["wheel_sha256"]},
+                {"name": shared_openssl.EXTENSION_PROPERTY, "value": shared["extension_sha256"]},
+            ])
         owner = wheel["bom-ref"]
         dependencies = result.setdefault("dependencies", [])
         edge = next((item for item in dependencies if item["ref"] == owner), None)
         if edge is None:
             edge = {"ref": owner, "dependsOn": []}
             dependencies.append(edge)
-        edge.setdefault("dependsOn", []).append(embedded_openssl.REF)
+        edge.setdefault("dependsOn", []).append(provider)
     original.extend([image, *components])
     result.setdefault("dependencies", []).extend([
         {"ref": image_ref, "dependsOn": sorted(refs | set(roots))}, *deps])
@@ -602,13 +618,20 @@ def merge(app, manifest, report, *, image_digest, input_hashes, image_digest_kin
     if acl_report is not None:
         provenance["acl-archive-sha256"] = acl_report["archive_sha256"]
         provenance["acl-qualification-sha256"] = acl_report["qualification_sha256"]
-    if python_native_report is not None:
+    if shared is not None:
+        provenance["shared-openssl-archive-sha256"] = python_native_report["archive_sha256"]
+        provenance["shared-openssl-qualification-sha256"] = shared["qualification_sha256"]
+    elif python_native_report is not None:
         provenance["embedded-openssl-archive-sha256"] = python_native_report["archive_sha256"]
     properties.extend({"name": "pamolive:sbom:" + key, "value": value}
                       for key, value in sorted(provenance.items()))
     result["serialNumber"] = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL,
                                                        "pamolive-sbom:" + digest(provenance)))
-    if python_native_report is not None:
+    if shared is not None:
+        shared_openssl.verify_sbom(
+            result, shared, python_native_report["archive_sha256"], require=require,
+        )
+    elif python_native_report is not None:
         embedded_openssl.verify_sbom(
             result, observation, python_native_report["archive_sha256"], require=require,
         )

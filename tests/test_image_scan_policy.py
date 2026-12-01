@@ -10,6 +10,7 @@ import tarfile
 import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 from urllib.parse import quote
@@ -22,6 +23,7 @@ from deploy import (
     native_sbom,
     openssl_trixie_materials,
     qualified_image,
+    shared_openssl,
     util_linux_trixie_materials,
 )
 from deploy import qualify_image_scan as gate
@@ -1124,6 +1126,52 @@ class ImageScanPolicyTests(TestCase):
         budget = [4 * 1024**3 - 1]
         with self.assertRaisesRegex(gate.ScanPolicyError, "layer_stream_budget"):
             gate.LayerReader(io.BytesIO(b"synthetic"), budget).read(8)
+
+    def test_shared_openssl_requires_reviewed_exact_runtime_files(self):
+        version = "3.5.10-1~deb13u0+pamolive1"
+        wheel = "1" * 64
+        lock = f"cryptography==50.0.2 --hash=sha256:{wheel}\n".encode("ascii")
+        files = {embedded_openssl.EXTENSION: b"operator fixture OpenSSL 3.5.10\0",
+                 shared_openssl.ELF_PATHS[0]: b"synthetic libcrypto",
+                 shared_openssl.ELF_PATHS[1]: b"synthetic libssl"}
+        libs = {path: hashlib.sha256(files[path]).hexdigest() for path in shared_openssl.ELF_PATHS}
+        receipt = {
+            "schema": shared_openssl.QUALIFICATION_SCHEMA, "wheel_sha256": wheel,
+            "runtime_lock_sha256": hashlib.sha256(lock).hexdigest(),
+            "openssl_receipt_sha256": "2" * 64,
+            "extension_sha256": hashlib.sha256(files[embedded_openssl.EXTENSION]).hexdigest(),
+        }
+        raw = gate.canonical(receipt).encode()
+        files.update({shared_openssl.INSTALLED_QUALIFICATION: raw,
+                      shared_openssl.RUNTIME_LOCK: lock})
+        attributes = {path: {"uid": 0, "gid": 0, "mode": 0o444, "has_capability": False}
+                      for path in files}
+        for path in (embedded_openssl.EXTENSION, *shared_openssl.ELF_PATHS):
+            attributes[path]["mode"] = 0o644
+        facts = SimpleNamespace(captured=files, attributes=attributes)
+        with self.assertRaisesRegex(gate.ScanPolicyError, "unreviewed_shared_openssl"):
+            shared_openssl.inspect_facts(facts, self.repo, require=gate.require)
+        profile = self.repo / shared_openssl.QUALIFICATION
+        profile.parent.mkdir(parents=True)
+        profile.write_bytes(raw)
+        material = SimpleNamespace(
+            VERSION=version, load_reviewed=lambda: {"installed_elf_sha256": libs},
+        )
+        linkage = {"needed": list(shared_openssl.LIBRARIES), "rpath": [], "runpath": []}
+        with (patch.object(openssl_trixie_materials, "select", return_value=material),
+              patch.object(shared_openssl.native_inventory, "elf_dynamic", return_value=linkage)):
+            observed = shared_openssl.inspect_facts(facts, self.repo, require=gate.require)
+            self.assertEqual(observed["libraries"], libs)
+            for name in (shared_openssl.RUNTIME_LOCK, shared_openssl.INSTALLED_QUALIFICATION,
+                         *shared_openssl.ELF_PATHS):
+                changed = SimpleNamespace(
+                    captured={**files, name: b"changed"}, attributes=attributes,
+                )
+                with self.subTest(name=name), self.assertRaises(gate.ScanPolicyError):
+                    shared_openssl.inspect_facts(changed, self.repo, require=gate.require)
+            linkage["runpath"] = ["/usr/local/lib"]
+            with self.assertRaisesRegex(gate.ScanPolicyError, "shared_openssl_dynamic_linkage"):
+                shared_openssl.inspect_facts(facts, self.repo, require=gate.require)
 
     def test_complete_cli_binds_synthetic_bundle_reports_fixture_and_tool_hash(self):
         revision = "a" * 40

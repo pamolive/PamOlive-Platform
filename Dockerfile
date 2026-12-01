@@ -80,33 +80,58 @@ RUN --mount=from=debian-refresh-inputs,source=/opt/pamolive-apt-cache,target=/tm
   rm -rf /var/lib/apt/lists/*
 RUN --network=none cd /app && python -B -m deploy.debian_refresh_inventory --kerberos-backport --root / --output /tmp/debian-refresh-base.json && rm /tmp/debian-refresh-base.json
 
-FROM debian-rebuild-base AS openssl-trixie-package
-COPY --chmod=0444 deploy/openssl-trixie-backport/materials.sh deploy/openssl-trixie-backport/patches.py deploy/openssl-trixie-backport/patches.txt deploy/openssl-trixie-backport/source.sha256 deploy/openssl-trixie-backport/preimage.sha256 deploy/openssl-trixie-backport/postimage.sha256 deploy/openssl-trixie-backport/dane.patch deploy/openssl-trixie-backport/dane-patch.sha256 deploy/openssl-trixie-backport/dane-preimage.sha256 /opt/openssl-inputs/
-RUN test -s /usr/share/keyrings/debian-archive-keyring.pgp \
- && chmod 0755 /opt/openssl-inputs \
- && sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources \
- && grep -Fxq 'Types: deb deb-src' /etc/apt/sources.list.d/debian.sources \
- && apt-get -o APT::Update::Error-Mode=any update \
- && apt-get install -y --no-install-recommends --no-remove build-essential fakeroot quilt curl ca-certificates \
- && apt-get build-dep -y --arch-only --no-install-recommends 'openssl=3.5.9-1~deb13u1' \
- && install -d -m 0755 -o _apt /work
-WORKDIR /work
-RUN sh /opt/openssl-inputs/materials.sh acquire \
- && chown -R 65534:65534 /work \
- && rm -rf /var/lib/apt/lists/*
-ENV HOME=/work
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS openssl-release-materials
+COPY --chmod=0444 qualification/openssl_trixie_release/qualification.py qualification/openssl_trixie_release/materials.lock /opt/qualification/
+RUN test "$(dpkg --print-architecture)" = amd64 \
+    && install -d -m 0755 /materials \
+    && python -I -B /opt/qualification/qualification.py acquire
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS openssl-release-stock
+COPY --from=openssl-release-materials /opt/qualification/ /opt/qualification/
+COPY --chmod=0444 qualification/openssl_trixie_backport/check.py /opt/qualification/
+COPY --chmod=0444 deploy/krb5-remediation/abi_data.py deploy/krb5-remediation/bounded_io.py deploy/krb5-remediation/common.py deploy/krb5-remediation/legacy_inventory.py deploy/krb5-remediation/source_model.py /opt/qualification/
+ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+RUN --network=none --mount=from=openssl-release-materials,source=/materials,target=/materials,ro \
+    python -I -B /opt/qualification/qualification.py install-stock \
+    && install -d -m 0755 -o 65534 -g 65534 /work /evidence \
+    && test -z "$(dpkg --audit)"
 USER 65534:65534
-RUN --network=none sh /opt/openssl-inputs/materials.sh build
+RUN --network=none python -I -B /opt/qualification/qualification.py observe-stock
+
+FROM openssl-release-stock AS openssl-trixie-package
+ENV HOME=/work DEB_BUILD_OPTIONS=parallel=2 QUILT_PATCHES=debian/patches QUILT_PATCH_OPTS=--fuzz=0
+RUN --network=none --mount=from=openssl-release-materials,source=/materials,target=/materials,ro \
+    python -I -B /opt/qualification/qualification.py build
+
+FROM debian-rebuild-base AS cryptography-materials
+COPY deploy/ /app/deploy/
+COPY deploy/cryptography-shared/ /opt/cryptography-build/
+RUN PYTHONPATH=/app python -B -P /opt/cryptography-build/build.py acquire
+
+FROM openssl-release-stock AS cryptography-build
+USER root
+COPY --from=cryptography-materials /app/deploy/ /app/deploy/
+COPY --from=cryptography-materials /opt/cryptography-build/ /opt/cryptography-build/
+RUN --network=none \
+  --mount=from=cryptography-materials,source=/cryptography-materials,target=/cryptography-materials,ro \
+  --mount=from=openssl-trixie-package,source=/evidence,target=/openssl-packages,ro \
+    PYTHONPATH=/app python -B -P /opt/cryptography-build/build.py install-sdk \
+    && install -d -m 0755 -o 65534 -g 65534 /cryptography-output \
+    && test -z "$(dpkg --audit)"
+USER 65534:65534
+RUN --network=none \
+  --mount=from=cryptography-materials,source=/cryptography-materials,target=/cryptography-materials,ro \
+    PYTHONPATH=/app python -B -P /opt/cryptography-build/build.py build
 
 FROM debian-runtime-kerberos AS debian-runtime-openssl
 RUN --network=none install -d -m 0755 /app/deploy/openssl-trixie-backport /usr/share/pamolive/openssl-trixie
 COPY --chmod=0444 deploy/openssl_trixie_materials.py /app/deploy/
-COPY --chmod=0444 deploy/openssl-trixie-backport/qualification.json deploy/openssl-trixie-backport/qualification-dane.json /app/deploy/openssl-trixie-backport/
-COPY --chmod=0444 deploy/openssl-trixie-backport/qualification-dane.json /usr/share/pamolive/openssl-trixie/qualification.json
-RUN --mount=from=openssl-trixie-package,source=/work,target=/tmp/openssl-packages,ro \
+COPY --chmod=0444 deploy/openssl-trixie-backport/qualification-release.json /app/deploy/openssl-trixie-backport/
+COPY --chmod=0444 deploy/openssl-trixie-backport/qualification-release.json /usr/share/pamolive/openssl-trixie/qualification.json
+RUN --mount=from=openssl-trixie-package,source=/evidence,target=/tmp/openssl-packages,ro \
   set -eu; \
-  ssl=/tmp/openssl-packages; version='3.5.9-1~deb13u1+pamolive2'; \
-  PYTHONPATH=/app python -B -S -P -m deploy.openssl_trixie_materials --directory "$ssl"; \
+  ssl=/tmp/openssl-packages; version='3.5.10-1~deb13u0+pamolive1'; \
+  PYTHONPATH=/app python -B -S -P -m deploy.openssl_trixie_materials --directory "$ssl" --release; \
   packages='libssl3t64 libssl-dev openssl openssl-provider-legacy'; \
   printf '%s\n' "Package: $packages" "Pin: version $version" 'Pin-Priority: 999' '' \
     "Package: $packages" 'Pin: version *' 'Pin-Priority: -1' > /etc/apt/preferences.d/00pamolive-openssl-backport; \
@@ -368,12 +393,12 @@ RUN --network=none find /usr/share/pamolive/expat4 -type d -exec chmod 0755 {} +
 FROM expat-runtime AS expat-sdk
 RUN --mount=from=debian-refresh-inputs,source=/opt/pamolive-apt-cache,target=/tmp/debian-refresh-archives,ro \
   --mount=from=krb5-trixie-package,source=/work,target=/tmp/krb5-packages,ro \
-  --mount=from=openssl-trixie-package,source=/work,target=/tmp/openssl-packages,ro \
+  --mount=from=openssl-trixie-package,source=/evidence,target=/tmp/openssl-packages,ro \
   set -eu; \
   archives=/tmp/debian-refresh-archives; krb=/tmp/krb5-packages; version='1.21.3-5+deb13u2+pamolive1'; \
-  ssl=/tmp/openssl-packages; ssl_version='3.5.9-1~deb13u1+pamolive2'; \
+  ssl=/tmp/openssl-packages; ssl_version='3.5.10-1~deb13u0+pamolive1'; \
   PYTHONPATH=/app python -B -S -P -m deploy.krb5_trixie_materials --directory "$krb" --sdk; \
-  PYTHONPATH=/app python -B -S -P -m deploy.openssl_trixie_materials --directory "$ssl" --sdk; \
+  PYTHONPATH=/app python -B -S -P -m deploy.openssl_trixie_materials --directory "$ssl" --release --sdk; \
   apt-get update; \
   apt-get install -y --no-install-recommends --no-remove \
     "$archives/libc6-dev_2.41-12+deb13u5_amd64.deb" "$archives/libc-dev-bin_2.41-12+deb13u5_amd64.deb" \
@@ -454,6 +479,14 @@ RUN --network=none set -eu; \
   python -B "$inputs/validate_observations.py" --product-build; \
   cp "$inputs/python-materials.linux-amd64.json" "$inputs/requirements-bootstrap.lock" \
     "$inputs"/requirements-python-*.lock "$output/"
+RUN --network=none set -eu; \
+  mkdir /opt/python-build/product-inputs; \
+  for wheel in /opt/python-inputs/runtime-inputs/*.whl; do \
+    case "${wheel##*/}" in \
+      cryptography-50.0.2-*.whl) ;; \
+      *) cp "$wheel" /opt/python-build/product-inputs/ ;; \
+    esac; \
+  done
 
 FROM expat-runtime AS runtime-build
 ARG JANSSON_DEBIAN_VERSION
@@ -475,7 +508,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PSYCOPG_IMPL=c
 WORKDIR /app
 RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin pamolive && useradd --uid 1001 --no-create-home --shell /usr/sbin/nologin pamolive-guacd
 COPY requirements.lock requirements-bootstrap.lock requirements-python-runtime-linux.lock ./
-COPY --from=directory-builder /opt/python-inputs/runtime-inputs /opt/python-wheels
+COPY --from=directory-builder /opt/python-build/product-inputs /opt/python-wheels
+COPY --from=cryptography-build /cryptography-output/ /opt/python-wheels/
 COPY --from=directory-builder /opt/directory-wheels /opt/directory-wheels
 RUN --network=none install -d -m 0755 /usr/share/pamolive/python-materials
 COPY --from=directory-builder --chown=0:0 --chmod=0444 \
@@ -490,9 +524,15 @@ COPY --from=directory-builder --chown=0:0 --chmod=0444 \
   /opt/python-build/evidence/requirements-python-native-test-linux.lock \
   /opt/python-build/evidence/requirements-python-runtime-linux.lock \
   /usr/share/pamolive/python-materials/
+COPY --chown=0:0 --chmod=0444 deploy/cryptography-shared/qualification.json /usr/share/pamolive/python-materials/cryptography-shared.json
+COPY --chown=0:0 --chmod=0444 deploy/cryptography-shared/requirements-python-product-linux.lock /usr/share/pamolive/python-materials/requirements-python-product-linux.lock
 COPY deploy/ensurepip_bundle.py /tmp/ensurepip_bundle.py
 RUN --network=none python -B /tmp/ensurepip_bundle.py --wheel /opt/python-wheels/pip-26.3-py3-none-any.whl && rm /tmp/ensurepip_bundle.py
-RUN --network=none export PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/python-wheels --only-binary=:all: --no-deps --require-hashes -r requirements-bootstrap.lock && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/python-wheels --only-binary=:all: --no-deps --require-hashes -r requirements-python-runtime-linux.lock && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/directory-wheels --only-binary=:all: --no-deps --require-hashes -r /usr/share/pamolive/python-materials/requirements-python-derived-linux.lock && python -m pip check && rm -r /opt/python-wheels /opt/directory-wheels
+RUN --network=none export PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 \
+  && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/python-wheels --only-binary=:all: --no-deps --require-hashes -r requirements-bootstrap.lock \
+  && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/python-wheels --only-binary=:all: --no-deps --require-hashes -r /usr/share/pamolive/python-materials/requirements-python-product-linux.lock \
+  && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/directory-wheels --only-binary=:all: --no-deps --require-hashes -r /usr/share/pamolive/python-materials/requirements-python-derived-linux.lock \
+  && python -m pip check && rm -r /opt/python-wheels /opt/directory-wheels
 COPY manage.py pyproject.toml README.md LICENSE .env.example ./
 COPY config/ ./config/
 COPY deploy/ ./deploy/
@@ -559,6 +599,7 @@ RUN python deploy/native_inventory.py --capture --output /opt/pamolive-native-ma
 RUN python manage.py collectstatic --noinput
 USER 65534:65534
 RUN --network=none python -B -m deploy.debian_refresh_inventory --kerberos-backport --openssl-backport --util-linux-backport --glibc-backport --root / --output /tmp/debian-refresh-runtime.json && rm /tmp/debian-refresh-runtime.json
+RUN --network=none python -B -m deploy.shared_openssl
 RUN --network=none sha256sum --check --strict deploy/ncurses-trixie-backport/installed.sha256
 USER root
 EXPOSE 8000

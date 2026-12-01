@@ -54,6 +54,11 @@ CURRENT = Materials(
     "2b119889a3882af54f1271306467ec01013c87355b7034f4a7ed409c9c1b78a0",
     "qualification-dane.json",
 )
+RELEASE = Materials(
+    "3.5.10-1~deb13u0+pamolive1",
+    "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655",
+    "qualification-release.json",
+)
 VERSION = CURRENT.VERSION
 SHA256 = CURRENT.SHA256
 parse = CURRENT.parse
@@ -61,24 +66,27 @@ load_reviewed = CURRENT.load_reviewed
 
 
 def select(receipt_sha256):
-    for materials in (CURRENT, HISTORICAL):
+    for materials in (RELEASE, CURRENT, HISTORICAL):
         if receipt_sha256 == materials.SHA256:
             return materials
     raise ValueError("unreviewed_openssl_materials")
 
 
-def verify_packages(directory, *, sdk=False):
+def verify_packages(directory, *, sdk=False, materials=CURRENT):
     names = RUNTIME_PACKAGES + SDK_PACKAGES if sdk else RUNTIME_PACKAGES
-    verify_archives(directory, VERSION, names, load_reviewed()["packages"], scope="openssl")
+    verify_archives(directory, materials.VERSION, names, materials.load_reviewed()["packages"],
+                    scope="openssl")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--sdk", action="store_true")
+    parser.add_argument("--release", action="store_true")
     args = parser.parse_args()
     try:
-        verify_packages(args.directory, sdk=args.sdk)
+        verify_packages(args.directory, sdk=args.sdk,
+                        materials=RELEASE if args.release else CURRENT)
     except (ValueError, OSError):
         print("Qualified OpenSSL packages refused.", file=sys.stderr)
         return 1

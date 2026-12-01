@@ -52,6 +52,13 @@ qualification/debian_138_refresh/*/**
 qualification/python_native_provenance/*
 !qualification/python_native_provenance/compiler_probe.py
 !qualification/python_native_provenance/validate_observations.py
+!qualification/openssl_trixie_release/
+qualification/openssl_trixie_release/*
+!qualification/openssl_trixie_release/qualification.py
+!qualification/openssl_trixie_release/materials.lock
+!qualification/openssl_trixie_backport/
+qualification/openssl_trixie_backport/*
+!qualification/openssl_trixie_backport/check.py
 
 # Keep local and secret-bearing files out even inside allowed directories.
 **/.git

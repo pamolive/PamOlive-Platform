@@ -1862,13 +1862,15 @@ def main(argv=None):
                       if entry.get("disposition") in DISPOSITIONS - {"untriaged"}
                       for condition in entry.get("conditions", [])]
         from deploy import acl_consumer_runtime as acl_runtime
-        from deploy import embedded_openssl, python_materials
+        from deploy import embedded_openssl, python_materials, shared_openssl
 
         config, facts = bound_archive_facts(
             archive, metadata, conditions, capture_elf_set=args.elf_inventory_output is not None,
             observe_elf_linkage=args.observe_elf_linkage,
-            read_paths=set(acl_runtime.READ_PATHS) | set(embedded_openssl.READ_PATHS),
-            attribute_paths=set(acl_runtime.ATTRIBUTES) | {embedded_openssl.EXTENSION},
+            read_paths=set(acl_runtime.READ_PATHS) | set(embedded_openssl.READ_PATHS)
+            | set(shared_openssl.READ_PATHS),
+            attribute_paths=set(acl_runtime.ATTRIBUTES) | {embedded_openssl.EXTENSION}
+            | set(shared_openssl.READ_PATHS),
         )
         os_report, compiled, positive, sbom = (read_json(path) for path in (
             args.os_report, args.compiled_report, args.positive_report, args.compiled_sbom))
@@ -1881,8 +1883,18 @@ def main(argv=None):
         manifest, manifest_sha = python_materials.load_manifest(
             repo / "deploy/python-materials.linux-amd64.json",
         )
-        observation = embedded_openssl.inspect_facts(facts, manifest, manifest_sha, require=require)
-        embedded_openssl.verify_sbom(sbom, observation, metadata["archive_sha256"], require=require)
+        shared = shared_openssl.inspect_facts(facts, repo, require=require)
+        if shared is None:
+            observation = embedded_openssl.inspect_facts(
+                facts, manifest, manifest_sha, require=require,
+            )
+            embedded_openssl.verify_sbom(
+                sbom, observation, metadata["archive_sha256"], require=require,
+            )
+        else:
+            require(python_materials.sha(facts.captured[embedded_openssl.MANIFEST]) == manifest_sha,
+                    "shared_openssl_input_manifest")
+            shared_openssl.verify_sbom(sbom, shared, metadata["archive_sha256"], require=require)
         result = qualify(os_report, compiled, positive, sbom, policy,
                          config_id=metadata["image_id"], config_bytes=config, facts=facts,
                          repo=repo, archive=archive, revision=args.revision,

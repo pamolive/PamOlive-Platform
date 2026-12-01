@@ -8,8 +8,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
+from urllib.parse import quote
 
-from deploy import embedded_openssl
+from deploy import embedded_openssl, shared_openssl
 from deploy import native_sbom as sbom
 
 
@@ -129,6 +130,52 @@ class NativeSbomTests(TestCase):
             with self.subTest(value=value), self.assertRaises(sbom.SbomError):
                 sbom.merge(self.app, self.manifest, self.report,
                            image_digest=value, input_hashes=self.hashes)
+
+    def test_shared_openssl_uses_the_measured_debian_provider(self):
+        version = "3.5.10-1~deb13u0+pamolive1"
+        archive = "f" * 64
+        observation = {
+            "qualification_sha256": "1" * 64, "openssl_receipt_sha256": "2" * 64,
+            "wheel_sha256": "3" * 64, "extension_sha256": "4" * 64,
+            "openssl_package_version": version,
+            "libraries": dict(zip(shared_openssl.ELF_PATHS, ("5" * 64, "6" * 64), strict=True)),
+        }
+        provider = {"type": "library", "name": "libssl3t64", "version": version,
+                    "bom-ref": "debian-openssl",
+                    "purl": f"pkg:deb/debian/libssl3t64@{quote(version, safe='')}"
+                            "?arch=amd64&distro=debian-13&upstream=openssl",
+                    "properties": [{"name": "pamolive:debian:receipt-sha256", "value": "2" * 64}]}
+        files = [{"type": "file", "name": path.rsplit("/", 1)[-1], "bom-ref": f"measured-{index}",
+                  "hashes": [{"alg": "SHA-256", "content": digest}],
+                  "properties": [{"name": "pamolive:native:path", "value": path}]}
+                 for index, (path, digest) in enumerate(observation["libraries"].items())]
+        refs = [file["bom-ref"] for file in files]
+        self.app["components"].append({"type": "library", "name": "cryptography",
+                                       "version": "50.0.2", "bom-ref": "wheel"})
+        self.hashes.update({"debian": "7" * 64, "python-native": "8" * 64})
+        report = {"schema": shared_openssl.SCHEMA, "image_config_id": "sha256:" + "d" * 64,
+                  "archive_sha256": archive, "product_image_measured": True,
+                  "shared_openssl": observation}
+        debian = {"packages": [{"package": "libssl3t64"}], "archive_sha256": archive,
+                  "openssl_receipt_sha256": observation["openssl_receipt_sha256"]}
+        edges = [{"ref": "debian-openssl", "dependsOn": refs}, *({"ref": ref} for ref in refs)]
+        with patch.object(sbom, "debian_components", return_value=(
+            [provider, *files], edges, ["debian-openssl"],
+        )):
+            result = self.merge(image_digest_kind="image_config", python_native_report=report,
+                                debian_report=debian)
+            with self.assertRaisesRegex(sbom.SbomError, "shared_openssl_image_binding"):
+                self.merge(image_digest_kind="image_config", python_native_report=report,
+                           debian_report={**debian, "archive_sha256": "9" * 64})
+        edge = next(item for item in result["dependencies"] if item["ref"] == "wheel")
+        self.assertEqual(edge["dependsOn"], ["debian-openssl"])
+        self.assertFalse(any(embedded_openssl.identifies_component(row)
+                             for row in result["components"]))
+        stale = copy.deepcopy(result)
+        stale["components"].append(embedded_openssl.component(embedded_openssl.identity(),
+                                                              require=sbom.require))
+        with self.assertRaisesRegex(sbom.SbomError, "unexpected_embedded_openssl"):
+            shared_openssl.verify_sbom(stale, observation, archive, require=sbom.require)
 
     def test_invalid_image_digest_kind_fails_closed(self):
         for kind in ("registry", "config", "", None):

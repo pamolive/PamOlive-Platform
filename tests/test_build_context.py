@@ -33,6 +33,17 @@ def bundle(extra=()):
 
 
 class BuildContextTests(TestCase):
+    def test_selects_only_the_reviewed_openssl_product_inputs(self):
+        root = Path(__file__).resolve().parents[1]
+        inputs = set(gate.CONTROLS) | gate.DEBIAN_REFRESH_INPUTS.keys() | gate.OPENSSL_BUILD_INPUTS
+        files = [(name, (root / name).read_bytes(), 0o644) for name in inputs]
+        omitted = {"qualification/openssl_trixie_release/Dockerfile",
+                   "qualification/openssl_trixie_release/local-secret.txt",
+                   "qualification/openssl_trixie_backport/prototype.py"}
+        selected, receipt = gate.selection(files + [(name, b"ignored", 0o644) for name in omitted])
+        self.assertEqual({name for name, _, _ in selected}, inputs)
+        self.assertEqual(receipt["omitted_git_files"], len(omitted))
+
     def test_real_recipe_from_dirty_checkout_cannot_describe_previous_context(self):
         from deploy import build_recipe
         from tests.test_build_recipe import RecipeFixture
