@@ -146,9 +146,12 @@ class ScimAdapter:
             # Redirects are errors; tokens never leave this configured origin.
             if response.status == 204:
                 return {}
-            result = json.loads(
-                content, object_pairs_hook=_strict_object, parse_constant=_invalid_number
-            )
+            try:
+                result = json.loads(
+                    content, object_pairs_hook=_strict_object, parse_constant=_invalid_number
+                )
+            except RecursionError:
+                raise IntegrationFailure("invalid_scim_response") from None
             if not isinstance(result, dict):
                 raise ValueError
             return result

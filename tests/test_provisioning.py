@@ -972,6 +972,22 @@ class ProvisioningTests(TestCase):
         self.assertEqual(connector.verified_revision, connector.revision)
         self.assertEqual(self.server.state["effects"], 0)
 
+    def test_scim_decoder_resource_failure_becomes_a_controlled_job_failure(self):
+        self.configured()
+        self.grant()
+        with patch(
+            "platform_modules.connectors.scim.json",
+            wraps=json,
+        ) as decoder:
+            decoder.loads.side_effect = RecursionError("synthetic decoder resource limit")
+            self.assertEqual(process_changes(self.org), 1)
+
+        change = ExternalChange.objects.get()
+        self.assertEqual(change.status, "failed")
+        self.assertEqual(change.result_code, "invalid_scim_response")
+        self.assertEqual(self.server.state["effects"], 0)
+        self.assertTrue(verify_chain(self.org))
+
     def test_unknown_membership_and_untrusted_tls_are_not_confirmed(self):
         self.configured()
         self.grant()
