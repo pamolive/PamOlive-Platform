@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from email.parser import BytesParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -23,6 +24,8 @@ FIXED_HEADER = "525b8274c3335ea1a80c6448be2946ae78d32ea3c427a8ee06e67367653ab30e
 COMPILER = Path("/usr/bin/g++-14")
 COMPILER_SHA256 = "6b3696e4dcb85e1c949c732a02befa50e3983ecf94ce7e8e58d9d503b954b79d"
 REBUILD_SUFFIX = "+pamolive1~c3lab1"
+# Cold production builds run multiple Debian package recipes on the same runner.
+PACKAGE_BUILD_TIMEOUT = 7200
 PROFILES = {
     "apt": ("3.0.4", ("apt", "libapt-pkg7.0", "libapt-pkg-dev", "apt-utils"), 1),
     "icu": ("76.1-4", ("libicu76", "libicu-dev", "icu-devtools"), 2),
@@ -158,6 +161,22 @@ def verify_vendor_tests(component, project, log):
             raise ValueError("APT build or test used an unexpected OpenSSL SDK")
 
 
+def build_debian_package(project, log, jobs):
+    with log.open("x+b") as stream:
+        try:
+            subprocess.run(
+                ["dpkg-buildpackage", "-B", "-us", "-uc", f"-j{jobs}"], check=True,
+                stdout=stream, stderr=subprocess.STDOUT, cwd=project, timeout=PACKAGE_BUILD_TIMEOUT,
+            )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            tail_size = 8192
+            end = stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, end - tail_size))
+            tail = stream.read(tail_size).decode("utf-8", errors="replace")
+            print(tail, file=sys.stderr, flush=True)
+            raise
+
+
 def build(args, materials):
     capabilities = Path("/proc/self/status").read_text()
     if (os.geteuid() != BUILD_USER or os.getegid() != BUILD_USER
@@ -201,9 +220,8 @@ def build(args, materials):
         )
     run("dpkg-checkbuilddeps", "-B", "-a", "amd64", cwd=project)
     log = args.output / "debian-build.log"
-    with log.open("xb") as stream:
-        subprocess.run(["dpkg-buildpackage", "-B", "-us", "-uc", f"-j{jobs}"], check=True,
-                       stdout=stream, stderr=subprocess.STDOUT, cwd=project, timeout=2300)
+    print(f"Building {component} with Debian tests (timeout {PACKAGE_BUILD_TIMEOUT}s)", flush=True)
+    build_debian_package(project, log, jobs)
     verify_vendor_tests(component, project, log)
     if sha256(HEADER) != FIXED_HEADER:
         raise ValueError("The GCC header changed during the build")
