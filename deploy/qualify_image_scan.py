@@ -1740,7 +1740,7 @@ def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, 
     require(expected_cpes <= {item.get("cpe") for item in compiled_sbom.get("components", [])},
             "compiled_inventory_missing")
     from deploy import acl_consumer_runtime as acl_runtime
-    from deploy import gcc_consumer_runtime
+    from deploy import gcc_consumer_runtime, gcc_native_wheels
 
     acl_present = acl_runtime.INSTALLED_QUALIFICATION in facts[0]
     acl_sbom = any(name.startswith("pamolive:sbom:acl-") for name in props)
@@ -1770,6 +1770,10 @@ def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, 
             gcc_runtime["native_sdk"] = gcc_consumer_runtime.inspect_native_sdk(
                 facts, repo, require=require, read_json=json_bytes,
             )
+    python_wheels = gcc_native_wheels.inspect_facts(facts, repo)
+    if python_wheels is not None:
+        require(gcc_runtime is not None, "gcc_native_wheels_archive_binding")
+        gcc_runtime["python_wheels"] = python_wheels
     entries = policy.get("findings")
     require(isinstance(entries, list) and len(entries) <= 1000, "policy_findings")
     indexed = {}
@@ -1937,7 +1941,13 @@ def main(argv=None):
                       if entry.get("disposition") in DISPOSITIONS - {"untriaged"}
                       for condition in entry.get("conditions", [])]
         from deploy import acl_consumer_runtime as acl_runtime
-        from deploy import embedded_openssl, gcc_consumer_runtime, python_materials, shared_openssl
+        from deploy import (
+            embedded_openssl,
+            gcc_consumer_runtime,
+            gcc_native_wheels,
+            python_materials,
+            shared_openssl,
+        )
 
         native_sdk_paths = set(gcc_consumer_runtime.NATIVE_RECEIPTS.values())
         config, facts = bound_archive_facts(
@@ -1945,9 +1955,11 @@ def main(argv=None):
             observe_elf_linkage=args.observe_elf_linkage,
             read_paths=set(acl_runtime.READ_PATHS) | set(embedded_openssl.READ_PATHS)
             | set(shared_openssl.READ_PATHS) | native_sdk_paths
+            | set(gcc_native_wheels.READ_PATHS)
             | {gcc_consumer_runtime.INSTALLED_PROFILE, gcc_consumer_runtime.STATUS},
             attribute_paths=set(acl_runtime.ATTRIBUTES) | {embedded_openssl.EXTENSION}
             | set(shared_openssl.READ_PATHS) | native_sdk_paths
+            | {gcc_native_wheels.INSTALLED_PROFILE, gcc_native_wheels.EFFECTIVE_LOCK}
             | {gcc_consumer_runtime.INSTALLED_PROFILE},
         )
         os_report, compiled, positive, sbom = (read_json(path) for path in (

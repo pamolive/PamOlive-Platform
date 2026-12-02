@@ -4,8 +4,8 @@
   "deploy/jansson_image_absence.py": "cd2721ba1bfc0d5e70809d781507ef44879e29172e0c32b8b4390b77e9dab1c8",
   "deploy/native_inventory.py": "f8d03b1ec21cb5a49de06ca170ffea2605efe73f5429c619a1446206b43362ff",
   "deploy/native_sbom.py": "a6f749875d8086d2c077d4371884551981b41b3caa2730890ba878196e220480",
-  "deploy/qualify_image_scan.py": "b9132aa27b14b7d7ce9f7f02dc6af0622898be2c6d98ee0c7e3105e3cf92ac3b",
-  "Dockerfile": "a386d5abbd442bd72eca2add6c71c486134ea30e02dcfe81c8d9886a174ae400",
+  "deploy/qualify_image_scan.py": "10108b11648b9ca3cb95572174368fe6be1e71b475484960ccd5876a1b500f09",
+  "Dockerfile": "a0fa72c663808626fb4cc5f0cc3b0d89671c3af9145a02ddded5a95c96d00d17",
   "tests/fixtures/json_backend_reference.c": "20219f982f64dee9338fc86b141fe77bc19db5692f7abf687963031f9790bb6f",
   "tests/fixtures/winpr_jansson_regression.c": "94c6ed39e585ab8014904d0fc297da0873a2823450f82cb0c38e141af96f0482",
   "tests/test_jansson_image_absence.py": "cb0de8537f143d10a0067fce9cf9d6de9e4090f80c9d23a7bc5286361b261738",
@@ -17,5 +17,9 @@
   "deploy/gcc-consumer-rebuild/materials.lock": "9e987369d96d77395754c656053fefec2a17641a4d222cd925418fbe7b5f2135",
   "deploy/gcc-consumer-rebuild/materials.py": "e7a26308940e06ad36b65948077a3915ca27296dd976393a7167c0d22a60c9ca",
   "deploy/gcc-consumer-rebuild/native.py": "2e2bb934f27749c81f393902be9ece8485f3ccaf6eba9b6d8c05e6bb9ae06d3f",
-  "deploy/gcc_consumer_runtime.py": "cc2ed9fe58af1b505a10cac8f98b07178b521bcc98411f61a6211f7f325674b2"
+  "deploy/gcc_consumer_runtime.py": "cc2ed9fe58af1b505a10cac8f98b07178b521bcc98411f61a6211f7f325674b2",
+  "deploy/gcc-native-wheels/build.py": "ca3fec580dd3dc4bac4eb79a07002821437a0cafe86df29e68a9a93b546fc8d3",
+  "deploy/gcc-native-wheels/materials.lock": "74f69708660980f311e59cfe861e806128c45302669ce0967b6e1b3e0854df49",
+  "deploy/gcc-native-wheels/qualification.json": "0bb3d7b0d970442093bd7b8050328ed09ebcb618e0021f062d434f8e9ad5a2a4",
+  "deploy/gcc_native_wheels.py": "7a2416e19aa5b3a9d69fe65bba16dc2c8c90857732e70613d4d17a796123d251"
 }

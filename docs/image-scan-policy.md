@@ -157,6 +157,16 @@ Cette preuve couvre les composants reconstruits par ces deux recettes. La
 qualification de CVE-2026-102010 dépend toujours de la provenance des autres
 binaires livrés, dont les dépendances précompilées.
 
+L’image de livraison reconstruit aussi bcrypt, cbor2, cffi et websockets à
+partir de sources versionnées. La recette vérifie les archives, le SDK GCC
+et les empreintes des roues, puis construit hors réseau sous un UID dédié.
+Le verrou effectif remplace les quatre empreintes dans le verrou produit.
+Le reçu OpenSSL conserve son verrou de référence. Le scan d’archive vérifie
+le verrou effectif, les entrées `RECORD` du paquet et les empreintes des quatre
+ELF Python. Cette preuve couvre ces roues et complète les preuves de provenance
+des autres composants. Elle laisse les dispositions du scan applicables à
+chaque constat GCC.
+
 ### Modules Perl exclus de l’image
 
 Les constats OS CVE-2026-82560 et CVE-2026-9538 concernent respectivement

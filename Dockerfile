@@ -139,6 +139,26 @@ RUN --network=none --mount=from=gcc-consumer-materials,source=/gcc-materials,tar
     --inh-caps=-all --ambient-caps=-all --bounding-set=-all \
     python -B /app/deploy/gcc-consumer-rebuild/build.py build harfbuzz
 
+FROM debian-rebuild-base AS gcc-native-wheels-materials
+COPY --chmod=0444 deploy/gcc-native-wheels/build.py deploy/gcc-native-wheels/materials.lock /app/deploy/gcc-native-wheels/
+RUN python -I -B /app/deploy/gcc-native-wheels/build.py acquire /inputs
+
+FROM gcc-consumer-build-base AS gcc-native-wheels-build
+COPY --from=gcc-native-wheels-materials /app/deploy/gcc-native-wheels/ /app/deploy/gcc-native-wheels/
+COPY --chmod=0444 deploy/gcc-native-wheels/qualification.json /app/deploy/gcc-native-wheels/qualification.json
+COPY --chmod=0444 deploy/gcc_consumer_runtime.py /app/deploy/gcc_consumer_runtime.py
+COPY --chmod=0444 deploy/gcc-consumer-rebuild/native.py /app/deploy/gcc-consumer-rebuild/native.py
+COPY --chmod=0444 qualification/debian_138_refresh/verify_refresh.py /app/qualification/debian_138_refresh/verify_refresh.py
+RUN --network=none --mount=from=gcc-native-wheels-materials,source=/inputs,target=/inputs,ro \
+  --mount=from=gcc-consumer-materials,source=/gcc-materials,target=/gcc-materials,ro \
+  python -I -B /app/deploy/gcc-native-wheels/build.py prepare /inputs \
+  && setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+    --inh-caps=-all --ambient-caps=-all --bounding-set=-all \
+    python -I -B /app/deploy/gcc-native-wheels/build.py build /inputs
+
+FROM scratch AS gcc-native-wheels-export
+COPY --from=gcc-native-wheels-build /wheel-output/ /
+
 FROM debian-rebuild-base AS cryptography-materials
 COPY deploy/ /app/deploy/
 COPY deploy/cryptography-shared/ /opt/cryptography-build/
@@ -539,7 +559,7 @@ RUN --network=none set -eu; \
   mkdir /opt/python-build/product-inputs; \
   for wheel in /opt/python-inputs/runtime-inputs/*.whl; do \
     case "${wheel##*/}" in \
-      cryptography-50.0.2-*.whl) ;; \
+      cryptography-50.0.2-*.whl|bcrypt-5.0.0-*.whl|cbor2-6.2.1-*.whl|cffi-2.1.1-*.whl|websockets-17.4-*.whl) ;; \
       *) cp "$wheel" /opt/python-build/product-inputs/ ;; \
     esac; \
   done
@@ -566,6 +586,7 @@ RUN useradd --uid 1000 --create-home --shell /usr/sbin/nologin pamolive && usera
 COPY requirements.lock requirements-bootstrap.lock requirements-python-runtime-linux.lock ./
 COPY --from=directory-builder /opt/python-build/product-inputs /opt/python-wheels
 COPY --from=cryptography-build /cryptography-output/ /opt/python-wheels/
+COPY --from=gcc-native-wheels-export / /opt/python-wheels/
 COPY --from=directory-builder /opt/directory-wheels /opt/directory-wheels
 RUN --network=none install -d -m 0755 /usr/share/pamolive/python-materials
 COPY --from=directory-builder --chown=0:0 --chmod=0444 \
@@ -582,12 +603,16 @@ COPY --from=directory-builder --chown=0:0 --chmod=0444 \
   /usr/share/pamolive/python-materials/
 COPY --chown=0:0 --chmod=0444 deploy/cryptography-shared/qualification.json /usr/share/pamolive/python-materials/cryptography-shared.json
 COPY --chown=0:0 --chmod=0444 deploy/cryptography-shared/requirements-python-product-linux.lock /usr/share/pamolive/python-materials/requirements-python-product-linux.lock
+COPY --chown=0:0 --chmod=0444 deploy/gcc-native-wheels/qualification.json /usr/share/pamolive/python-materials/gcc-native-wheels.json
+COPY --chown=0:0 --chmod=0444 deploy/gcc_native_wheels.py /app/deploy/gcc_native_wheels.py
 COPY deploy/ensurepip_bundle.py /tmp/ensurepip_bundle.py
 RUN --network=none python -B /tmp/ensurepip_bundle.py --wheel /opt/python-wheels/pip-26.3-py3-none-any.whl && rm /tmp/ensurepip_bundle.py
 RUN --network=none export PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 \
+  && python -I -B /app/deploy/gcc_native_wheels.py lock \
   && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/python-wheels --only-binary=:all: --no-deps --require-hashes -r requirements-bootstrap.lock \
-  && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/python-wheels --only-binary=:all: --no-deps --require-hashes -r /usr/share/pamolive/python-materials/requirements-python-product-linux.lock \
+  && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/python-wheels --only-binary=:all: --no-deps --require-hashes -r /usr/share/pamolive/python-materials/requirements-python-effective-linux.lock \
   && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/directory-wheels --only-binary=:all: --no-deps --require-hashes -r /usr/share/pamolive/python-materials/requirements-python-derived-linux.lock \
+  && python -I -B /app/deploy/gcc_native_wheels.py verify-installed \
   && python -m pip check && rm -r /opt/python-wheels /opt/directory-wheels
 COPY manage.py pyproject.toml README.md LICENSE .env.example ./
 COPY config/ ./config/
