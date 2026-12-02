@@ -478,7 +478,10 @@ RUN --network=none cd /app && python -B -m deploy.debian_refresh_inventory --ker
 COPY deploy/build-freerdp.sh /build-freerdp.sh
 RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive3' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive3'
 COPY deploy/freerdp-jansson-compat.patch /freerdp-jansson-compat.patch
-RUN sh /build-freerdp.sh
+COPY --chmod=0444 deploy/gcc_consumer_runtime.py /app/deploy/
+COPY --chmod=0444 deploy/gcc-consumer-rebuild/build.py deploy/gcc-consumer-rebuild/materials.py deploy/gcc-consumer-rebuild/materials.lock deploy/gcc-consumer-rebuild/native.py /app/deploy/gcc-consumer-rebuild/
+RUN --mount=from=gcc-consumer-materials,source=/gcc-materials,target=/gcc-materials,ro \
+  PYTHONPATH=/app python -B /app/deploy/gcc-consumer-rebuild/native.py freerdp
 
 FROM freerdp-builder AS guacd-builder
 ENV PKG_CONFIG_PATH=/opt/pamolive-freerdp/lib/pkgconfig LD_LIBRARY_PATH=/opt/pamolive-freerdp/lib
@@ -491,7 +494,8 @@ COPY deploy/build-guacd.sh /build-guacd.sh
 COPY deploy/guacd-deny-rdp-redirection.patch /guacd-deny-rdp-redirection.patch
 COPY deploy/guacd-freerdp3-gdi-lifecycle.patch /guacd-freerdp3-gdi-lifecycle.patch
 RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive3' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive3'
-RUN sh /build-guacd.sh
+RUN --mount=from=gcc-consumer-materials,source=/gcc-materials,target=/gcc-materials,ro \
+  PYTHONPATH=/app python -B /app/deploy/gcc-consumer-rebuild/native.py guacd
 
 FROM expat-sdk AS directory-builder
 ARG LIBPQ_DEBIAN_VERSION

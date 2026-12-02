@@ -4,13 +4,18 @@
   "deploy/jansson_image_absence.py": "cd2721ba1bfc0d5e70809d781507ef44879e29172e0c32b8b4390b77e9dab1c8",
   "deploy/native_inventory.py": "f8d03b1ec21cb5a49de06ca170ffea2605efe73f5429c619a1446206b43362ff",
   "deploy/native_sbom.py": "a6f749875d8086d2c077d4371884551981b41b3caa2730890ba878196e220480",
-  "deploy/qualify_image_scan.py": "b9cfe5d82bdd364fc9b82eea8b1f350c603b9f0ca49add3bd3d20be5ddec3442",
-  "Dockerfile": "8de0cbdd73d13fef3d06824a38aaa6802d367fd5b4696e8b6c554fed05d595a6",
+  "deploy/qualify_image_scan.py": "b9132aa27b14b7d7ce9f7f02dc6af0622898be2c6d98ee0c7e3105e3cf92ac3b",
+  "Dockerfile": "a386d5abbd442bd72eca2add6c71c486134ea30e02dcfe81c8d9886a174ae400",
   "tests/fixtures/json_backend_reference.c": "20219f982f64dee9338fc86b141fe77bc19db5692f7abf687963031f9790bb6f",
   "tests/fixtures/winpr_jansson_regression.c": "94c6ed39e585ab8014904d0fc297da0873a2823450f82cb0c38e141af96f0482",
   "tests/test_jansson_image_absence.py": "cb0de8537f143d10a0067fce9cf9d6de9e4090f80c9d23a7bc5286361b261738",
   "tests/test_jansson_input_binding.py": "a664cfedb43d7ef4298d3abde8b550114d61aa941fdf19db82940f46085cde4b",
   "tests/test_jansson_sbom.py": "609930d57e570a89a10dd1aa5b92dc096d28f7134e48ddf6803f809dfa44f6bd",
   "tests/test_native_inventory.py": "8b3b156f293d3e1d8e28b6f0a5f8ab3ffec4a2ea2061a85ccc1138c8bf72843c",
-  "tests/test_native_sbom.py": "62811e8bed369ab1ca74a214adcb13dd633be9e9d3072ac64f5726d98515cfbd"
+  "tests/test_native_sbom.py": "62811e8bed369ab1ca74a214adcb13dd633be9e9d3072ac64f5726d98515cfbd",
+  "deploy/gcc-consumer-rebuild/build.py": "a46c52c5ab20d23e26ec5d813d20a95229d9b50eb34206ff338c03379d9ad6be",
+  "deploy/gcc-consumer-rebuild/materials.lock": "9e987369d96d77395754c656053fefec2a17641a4d222cd925418fbe7b5f2135",
+  "deploy/gcc-consumer-rebuild/materials.py": "e7a26308940e06ad36b65948077a3915ca27296dd976393a7167c0d22a60c9ca",
+  "deploy/gcc-consumer-rebuild/native.py": "2e2bb934f27749c81f393902be9ece8485f3ccaf6eba9b6d8c05e6bb9ae06d3f",
+  "deploy/gcc_consumer_runtime.py": "cc2ed9fe58af1b505a10cac8f98b07178b521bcc98411f61a6211f7f325674b2"
 }

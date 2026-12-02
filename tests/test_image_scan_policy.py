@@ -164,6 +164,45 @@ class ImageScanPolicyTests(TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(gate.ScanPolicyError, reason):
                 self.evaluate(facts, **bundle)
 
+    def test_native_gcc_sdk_receipts_bind_complete_installed_payloads(self):
+        facts = self.gcc_runtime_facts()
+        bundle = {"require_gcc_native_sdk": True, "revision": "a" * 40, "archive_sha256": "b" * 64}
+        with self.assertRaisesRegex(gate.ScanPolicyError, "gcc_native_sdk_receipt"):
+            self.evaluate(facts, **bundle)
+
+        script_bytes = b"#!/bin/sh\n# synthetic test script\n"
+        for component, path in gcc_consumer_runtime.NATIVE_RECEIPTS.items():
+            (self.repo / "deploy" / f"build-{component}.sh").write_bytes(script_bytes)
+            elf_path = gcc_consumer_runtime.NATIVE_PREFIXES[component] + "/synthetic.so"
+            facts.entries[elf_path] = {"type": "elf", "sha256": "1" * 64}
+            sdk_identity = gcc_consumer_runtime.native_sdk_identity(component)
+            facts.captured[path] = json.dumps(sdk_identity | {
+                "build_script_sha256": hashlib.sha256(script_bytes).hexdigest(),
+                "installed_elf_sha256": {elf_path: "1" * 64},
+            }).encode("ascii")
+            facts.attributes[path] = {"uid": 0, "gid": 0, "mode": 0o444, "has_capability": False}
+            facts[0].add(path)
+
+        self.os["matches"] = [self.match("CVE-2026-102010", name="libstdc++6", source="gcc-14")]
+        result = self.evaluate(facts, **bundle)
+        self.assertEqual(set(result["gcc_consumer_runtime"]["native_sdk"]), {"freerdp", "guacd"})
+        self.assertEqual(result["blockers"][0]["code"], "untriaged_high")
+        receipt = gcc_consumer_runtime.NATIVE_RECEIPTS["guacd"]
+        with patch.dict(facts.attributes, {receipt: facts.attributes[receipt] | {"mode": 0o666}}):
+            with self.assertRaisesRegex(gate.ScanPolicyError, "gcc_native_sdk_receipt"):
+                self.evaluate(facts, **bundle)
+        wrong_sdk = facts.captured[receipt].replace(b"14.2.0-19", b"14.2.0-18")
+        with patch.dict(facts.captured, {receipt: wrong_sdk}):
+            with self.assertRaisesRegex(gate.ScanPolicyError, "gcc_native_sdk_binding"):
+                self.evaluate(facts, **bundle)
+        extra = gcc_consumer_runtime.NATIVE_PREFIXES["guacd"] + "/other.so"
+        with patch.dict(facts.entries, {extra: {"type": "elf", "sha256": "2" * 64}}):
+            with self.assertRaisesRegex(gate.ScanPolicyError, "gcc_native_sdk_binding"):
+                self.evaluate(facts, **bundle)
+        (self.repo / "deploy/build-guacd.sh").write_bytes(script_bytes + b"# changed\n")
+        with self.assertRaisesRegex(gate.ScanPolicyError, "gcc_native_sdk_binding"):
+            self.evaluate(facts, **bundle)
+
     def add_exception(self):
         self.os["matches"] = [self.match()]
         key, finding = next(iter(gate.high_groups(self.os, "os").items()))

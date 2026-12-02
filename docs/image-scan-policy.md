@@ -147,6 +147,16 @@ aucune disposition du scan. La provenance des consommateurs modifiés et
 l'absence d'instanciation PBDS exigent une revue distincte couvrant les
 sources, les en-têtes et les objets liés.
 
+Les builds FreeRDP et Guacamole vérifient le GCC 14 de Debian et installent
+uniquement l’en-tête corrigé du SDK authentifié après leur dernière opération
+APT. Ils sélectionnent les pilotes C et C++ vérifiés et contrôlent le SDK avant
+et après compilation. Le rapport `gcc_consumer_runtime.native_sdk` lie les deux
+reçus de build aux scripts de la révision et aux ELF des répertoires natifs de
+l’image scannée. Une empreinte divergente ou un reçu manquant bloque le scan.
+Cette preuve couvre les composants reconstruits par ces deux recettes. La
+qualification de CVE-2026-102010 dépend toujours de la provenance des autres
+binaires livrés, dont les dépendances précompilées.
+
 ### Modules Perl exclus de l’image
 
 Les constats OS CVE-2026-82560 et CVE-2026-9538 concernent respectivement

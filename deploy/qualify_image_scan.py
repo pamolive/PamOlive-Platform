@@ -1714,7 +1714,7 @@ def verify_acl_sbom(sca_sbom, report, config_id, properties):
 
 def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, *,
             config_id, config_bytes, facts, repo, now=None, archive=None, revision=None,
-            archive_sha256=None, require_gcc_runtime=False):
+            archive_sha256=None, require_gcc_runtime=False, require_gcc_native_sdk=False):
     """Pure policy evaluation after files/archive identities have been checked."""
     now = now or datetime.now(UTC)
     require(policy.get("schema") == SCHEMA and policy.get("version") == 1, "policy_version")
@@ -1756,7 +1756,8 @@ def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, 
         verify_acl_sbom(compiled_sbom, acl_report, config_id, props)
     gcc_runtime = None
     gcc_present = gcc_consumer_runtime.INSTALLED_PROFILE in facts[0]
-    if require_gcc_runtime or gcc_present:
+    native_sdk_present = not facts[0].isdisjoint(gcc_consumer_runtime.NATIVE_RECEIPTS.values())
+    if require_gcc_runtime or gcc_present or require_gcc_native_sdk or native_sdk_present:
         require(gcc_present and isinstance(facts, ArchiveFacts)
                 and isinstance(revision, str) and qualified_image.REVISION.fullmatch(revision)
                 and isinstance(archive_sha256, str) and SHA.fullmatch(archive_sha256),
@@ -1765,6 +1766,10 @@ def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, 
             **gcc_consumer_runtime.inspect_facts(facts, repo, require=require),
             "image_config_id": config_id, "archive_sha256": archive_sha256, "revision": revision,
         }
+        if require_gcc_native_sdk or native_sdk_present:
+            gcc_runtime["native_sdk"] = gcc_consumer_runtime.inspect_native_sdk(
+                facts, repo, require=require, read_json=json_bytes,
+            )
     entries = policy.get("findings")
     require(isinstance(entries, list) and len(entries) <= 1000, "policy_findings")
     indexed = {}
@@ -1902,6 +1907,7 @@ def main(argv=None):
     parser.add_argument("--elf-inventory-output", type=Path)
     parser.add_argument("--observe-elf-linkage", action="store_true")
     parser.add_argument("--require-gcc-runtime", action="store_true")
+    parser.add_argument("--require-gcc-native-sdk", action="store_true")
     args = parser.parse_args(argv)
     fd, inventory_fd = None, None
     try:
@@ -1933,14 +1939,16 @@ def main(argv=None):
         from deploy import acl_consumer_runtime as acl_runtime
         from deploy import embedded_openssl, gcc_consumer_runtime, python_materials, shared_openssl
 
+        native_sdk_paths = set(gcc_consumer_runtime.NATIVE_RECEIPTS.values())
         config, facts = bound_archive_facts(
             archive, metadata, conditions, capture_elf_set=args.elf_inventory_output is not None,
             observe_elf_linkage=args.observe_elf_linkage,
             read_paths=set(acl_runtime.READ_PATHS) | set(embedded_openssl.READ_PATHS)
-            | set(shared_openssl.READ_PATHS)
+            | set(shared_openssl.READ_PATHS) | native_sdk_paths
             | {gcc_consumer_runtime.INSTALLED_PROFILE, gcc_consumer_runtime.STATUS},
             attribute_paths=set(acl_runtime.ATTRIBUTES) | {embedded_openssl.EXTENSION}
-            | set(shared_openssl.READ_PATHS) | {gcc_consumer_runtime.INSTALLED_PROFILE},
+            | set(shared_openssl.READ_PATHS) | native_sdk_paths
+            | {gcc_consumer_runtime.INSTALLED_PROFILE},
         )
         os_report, compiled, positive, sbom = (read_json(path) for path in (
             args.os_report, args.compiled_report, args.positive_report, args.compiled_sbom))
@@ -1969,7 +1977,8 @@ def main(argv=None):
                          config_id=metadata["image_id"], config_bytes=config, facts=facts,
                          repo=repo, archive=archive, revision=args.revision,
                          archive_sha256=metadata["archive_sha256"],
-                         require_gcc_runtime=args.require_gcc_runtime)
+                         require_gcc_runtime=args.require_gcc_runtime,
+                         require_gcc_native_sdk=args.require_gcc_native_sdk)
         require(hash_file(archive) == metadata["archive_sha256"], "archive_changed_during_scan")
         result["input_sha256"] = {name: hash_file(path) for name, path in (
             ("qualified_image", bundle / qualified_image.METADATA), ("archive", archive),

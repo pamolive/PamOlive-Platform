@@ -102,6 +102,22 @@ def install_archives(paths):
         raise ValueError("Installed dependencies differ from the build profile")
 
 
+def install_corrected_header(materials, directory, *, accept_corrected=False):
+    fixed_sdk, = (item for item in materials.values() if "fixed-sdk" in item.scopes)
+    archive = verify_material(fixed_sdk, directory)
+    allowed = {ORIGINAL_HEADER, FIXED_HEADER} if accept_corrected else {ORIGINAL_HEADER}
+    if HEADER.is_symlink() or not HEADER.is_file() or sha256(HEADER) not in allowed:
+        raise ValueError("Unexpected installed GCC header bytes")
+    with TemporaryDirectory() as folder:
+        reference = Path(folder)
+        run("dpkg-deb", "-x", archive, reference)
+        replacement = reference / HEADER.relative_to("/")
+        if replacement.is_symlink() or sha256(replacement) != FIXED_HEADER:
+            raise ValueError("Unexpected replacement GCC header bytes")
+        shutil.copyfile(replacement, HEADER)
+    return fixed_sdk.sha256
+
+
 def prepare(args, materials):
     if os.geteuid() != 0 or run("dpkg", "--print-architecture") != "amd64":
         raise ValueError("The amd64 builder requires root for package preparation")
@@ -123,19 +139,13 @@ def prepare(args, materials):
         paths.extend(args.sdk / row["filename"] for row in icu.values())
         sdk_archive = args.sdk / icu["libicu-dev"]["filename"]
     install_archives(paths)
-    fixed_sdk, = (item for item in materials.values() if "fixed-sdk" in item.scopes)
-    with TemporaryDirectory(dir=WORK) as folder:
-        reference = Path(folder)
-        run("dpkg-deb", "-x", verify_material(fixed_sdk, args.materials), reference / "gcc")
-        replacement = reference / "gcc" / HEADER.relative_to("/")
-        if (HEADER.is_symlink() or sha256(HEADER) != ORIGINAL_HEADER
-                or sha256(replacement) != FIXED_HEADER):
-            raise ValueError("Unexpected GCC header bytes")
-        shutil.copyfile(replacement, HEADER)
-        if sdk_archive:
-            run("dpkg-deb", "-x", sdk_archive, reference / "sdk")
+    install_corrected_header(materials, args.materials)
+    if sdk_archive:
+        with TemporaryDirectory(dir=WORK) as folder:
+            reference = Path(folder)
+            run("dpkg-deb", "-x", sdk_archive, reference)
             for path in SDK_FILES[args.component]:
-                if sha256(path) != sha256(reference / "sdk" / path.relative_to("/")):
+                if sha256(path) != sha256(reference / path.relative_to("/")):
                     raise ValueError(f"Installed SDK differs: {path.name}")
     scratch = WORK / "temporary"
     scratch.mkdir(mode=0o700)
