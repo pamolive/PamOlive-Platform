@@ -9,6 +9,7 @@ import tarfile
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
+from deploy import acl_path_backport
 from deploy.jansson_image_absence import _hash_stream, _regular_input
 from deploy.qualify_image_scan import BoundedTarInfo
 from qualification.debian_138_refresh.verify_refresh import controls
@@ -34,6 +35,23 @@ class InventoryError(ValueError):
 def need(condition, code):
     if not condition:
         raise InventoryError(code)
+
+
+def provider_digest(version):
+    if version == VERSION:
+        return ELF_SHA256
+    if version == acl_path_backport.VERSION:
+        return acl_path_backport.ELF_SHA256
+    return None
+
+
+def provider_version(package, reason):
+    version = package.get("Version")
+    need(provider_digest(version) is not None
+         and package.get("Status") == "install ok installed"
+         and package.get("Architecture") == "amd64"
+         and package.get("Source") in {"acl", f"acl ({version})"}, reason)
+    return version
 
 
 def acl_symbols(text):
@@ -72,7 +90,7 @@ def readelf(data, target):
 def inventory(source, data_file):
     library_hash = None
     exports, consumers, paths = set(), {}, set()
-    identity, alias = False, None
+    version, alias = None, None
     with tarfile.open(fileobj=source, mode="r:", tarinfo=BoundedTarInfo) as archive:
         for member in archive:
             path = PurePosixPath(member.name)
@@ -106,13 +124,7 @@ def inventory(source, data_file):
                     )
                     packages = [row for row in packages if row.get("Package") == "libacl1"]
                     need(len(packages) == 1, "acl_dpkg_count")
-                    row = packages[0]
-                    identity = (
-                        row.get("Status") == "install ok installed"
-                        and row.get("Architecture") == "amd64"
-                        and row.get("Source") in ("acl", f"acl ({VERSION})")
-                        and row.get("Version") == VERSION
-                    )
+                    version = provider_version(packages[0], "acl_package_identity")
                     continue
                 header = entry.read(4)
                 if header != b"\x7fELF":
@@ -141,7 +153,7 @@ def inventory(source, data_file):
                                 name for name in imports if name.split("@", 1)[0] in LEGACY
                             ),
                         }
-    need(identity and library_hash == ELF_SHA256, "acl_package_identity")
+    need(version is not None and library_hash == provider_digest(version), "acl_package_identity")
     need(alias == PurePosixPath(LIBRARY).name, "acl_soname_link")
     need(exports and consumers and len(consumers) <= 128, "acl_elf_scope")
     need(
@@ -150,7 +162,7 @@ def inventory(source, data_file):
     )
     return {
         "schema": SCHEMA,
-        "package_version": VERSION,
+        "package_version": version,
         "elf_sha256": library_hash,
         "consumers": consumers,
         "utilities_absent": sorted(TOOLS),

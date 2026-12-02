@@ -103,6 +103,40 @@ ENV HOME=/work DEB_BUILD_OPTIONS=parallel=2 QUILT_PATCHES=debian/patches QUILT_P
 RUN --network=none --mount=from=openssl-release-materials,source=/materials,target=/materials,ro \
     python -I -B /opt/qualification/qualification.py build
 
+FROM debian-rebuild-base AS gcc-consumer-materials
+COPY --chmod=0444 deploy/gcc-consumer-rebuild/materials.py deploy/gcc-consumer-rebuild/materials.lock /opt/gcc-consumer-inputs/
+RUN python -I -B /opt/gcc-consumer-inputs/materials.py acquire /gcc-materials
+
+FROM openssl-release-stock AS gcc-consumer-build-base
+USER root
+ENV PYTHONPATH=/app
+COPY --chmod=0444 deploy/native_package_materials.py deploy/openssl_trixie_materials.py /app/deploy/
+COPY --chmod=0444 deploy/openssl-trixie-backport/qualification-release.json /app/deploy/openssl-trixie-backport/
+COPY --chmod=0444 deploy/gcc-consumer-rebuild/build.py deploy/gcc-consumer-rebuild/materials.py deploy/gcc-consumer-rebuild/materials.lock /app/deploy/gcc-consumer-rebuild/
+
+FROM gcc-consumer-build-base AS gcc-apt-packages
+RUN --network=none --mount=from=gcc-consumer-materials,source=/gcc-materials,target=/gcc-materials,ro \
+  --mount=from=openssl-trixie-package,source=/evidence,target=/gcc-openssl-sdk,ro \
+  python -B /app/deploy/gcc-consumer-rebuild/build.py prepare apt --sdk /gcc-openssl-sdk \
+  && setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+    --inh-caps=-all --ambient-caps=-all --bounding-set=-all \
+    python -B /app/deploy/gcc-consumer-rebuild/build.py build apt
+
+FROM gcc-consumer-build-base AS gcc-icu-packages
+RUN --network=none --mount=from=gcc-consumer-materials,source=/gcc-materials,target=/gcc-materials,ro \
+  python -B /app/deploy/gcc-consumer-rebuild/build.py prepare icu \
+  && setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+    --inh-caps=-all --ambient-caps=-all --bounding-set=-all \
+    python -B /app/deploy/gcc-consumer-rebuild/build.py build icu
+
+FROM gcc-consumer-build-base AS gcc-harfbuzz-packages
+RUN --network=none --mount=from=gcc-consumer-materials,source=/gcc-materials,target=/gcc-materials,ro \
+  --mount=from=gcc-icu-packages,source=/gcc-packages,target=/gcc-icu-sdk,ro \
+  python -B /app/deploy/gcc-consumer-rebuild/build.py prepare harfbuzz --sdk /gcc-icu-sdk \
+  && setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+    --inh-caps=-all --ambient-caps=-all --bounding-set=-all \
+    python -B /app/deploy/gcc-consumer-rebuild/build.py build harfbuzz
+
 FROM debian-rebuild-base AS cryptography-materials
 COPY deploy/ /app/deploy/
 COPY deploy/cryptography-shared/ /opt/cryptography-build/
@@ -237,6 +271,21 @@ FROM debian-rebuild-base AS acl-trixie-source
 COPY deploy/acl-rebuild/source-apt.conf deploy/acl-rebuild/forky.sources deploy/acl-rebuild/materials.sh /opt/acl-inputs/
 WORKDIR /opt/acl-source
 RUN sh /opt/acl-inputs/materials.sh acquire
+
+FROM debian-rebuild-base AS acl-path-materials
+COPY --chmod=0444 deploy/acl_path_backport.py /opt/acl-inputs/
+RUN python -I -B /opt/acl-inputs/acl_path_backport.py acquire-sdk /acl-sdk
+
+FROM openssl-release-stock AS acl-product-package
+USER root
+COPY --chmod=0444 deploy/acl_path_backport.py /app/deploy/
+COPY --chmod=0444 deploy/acl-rebuild/source.sha256 deploy/acl-rebuild/pathname-compatibility-descriptors.patch /app/deploy/acl-rebuild/
+RUN --network=none --mount=from=acl-trixie-source,source=/opt/acl-source,target=/acl-source,ro \
+  --mount=from=acl-path-materials,source=/acl-sdk,target=/acl-sdk,ro \
+  python -I -B /app/deploy/acl_path_backport.py install-sdk /acl-sdk \
+  && setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+    --inh-caps=-all --ambient-caps=-all --bounding-set=-all \
+    python -I -B /app/deploy/acl_path_backport.py build /acl-source
 
 FROM debian-rebuild-base AS acl-trixie-package
 COPY deploy/acl-rebuild/materials.sh deploy/acl-rebuild/source.sha256 deploy/acl-rebuild/prepare.py /opt/acl-inputs/
@@ -551,11 +600,8 @@ RUN --network=none --mount=from=sqlite-trixie-package,source=/opt/sqlite-build,t
   dpkg --install "$package"; \
   test -z "$(dpkg --audit)"; \
   python -I -B -S deploy/sqlite-rebuild/check_runtime.py
-RUN --network=none --mount=from=acl-trixie-package,source=/opt/acl-build,target=/tmp/pamolive-acl-build,ro \
-  cd /tmp/pamolive-acl-build \
-  && sha256sum --check --strict /app/deploy/acl-rebuild/package.sha256 \
-  && dpkg --install libacl1_2.4.0-1~pamolive13u1_amd64.deb \
-  && test -z "$(dpkg --audit)"
+RUN --network=none --mount=from=acl-product-package,source=/work,target=/tmp/pamolive-acl-build,ro \
+  python -I -B deploy/acl_path_backport.py install /tmp/pamolive-acl-build
 RUN --network=none --mount=from=sasl-trixie-package,source=/opt/sasl-build,target=/tmp/pamolive-sasl-build,ro \
   sh deploy/sasl-rebuild/materials.sh install-runtime /tmp/pamolive-sasl-build
 RUN --network=none --mount=from=util-linux-trixie-export,source=/evidence,target=/packages,ro \
@@ -595,11 +641,17 @@ RUN --network=none --mount=from=acl-consumer-packages,source=/,target=/tmp/pamol
   cmp /tmp/acl-privilege-before.json /tmp/acl-privilege-after.json; \
   rm /tmp/acl-privilege-before.json /tmp/acl-privilege-after.json
 COPY --chown=0:0 --chmod=0444 deploy/acl-rebuild/consumer-qualification.json /usr/share/pamolive/acl-consumers/qualification.json
+RUN --network=none --mount=from=gcc-apt-packages,source=/gcc-packages,target=/tmp/gcc-apt,ro \
+  --mount=from=gcc-icu-packages,source=/gcc-packages,target=/tmp/gcc-icu,ro \
+  --mount=from=gcc-harfbuzz-packages,source=/gcc-packages,target=/tmp/gcc-harfbuzz,ro \
+  PYTHONPATH=/app python -B deploy/gcc-consumer-rebuild/install.py install \
+    --apt /tmp/gcc-apt --icu /tmp/gcc-icu --harfbuzz /tmp/gcc-harfbuzz
 RUN python deploy/native_inventory.py --capture --output /opt/pamolive-native-manifest.json
 RUN python manage.py collectstatic --noinput
 USER 65534:65534
 RUN --network=none python -B -m deploy.debian_refresh_inventory --kerberos-backport --openssl-backport --util-linux-backport --glibc-backport --root / --output /tmp/debian-refresh-runtime.json && rm /tmp/debian-refresh-runtime.json
 RUN --network=none python -B -m deploy.shared_openssl
+RUN --network=none PYTHONPATH=/app python -B deploy/gcc-consumer-rebuild/install.py verify
 RUN --network=none sha256sum --check --strict deploy/ncurses-trixie-backport/installed.sha256
 USER root
 EXPOSE 8000

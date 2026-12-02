@@ -84,10 +84,7 @@ def require_installed(facts, packages):
         acl.need(row.get("Version") == package["version"] and row.get("Architecture") == "amd64"
                  and source in {name, f"{name} ({package['version']})"},
                  "acl_consumer_installed_identity")
-    library = installed.get("libacl1", {})
-    acl.need(library.get("Version") == acl.VERSION and library.get("Architecture") == "amd64"
-             and library.get("Source") in {"acl", f"acl ({acl.VERSION})"},
-             "acl_consumer_library_identity")
+    return acl.provider_version(installed.get("libacl1", {}), "acl_consumer_library_identity")
 
 
 def relocatable_objects(facts):
@@ -111,7 +108,7 @@ def relocatable_objects(facts):
     return {PYTHON_OBJECT: PYTHON_OBJECT_SHA256}
 
 
-def inspect_consumers(facts, packages, target):
+def inspect_consumers(facts, packages, target, version):
     expected = {path: binary for package in packages.values()
                 for path, binary in package["binaries"].items()}
     direct = {path for path, item in facts.entries.items() if item.get("class") is not None
@@ -126,7 +123,8 @@ def inspect_consumers(facts, packages, target):
                      "uid": 0, "gid": 0, "mode": mode, "has_capability": False},
                  "acl_consumer_elf_attributes")
     library = facts.captured[acl.LIBRARY]
-    acl.need(hashlib.sha256(library).hexdigest() == acl.ELF_SHA256, "acl_consumer_library")
+    acl.need(hashlib.sha256(library).hexdigest() == acl.provider_digest(version),
+             "acl_consumer_library")
     acl.need(facts.entries.get(LIBRARY_ALIAS) == {
         "path": LIBRARY_ALIAS, "type": "symlink", "target": PurePosixPath(acl.LIBRARY).name,
     }, "acl_consumer_library_alias")
@@ -164,9 +162,9 @@ def measure(facts, qualification_bytes, metadata, target):
                  and path.name != "libacl.so", "acl_consumer_runtime_only")
         if path.name.startswith("libacl.so."):
             acl.need(name in {acl.LIBRARY, LIBRARY_ALIAS}, "acl_consumer_duplicate_library")
-    require_installed(facts, packages)
+    version = require_installed(facts, packages)
     relocatable = relocatable_objects(facts)
-    observed = inspect_consumers(facts, packages, target)
+    observed = inspect_consumers(facts, packages, target, version)
     return {
         "schema": SCHEMA,
         "architecture": "amd64",
@@ -178,6 +176,8 @@ def measure(facts, qualification_bytes, metadata, target):
         "packages": packages,
         "consumers": observed,
         "relocatable_objects": relocatable,
+        **({"library": {"version": version, "elf_sha256": acl.provider_digest(version)}}
+           if version != acl.VERSION else {}),
     }
 
 
@@ -203,9 +203,13 @@ def require_matching_rootfs(rootfs, report):
     """Cross-check native consumers measured from the independent rootfs export."""
     acl.need(isinstance(rootfs, dict) and rootfs.get("schema") == acl.SCHEMA
              and report.get("schema") == SCHEMA, "acl_consumer_rootfs_schema")
-    acl.need(rootfs.get("image_config_id") == report["image_config_id"]
-             and rootfs.get("package_version") == acl.VERSION
-             and rootfs.get("elf_sha256") == acl.ELF_SHA256,
+    provider = report.get("library", {"version": acl.VERSION, "elf_sha256": acl.ELF_SHA256})
+    version = provider["version"]
+    digest = acl.provider_digest(version)
+    acl.need(digest is not None and provider == {"version": version, "elf_sha256": digest}
+             and rootfs.get("image_config_id") == report["image_config_id"]
+             and rootfs.get("package_version") == version
+             and rootfs.get("elf_sha256") == digest,
              "acl_consumer_rootfs_identity")
     exported = rootfs.get("consumers")
     consumers = report["consumers"]

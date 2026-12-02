@@ -9,6 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from deploy import acl_consumer_runtime as runtime
+from deploy import acl_path_backport
 from deploy import acl_runtime_inventory as acl
 from deploy import qualify_image_scan as gate
 from tests import test_expat_product, test_image_scan_policy, test_native_sbom
@@ -116,6 +117,21 @@ class AclConsumerRuntimeTests(TestCase):
         rootfs = self.rootfs_report(report)
         self.assertNotEqual(rootfs["export_sha256"], report["archive_sha256"])
         runtime.require_matching_rootfs(rootfs, report)
+
+    def test_independent_roots_must_agree_on_the_hardened_provider(self):
+        self.facts.captured[acl.STATUS] = self.facts.captured[acl.STATUS].replace(
+            acl.VERSION.encode(), acl_path_backport.VERSION.encode(),
+        )
+        with self.assertRaisesRegex(acl.InventoryError, "acl_consumer_library"):
+            self.measure()
+        observed_digest = digest(self.facts.captured[acl.LIBRARY])
+        with patch.object(acl_path_backport, "ELF_SHA256", observed_digest):
+            report = self.measure()
+            rootfs = self.rootfs_report(report)
+            with self.assertRaisesRegex(acl.InventoryError, "acl_consumer_rootfs_identity"):
+                runtime.require_matching_rootfs(rootfs, report)
+            rootfs.update(package_version=acl_path_backport.VERSION, elf_sha256=observed_digest)
+            runtime.require_matching_rootfs(rootfs, report)
 
     def test_rootfs_comparison_refuses_reports_with_wrong_identity_or_consumer_scope(self):
         report = self.measure()

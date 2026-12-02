@@ -53,3 +53,25 @@ ajoutées et montages personnalisés. L'inventaire direct ne couvre pas les
 alias par lien dur, les résolutions dynamiques indirectes ou le code
 statiquement incorporé.
 [Qualification du paquet](https://github.com/pamolive/PamOlive-Platform/actions/runs/45116526133)
+
+## Durcissement des interfaces historiques dans l’image
+
+Le paquet d’exécution `2.4.0-1~pamolive13u2` conserve le SONAME et les
+45 exports versionnés du paquet précédent. Les quatre interfaces historiques
+de lecture, d’écriture, de détection et de suppression d’ACL ouvrent le chemin
+par composants sans suivre de lien symbolique. Elles effectuent ensuite
+l’opération sur le descripteur sélectionné. Les consommateurs recompilés
+conservent leurs interfaces par descripteur et le SDK précédemment qualifié.
+
+La construction vérifie les sources Debian, le correctif et le paquet SDK par
+SHA-256. Elle produit le paquet sous un UID non privilégié, hors réseau, et
+refuse un résultat différent de l’archive vérifiée. Le système de fichiers du
+conteneur et l’archive d’image doivent rapporter la même paire formée par la
+version du paquet et l’empreinte de sa bibliothèque. Les anciens rapports et
+les entrées de scan qui les concernent gardent leur portée.
+
+La suite Debian locale compte dix réussites, quatre tests ignorés et deux
+échecs attendus. Les opérations sur des fichiers et des répertoires ordinaires
+passent, avec et sans simulation d’absence des appels `xattrat`. Le noyau WSL2
+sert à ces essais. La qualification de l’image, du scanner et d’un noyau cible
+reste distincte de ces résultats.

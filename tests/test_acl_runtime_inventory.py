@@ -5,6 +5,7 @@ from pathlib import Path, PurePosixPath
 from unittest import TestCase
 from unittest.mock import patch
 
+from deploy import acl_path_backport
 from deploy import acl_runtime_inventory as acl
 
 LIBRARY = b"\x7fELF synthetic library"
@@ -15,12 +16,12 @@ STATUS = (
 ).encode()
 
 
-def snapshot(*, alias="libacl.so.1.2.2400", library=LIBRARY, extra=()):
+def snapshot(*, alias="libacl.so.1.2.2400", library=LIBRARY, status=STATUS, extra=()):
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as archive:
         files = [
             (acl.LIBRARY, library),
-            (acl.STATUS, STATUS),
+            (acl.STATUS, status),
             ("/usr/bin/cp", CONSUMER),
             *extra,
         ]
@@ -65,6 +66,16 @@ class AclRuntimeInventoryTests(TestCase):
     def test_missing_symbol_version_rejects_the_candidate(self):
         with self.assertRaisesRegex(ValueError, "acl_missing_abi"):
             self.inspect(snapshot(), symbol="acl_get_file@ACL_1.2")
+
+    def test_hardened_package_version_requires_the_corresponding_library(self):
+        status = STATUS.replace(acl.VERSION.encode(), acl_path_backport.VERSION.encode())
+        with self.assertRaisesRegex(acl.InventoryError, "acl_package_identity"):
+            self.inspect(snapshot(status=status))
+        observed_digest = hashlib.sha256(LIBRARY).hexdigest()
+        with patch.object(acl_path_backport, "ELF_SHA256", observed_digest):
+            report = self.inspect(snapshot(status=status))
+        self.assertEqual(report["package_version"], acl_path_backport.VERSION)
+        self.assertEqual(report["elf_sha256"], observed_digest)
 
     def test_wrong_library_alias_or_utility_is_refused(self):
         with self.assertRaisesRegex(ValueError, "acl_soname_link"):
