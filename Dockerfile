@@ -113,6 +113,8 @@ ENV PYTHONPATH=/app
 COPY --chmod=0444 deploy/native_package_materials.py deploy/openssl_trixie_materials.py /app/deploy/
 COPY --chmod=0444 deploy/openssl-trixie-backport/qualification-release.json /app/deploy/openssl-trixie-backport/
 COPY --chmod=0444 deploy/gcc-consumer-rebuild/build.py deploy/gcc-consumer-rebuild/materials.py deploy/gcc-consumer-rebuild/materials.lock /app/deploy/gcc-consumer-rebuild/
+# Keep the root-owned inputs read-only and make their directories traversable by the builders.
+RUN --network=none chmod 0755 /app /app/deploy /app/deploy/openssl-trixie-backport /app/deploy/gcc-consumer-rebuild
 
 FROM gcc-consumer-build-base AS gcc-apt-packages
 RUN --network=none --mount=from=gcc-consumer-materials,source=/gcc-materials,target=/gcc-materials,ro \
@@ -280,6 +282,7 @@ FROM openssl-release-stock AS acl-product-package
 USER root
 COPY --chmod=0444 deploy/acl_path_backport.py /app/deploy/
 COPY --chmod=0444 deploy/acl-rebuild/source.sha256 deploy/acl-rebuild/pathname-compatibility-descriptors.patch /app/deploy/acl-rebuild/
+RUN --network=none chmod 0755 /app /app/deploy /app/deploy/acl-rebuild
 RUN --network=none --mount=from=acl-trixie-source,source=/opt/acl-source,target=/acl-source,ro \
   --mount=from=acl-path-materials,source=/acl-sdk,target=/acl-sdk,ro \
   python -I -B /app/deploy/acl_path_backport.py install-sdk /acl-sdk \
