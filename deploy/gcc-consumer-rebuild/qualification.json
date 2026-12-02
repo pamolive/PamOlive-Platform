@@ -56,5 +56,22 @@
       }
     }
   },
-  "schema": "pamolive.gcc-consumer-runtime/1"
+  "runtime_aliases": {
+    "/usr/lib/apt/methods/https": "http",
+    "/usr/lib/apt/methods/mirror+copy": "mirror",
+    "/usr/lib/apt/methods/mirror+file": "mirror",
+    "/usr/lib/apt/methods/mirror+http": "mirror",
+    "/usr/lib/apt/methods/mirror+https": "mirror",
+    "/usr/lib/apt/planners/dump": "../solvers/dump",
+    "/usr/lib/x86_64-linux-gnu/libapt-pkg.so.7.0": "libapt-pkg.so.7.0.0",
+    "/usr/lib/x86_64-linux-gnu/libapt-private.so.0.0": "libapt-private.so.0.0.0",
+    "/usr/lib/x86_64-linux-gnu/libharfbuzz.so.0": "libharfbuzz.so.0.61020.0",
+    "/usr/lib/x86_64-linux-gnu/libicudata.so.76": "libicudata.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicui18n.so.76": "libicui18n.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicuio.so.76": "libicuio.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicutest.so.76": "libicutest.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicutu.so.76": "libicutu.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicuuc.so.76": "libicuuc.so.76.1"
+  },
+  "schema": "pamolive.gcc-consumer-runtime/2"
 }

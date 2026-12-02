@@ -1661,7 +1661,7 @@ def verify_acl_sbom(sca_sbom, report, config_id, properties):
 
 def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, *,
             config_id, config_bytes, facts, repo, now=None, archive=None, revision=None,
-            archive_sha256=None):
+            archive_sha256=None, require_gcc_runtime=False):
     """Pure policy evaluation after files/archive identities have been checked."""
     now = now or datetime.now(UTC)
     require(policy.get("schema") == SCHEMA and policy.get("version") == 1, "policy_version")
@@ -1687,6 +1687,7 @@ def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, 
     require(expected_cpes <= {item.get("cpe") for item in compiled_sbom.get("components", [])},
             "compiled_inventory_missing")
     from deploy import acl_consumer_runtime as acl_runtime
+    from deploy import gcc_consumer_runtime
 
     acl_present = acl_runtime.INSTALLED_QUALIFICATION in facts[0]
     acl_sbom = any(name.startswith("pamolive:sbom:acl-") for name in props)
@@ -1699,6 +1700,17 @@ def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, 
             "image_id": config_id, "archive_sha256": archive_sha256, "revision": revision,
         }, repo=repo)
         verify_acl_sbom(compiled_sbom, acl_report, config_id, props)
+    gcc_runtime = None
+    gcc_present = gcc_consumer_runtime.INSTALLED_PROFILE in facts[0]
+    if require_gcc_runtime or gcc_present:
+        require(gcc_present and isinstance(facts, ArchiveFacts)
+                and isinstance(revision, str) and qualified_image.REVISION.fullmatch(revision)
+                and isinstance(archive_sha256, str) and SHA.fullmatch(archive_sha256),
+                "gcc_runtime_archive_binding")
+        gcc_runtime = {
+            **gcc_consumer_runtime.inspect_facts(facts, repo, require=require),
+            "image_config_id": config_id, "archive_sha256": archive_sha256, "revision": revision,
+        }
     entries = policy.get("findings")
     require(isinstance(entries, list) and len(entries) <= 1000, "policy_findings")
     indexed = {}
@@ -1785,6 +1797,7 @@ def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, 
             "elf_set": getattr(facts, "elf_set", None),
             "layer_diff_ids": getattr(facts, "layer_digests", None),
             "artifact_qualifications": [item[2] for item in artifact_cache.values()],
+            **({"gcc_consumer_runtime": gcc_runtime} if gcc_runtime is not None else {}),
             "cryptographic_build_attestation_verified": False, "build_verified": False}
 
 
@@ -1833,6 +1846,7 @@ def main(argv=None):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--elf-inventory-output", type=Path)
     parser.add_argument("--observe-elf-linkage", action="store_true")
+    parser.add_argument("--require-gcc-runtime", action="store_true")
     args = parser.parse_args(argv)
     fd, inventory_fd = None, None
     try:
@@ -1862,15 +1876,16 @@ def main(argv=None):
                       if entry.get("disposition") in DISPOSITIONS - {"untriaged"}
                       for condition in entry.get("conditions", [])]
         from deploy import acl_consumer_runtime as acl_runtime
-        from deploy import embedded_openssl, python_materials, shared_openssl
+        from deploy import embedded_openssl, gcc_consumer_runtime, python_materials, shared_openssl
 
         config, facts = bound_archive_facts(
             archive, metadata, conditions, capture_elf_set=args.elf_inventory_output is not None,
             observe_elf_linkage=args.observe_elf_linkage,
             read_paths=set(acl_runtime.READ_PATHS) | set(embedded_openssl.READ_PATHS)
-            | set(shared_openssl.READ_PATHS),
+            | set(shared_openssl.READ_PATHS)
+            | {gcc_consumer_runtime.INSTALLED_PROFILE, gcc_consumer_runtime.STATUS},
             attribute_paths=set(acl_runtime.ATTRIBUTES) | {embedded_openssl.EXTENSION}
-            | set(shared_openssl.READ_PATHS),
+            | set(shared_openssl.READ_PATHS) | {gcc_consumer_runtime.INSTALLED_PROFILE},
         )
         os_report, compiled, positive, sbom = (read_json(path) for path in (
             args.os_report, args.compiled_report, args.positive_report, args.compiled_sbom))
@@ -1898,7 +1913,8 @@ def main(argv=None):
         result = qualify(os_report, compiled, positive, sbom, policy,
                          config_id=metadata["image_id"], config_bytes=config, facts=facts,
                          repo=repo, archive=archive, revision=args.revision,
-                         archive_sha256=metadata["archive_sha256"])
+                         archive_sha256=metadata["archive_sha256"],
+                         require_gcc_runtime=args.require_gcc_runtime)
         require(hash_file(archive) == metadata["archive_sha256"], "archive_changed_during_scan")
         result["input_sha256"] = {name: hash_file(path) for name, path in (
             ("qualified_image", bundle / qualified_image.METADATA), ("archive", archive),

@@ -19,6 +19,7 @@ from deploy import (
     debian_refresh_inventory,
     embedded_openssl,
     expat_image,
+    gcc_consumer_runtime,
     glibc_trixie_materials,
     native_sbom,
     openssl_trixie_materials,
@@ -88,6 +89,80 @@ class ImageScanPolicyTests(TestCase):
         return gate.qualify(self.os, self.compiled, self.positive, self.sbom, self.policy,
                             config_id=self.config_id, config_bytes=self.config,
                             facts=facts or (set(), {}), repo=self.repo, now=self.now, **bundle)
+
+    def gcc_runtime_facts(self):
+        profile, raw = gcc_consumer_runtime.load_profile()
+        path = self.repo / gcc_consumer_runtime.PROFILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        status = []
+        for component, packages in profile["packages"].items():
+            for name, row in packages.items():
+                version = row["filename"].removeprefix(f"{name}_").removesuffix("_amd64.deb")
+                status.append(f"Package: {name}\nStatus: install ok installed\n"
+                              f"Source: {component}\nVersion: {version}\nArchitecture: amd64\n\n")
+        captured = {
+            gcc_consumer_runtime.STATUS: "".join(status).encode("ascii"),
+            gcc_consumer_runtime.INSTALLED_PROFILE: raw,
+        }
+        entries = {
+            path: {"path": path, "type": "elf", "class": 64, "machine": 62, "sha256": digest}
+            for path, digest in profile["installed_elf_sha256"].items()
+        }
+        entries.update({
+            path: {"path": path, "type": "symlink", "target": target}
+            for path, target in profile["runtime_aliases"].items()
+        })
+        attributes = {gcc_consumer_runtime.INSTALLED_PROFILE: {
+            "uid": 0, "gid": 0, "mode": 0o644, "has_capability": False,
+        }}
+        return gate.ArchiveFacts(set(captured) | set(entries), {}, entries=entries,
+                                 captured=captured, attributes=attributes)
+
+    def test_scanner_requires_gcc_runtime_proof_for_the_product(self):
+        self.assertTrue(self.evaluate()["passed"])
+        with self.assertRaisesRegex(gate.ScanPolicyError, "gcc_runtime_archive_binding"):
+            self.evaluate(require_gcc_runtime=True, revision="a" * 40, archive_sha256="b" * 64)
+
+    def test_gcc_proof_binds_archive_without_dispositioning_high_findings(self):
+        facts = self.gcc_runtime_facts()
+        bundle = {"require_gcc_runtime": True, "revision": "a" * 40, "archive_sha256": "b" * 64}
+        result = self.evaluate(facts, **bundle)
+        proof = result["gcc_consumer_runtime"]
+        self.assertTrue(result["passed"])
+        self.assertEqual(proof["image_config_id"], self.config_id)
+        self.assertEqual(proof["archive_sha256"], bundle["archive_sha256"])
+        self.assertEqual(proof["revision"], bundle["revision"])
+        self.assertEqual(
+            set(proof["packages"]), {"apt", "libapt-pkg7.0", "libicu76", "libharfbuzz0b"},
+        )
+        self.assertEqual(len(proof["installed_elf_sha256"]), 27)
+        self.assertEqual(len(proof["runtime_aliases"]), 15)
+        self.os["matches"] = [self.match("CVE-2026-102010", name="libstdc++6", source="gcc-14")]
+        result = self.evaluate(facts, **bundle)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["blockers"][0]["code"], "untriaged_high")
+
+    def test_gcc_proof_refuses_altered_installed_materials(self):
+        bundle = {"require_gcc_runtime": True, "revision": "a" * 40, "archive_sha256": "b" * 64}
+        for change, reason in (
+            ("profile", "gcc_runtime_installed_profile"),
+            ("package", "gcc_runtime_package_identity"),
+            ("elf", "gcc_runtime_elf_identity"),
+            ("alias", "gcc_runtime_alias_identity"),
+        ):
+            facts = self.gcc_runtime_facts()
+            if change == "profile":
+                facts.captured[gcc_consumer_runtime.INSTALLED_PROFILE] += b"\n"
+            elif change == "package":
+                status = facts.captured[gcc_consumer_runtime.STATUS]
+                facts.captured[gcc_consumer_runtime.STATUS] = status.replace(b"3.0.4+", b"3.0.3+")
+            elif change == "elf":
+                facts.entries["/usr/bin/apt"]["sha256"] = "0" * 64
+            else:
+                facts.entries["/usr/lib/apt/methods/https"]["target"] = "file"
+            with self.subTest(change=change), self.assertRaisesRegex(gate.ScanPolicyError, reason):
+                self.evaluate(facts, **bundle)
 
     def add_exception(self):
         self.os["matches"] = [self.match()]
