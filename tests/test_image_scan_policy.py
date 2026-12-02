@@ -679,7 +679,47 @@ class ImageScanPolicyTests(TestCase):
                 {**entry, "disposition": "fixed_by_backport"}, finding, facts=None, proofs=proofs,
             )
 
-    def trixie_exception(self, scope, cve="CVE-2026-124709", *, source="openssl"):
+    def test_acl_descriptor_findings_require_the_new_provider_and_specific_dispositions(self):
+        from deploy import acl_path_backport, acl_runtime_inventory
+
+        library = {"version": acl_path_backport.VERSION, "elf_sha256": acl_path_backport.ELF_SHA256}
+        report = {"library": library}
+        target = acl_runtime_inventory.LIBRARY
+        alias = str(PurePosixPath(target).with_name(acl_runtime_inventory.SONAME))
+        entries = {
+            target: {"path": target, "type": "elf", "class": 64, "machine": 62,
+                     "sha256": library["elf_sha256"]},
+            alias: {"path": alias, "type": "symlink", "target": PurePosixPath(target).name},
+        }
+        status = (f"Package: libacl1\nSource: acl\nVersion: {library['version']}\n"
+                  "Status: install ok installed\nArchitecture: amd64\n").encode()
+        captured = {gate.DPKG_STATUS: status}
+        facts = gate.ArchiveFacts(set(entries), {}, entries=entries, captured=captured)
+        for cve, disposition in gate.ACL_DESCRIPTOR_DISPOSITIONS.items():
+            with self.subTest(cve=cve):
+                self.policy["findings"].clear()
+                rule = {**gate.PRUNED_RUNTIME["CVE-2026-54370"], "version": library["version"],
+                        "disposition": disposition, "proofs": gate.ACL_DESCRIPTOR_PROOFS}
+                entry = self.pruned_runtime_entry(cve, rule)
+                entry["conditions"] = [gate.ACL_DESCRIPTOR_CONDITION]
+                finding, proofs = entry["finding"], entry["local_evidence"]
+                self.assertTrue(gate.pruned_runtime_holds(
+                    entry, finding, facts=facts, proofs=proofs, acl_report=report,
+                ))
+                with self.assertRaisesRegex(gate.ScanPolicyError, "acl_descriptor_image_binding"):
+                    gate.pruned_runtime_holds(entry, finding, facts=facts, proofs=proofs)
+                with self.assertRaisesRegex(gate.ScanPolicyError, "pruned_runtime_evidence"):
+                    gate.pruned_runtime_holds(
+                        entry, finding, facts=facts, proofs=proofs[:-1], acl_report=report,
+                    )
+                forbidden = gate.ArchiveFacts(
+                    set(entries) | {"/usr/bin/getfacl"}, {}, entries=entries, captured=captured,
+                )
+                self.assertFalse(gate.pruned_runtime_holds(
+                    entry, finding, facts=forbidden, proofs=proofs, acl_report=report,
+                ))
+
+    def trixie_exception(self, scope, cve="CVE-2026-124709", *, source="openssl", release=False):
         entry = self.add_exception()
         self.os["matches"] = []
         report = self.os if scope == "os" else self.compiled
@@ -688,9 +728,12 @@ class ImageScanPolicyTests(TestCase):
         if source == "util-linux":
             material = util_linux_trixie_materials
             versions = material.PACKAGE_VERSIONS
+        elif source == "glibc":
+            material = glibc_trixie_materials
+            versions = dict.fromkeys(material.RUNTIME_PACKAGES, material.VERSION)
         else:
             material = (
-                glibc_trixie_materials if source == "glibc" else openssl_trixie_materials.CURRENT
+                openssl_trixie_materials.RELEASE if release else openssl_trixie_materials.CURRENT
             )
             versions = dict.fromkeys(material.RUNTIME_PACKAGES, material.VERSION)
         for name, version in versions.items():
@@ -710,7 +753,7 @@ class ImageScanPolicyTests(TestCase):
         pins = gate.OPENSSL_DANE_PINS if source == "openssl" else gate.TRIXIE_BACKPORT_PINS[source]
         materials = [name for name, _ in pins.get("materials", ())]
         receipt_name = material.filename if source == "openssl" else "qualification.json"
-        files = (receipt_name, pins["recipe"][0], *materials)
+        files = (receipt_name,) if release else (receipt_name, pins["recipe"][0], *materials)
         source_root = Path(__file__).resolve().parents[1]
         for basename in files:
             name = f"{directory}/{basename}"
@@ -729,11 +772,11 @@ class ImageScanPolicyTests(TestCase):
             gate.OPENSSL_DANE_PROPOSAL if cve == gate.OPENSSL_DANE_ADVISORY
             else commits.get(cve, next(iter(commits.values())))
         )
-        entry["vendor_evidence"].append(fix)
+        entry["vendor_evidence"].append(gate.OPENSSL_RELEASE_NOTES if release else fix)
         return entry
 
-    def trixie_fixture(self, *, util_linux=False):
-        receipt = openssl_trixie_materials.SHA256
+    def trixie_fixture(self, *, util_linux=False, openssl_receipt=openssl_trixie_materials.SHA256):
+        receipt = openssl_receipt
         archive_digest = "a" * 64
         self.sbom["metadata"]["properties"].extend([
             {"name": "pamolive:sbom:debian-archive-sha256", "value": archive_digest},
@@ -839,6 +882,26 @@ class ImageScanPolicyTests(TestCase):
         bundle, inspector = self.trixie_fixture()
         self.assertTrue(self.evaluate(**bundle)["passed"])
         old = openssl_trixie_materials.HISTORICAL.SHA256
+        inspector.return_value["openssl_receipt_sha256"] = old
+        for prop in self.sbom["metadata"]["properties"]:
+            if prop["name"] == "pamolive:sbom:openssl-receipt-sha256":
+                prop["value"] = old
+        with self.assertRaisesRegex(gate.ScanPolicyError, "trixie_backport_image"):
+            self.evaluate(**bundle)
+
+    def test_openssl_release_requires_the_exact_receipt_and_listed_advisory(self):
+        entry = self.trixie_exception("compiled", "CVE-2026-107494", release=True)
+        receipt = openssl_trixie_materials.RELEASE.SHA256
+        bundle, inspector = self.trixie_fixture(openssl_receipt=receipt)
+        self.assertTrue(self.evaluate(**bundle)["passed"])
+
+        finding = {**entry["finding"], "vulnerability_id": "CVE-2026-35190"}
+        with self.assertRaisesRegex(gate.ScanPolicyError, "trixie_backport_fix"):
+            gate.trixie_backport_holds(
+                entry, finding, proofs=entry["local_evidence"], report=inspector.return_value,
+            )
+
+        old = openssl_trixie_materials.CURRENT.SHA256
         inspector.return_value["openssl_receipt_sha256"] = old
         for prop in self.sbom["metadata"]["properties"]:
             if prop["name"] == "pamolive:sbom:openssl-receipt-sha256":

@@ -64,6 +64,18 @@ TRIXIE_BACKPORT_COMMITS = {
 }
 OPENSSL_DANE_ADVISORY = "CVE-2026-84786"
 OPENSSL_DANE_PROPOSAL = "https://github.com/openssl/openssl/pull/33634"
+OPENSSL_RELEASE_NOTES = "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+OPENSSL_RELEASE_ADVISORIES = {
+    "CVE-2026-84786",
+    "CVE-2026-88823",
+    "CVE-2026-95691",
+    "CVE-2026-95692",
+    "CVE-2026-107493",
+    "CVE-2026-107494",
+    "CVE-2026-107496",
+    "CVE-2026-121482",
+    "CVE-2026-124709",
+}
 TRIXIE_ABSENT_CODE = {("util-linux", "CVE-2026-78409")}
 TRIXIE_BACKPORT_FIELDS = {
     "krb5": "kerberos_receipt_sha256",
@@ -139,6 +151,19 @@ SQLITE_FIXES = {
 }
 SQLITE_VERSION = "3.54.1-2~pamolive13u1"
 DPKG_STATUS = "/var/lib/dpkg/status"
+ACL_DESCRIPTOR_CONDITION = {"kind": "acl_descriptor_rebuild", "source": "acl"}
+ACL_DESCRIPTOR_DISPOSITIONS = {
+    "CVE-2026-54369": "fixed_by_backport",
+    "CVE-2026-54370": "code_not_present",
+}
+ACL_DESCRIPTOR_PROOFS = {
+    "deploy/acl_path_backport.py":
+        "003f89cbb9d90058c93c118153bd1a29bb59ae4119689133b12b94bb8c75b32a",
+    "deploy/acl-rebuild/pathname-compatibility-descriptors.patch":
+        "da053e109dfaa362c2a8e7d67cbcc6c9fb6fc90b9633d2f349fb1a423cc1f894",
+    "deploy/acl-rebuild/source.sha256":
+        "732f4add75c88da8c0d712d2143a0f947044032165676e5855847e918a9b8ebe",
+}
 SQLITE_LIBRARY = "/usr/lib/x86_64-linux-gnu/libsqlite3.so.3.54.1"
 SQLITE_ALIAS = "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0"
 SQLITE_ELF_SHA256 = "f3efdeb6d18f5168d14511e0aec614f7b84e8daf1c319a77089d58e50d4ff317"
@@ -618,7 +643,7 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
     read_paths = {checked_path(name) for name in read_paths}
     ncurses_check = NCURSES_CONDITION in conditions
     ncurses_stock_seen = False if ncurses_check else None
-    if any(item.get("kind") in {"sqlite_rebuild", "pruned_debian_runtime"}
+    if any(item.get("kind") in {"sqlite_rebuild", "pruned_debian_runtime", "acl_descriptor_rebuild"}
            for item in conditions):
         read_paths.add(DPKG_STATUS)
     if ncurses_check:
@@ -1177,7 +1202,12 @@ def trixie_backport_holds(entry, finding, *, proofs, report):
     receipt_filename = "qualification.json"
     expected_commit = TRIXIE_BACKPORT_COMMITS.get(source, {}).get(cve)
     if source == "openssl":
-        if entry["trixie_backport_receipt"].get("sha256") == OPENSSL_DANE_PINS["receipt"]:
+        receipt_hash = entry["trixie_backport_receipt"].get("sha256")
+        if receipt_hash == openssl_trixie_materials.RELEASE.SHA256:
+            # The upstream release receipt pins its source lock, packages and ELF payloads.
+            pins = {"receipt": receipt_hash}
+            expected_commit = OPENSSL_RELEASE_NOTES if cve in OPENSSL_RELEASE_ADVISORIES else None
+        elif receipt_hash == OPENSSL_DANE_PINS["receipt"]:
             pins = OPENSSL_DANE_PINS
             if cve == OPENSSL_DANE_ADVISORY:
                 expected_commit = OPENSSL_DANE_PROPOSAL
@@ -1225,7 +1255,9 @@ def trixie_backport_holds(entry, finding, *, proofs, report):
                 "trixie_backport_package_identity")
 
     directory = f"deploy/{source}-trixie-backport"
-    required = (pins["recipe"], *pins.get("materials", ()))
+    required = pins.get("materials", ())
+    if "recipe" in pins:
+        required = (pins["recipe"], *required)
     receipt_hash = pins["receipt"]
     expected = {"path": f"{directory}/{receipt_filename}", "sha256": receipt_hash}
     condition = {"kind": "debian_trixie_backport", "sha256": receipt_hash}
@@ -1333,11 +1365,29 @@ def ncurses_backport_holds(entry, finding, *, facts, proofs):
     )
 
 
-def pruned_runtime_holds(entry, finding, *, facts, proofs):
+def pruned_runtime_holds(entry, finding, *, facts, proofs, acl_report=None):
     from qualification.debian_138_refresh.verify_refresh import controls
 
     cve = finding["vulnerability_id"]
     rule = PRUNED_RUNTIME.get(cve)
+    if entry["conditions"] == [ACL_DESCRIPTOR_CONDITION]:
+        from deploy import acl_path_backport
+
+        require(cve in ACL_DESCRIPTOR_DISPOSITIONS, "acl_descriptor_advisory")
+        library = {"version": acl_path_backport.VERSION, "elf_sha256": acl_path_backport.ELF_SHA256}
+        require(acl_report is not None and acl_report.get("library") == library,
+                "acl_descriptor_image_binding")
+        rule = {
+            **PRUNED_RUNTIME["CVE-2026-54370"],
+            "version": library["version"],
+            "providers": (("/usr/lib/x86_64-linux-gnu/libacl.so.1.2.2400", ("libacl.so.1",),
+                           library["elf_sha256"]),),
+            "proofs": ACL_DESCRIPTOR_PROOFS,
+            "disposition": ACL_DESCRIPTOR_DISPOSITIONS[cve],
+        }
+        condition = ACL_DESCRIPTOR_CONDITION
+    else:
+        condition = {"kind": "pruned_debian_runtime", "source": finding["source_package"]}
     require(rule is not None and rule["vendor"] in entry["vendor_evidence"],
             "pruned_runtime_scope")
     source, version = rule["source"], rule["version"]
@@ -1353,7 +1403,7 @@ def pruned_runtime_holds(entry, finding, *, facts, proofs):
         "packages": packages,
     }, "pruned_runtime_scope")
     require(entry["disposition"] == rule["disposition"]
-            and entry["conditions"] == [{"kind": "pruned_debian_runtime", "source": source}]
+            and entry["conditions"] == [condition]
             and not {"trixie_backport_receipt", "backport_inventory", "build_recipe"} & entry.keys()
             and all({"path": path, "sha256": digest} in proofs
                     for path, digest in rule["proofs"].items()), "pruned_runtime_evidence")
@@ -1432,7 +1482,7 @@ def expat_rebuild_holds(entry, finding, *, proofs, report):
 
 
 def reviewed_exception(entry, finding, *, facts, repo, now, archive=None, artifact_cache=None,
-                       trixie_report=None, expat_report=None):
+                       trixie_report=None, expat_report=None, acl_report=None):
     require(entry.get("fingerprint") == fingerprint(entry.get("finding")), "policy_fingerprint")
     require(entry["finding"] == finding, "policy_finding_changed")
     if entry.get("disposition") == "untriaged":
@@ -1471,8 +1521,11 @@ def reviewed_exception(entry, finding, *, facts, repo, now, archive=None, artifa
         return sqlite_rebuild_holds(entry, finding, facts=facts, proofs=proofs)
     if NCURSES_CONDITION in entry.get("conditions", ()):
         return ncurses_backport_holds(entry, finding, facts=facts, proofs=proofs)
-    if any(item.get("kind") == "pruned_debian_runtime" for item in entry.get("conditions", ())):
-        return pruned_runtime_holds(entry, finding, facts=facts, proofs=proofs)
+    if any(item.get("kind") in {"pruned_debian_runtime", "acl_descriptor_rebuild"}
+           for item in entry.get("conditions", ())):
+        return pruned_runtime_holds(
+            entry, finding, facts=facts, proofs=proofs, acl_report=acl_report,
+        )
     if any(item.get("kind") == "expat_rebuild" for item in entry.get("conditions", ())):
         return expat_rebuild_holds(entry, finding, proofs=proofs, report=expat_report)
     if "trixie_backport_receipt" in entry:
@@ -1691,6 +1744,7 @@ def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, 
 
     acl_present = acl_runtime.INSTALLED_QUALIFICATION in facts[0]
     acl_sbom = any(name.startswith("pamolive:sbom:acl-") for name in props)
+    acl_report = None
     if acl_present or acl_sbom:
         require(acl_present and acl_sbom and getattr(facts, "elf_linkage", None) is not None
                 and isinstance(revision, str) and qualified_image.REVISION.fullmatch(revision)
@@ -1781,7 +1835,8 @@ def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, 
         if entry is None or not reviewed_exception(entry, finding, facts=facts, repo=repo, now=now,
                                                    archive=archive, artifact_cache=artifact_cache,
                                                    trixie_report=trixie_report,
-                                                   expat_report=expat_report):
+                                                   expat_report=expat_report,
+                                                   acl_report=acl_report):
             blockers.append({"code": "untriaged_high", "fingerprint": key, "finding": finding})
     require(all(item[2]["image_config_id"] == config_id for item in artifact_cache.values()),
             "recipe_image_config_changed")

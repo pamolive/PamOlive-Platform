@@ -6046,6 +6046,1362 @@
         "https://security-tracker.debian.org/tracker/CVE-2026-84786",
         "https://github.com/openssl/openssl/pull/33634"
       ]
+    },
+    {
+      "analysis": "CVE-2026-54369: The four historical pathname wrappers in the exact descriptor-based u2 provider carry the reviewed correction. Admission requires the measured provider, alias and DPKG identity, the recomputed V2 consumer inventory and matching SBOM, and absence of the named tools and static ACL archive throughout the image layers.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "acl_descriptor_rebuild",
+          "source": "acl"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-54369",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libacl1",
+            "purl": "pkg:deb/debian/libacl1@2.4.0-1~pamolive13u2?arch=amd64&distro=debian-13.8&upstream=acl",
+            "type": "deb",
+            "version": "2.4.0-1~pamolive13u2"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "acl",
+        "vulnerability_id": "CVE-2026-54369"
+      },
+      "fingerprint": "sha256:ed66175f500928b05ff863de12b82ab02e4db1e987647e13067baf97936036ca",
+      "local_evidence": [
+        {
+          "path": "deploy/acl_path_backport.py",
+          "sha256": "003f89cbb9d90058c93c118153bd1a29bb59ae4119689133b12b94bb8c75b32a"
+        },
+        {
+          "path": "deploy/acl-rebuild/pathname-compatibility-descriptors.patch",
+          "sha256": "da053e109dfaa362c2a8e7d67cbcc6c9fb6fc90b9633d2f349fb1a423cc1f894"
+        },
+        {
+          "path": "deploy/acl-rebuild/source.sha256",
+          "sha256": "732f4add75c88da8c0d712d2143a0f947044032165676e5855847e918a9b8ebe"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-54369",
+        "https://www.openwall.com/lists/oss-security/2026/06/29/1"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-54370: The affected command-line tools are excluded from the image. Admission requires the exact descriptor-based u2 provider and alias, DPKG identity, recomputed V2 consumer inventory and matching SBOM, and absence of the named tools and static ACL archive throughout the image layers.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "acl_descriptor_rebuild",
+          "source": "acl"
+        }
+      ],
+      "disposition": "code_not_present",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-54370",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libacl1",
+            "purl": "pkg:deb/debian/libacl1@2.4.0-1~pamolive13u2?arch=amd64&distro=debian-13.8&upstream=acl",
+            "type": "deb",
+            "version": "2.4.0-1~pamolive13u2"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "acl",
+        "vulnerability_id": "CVE-2026-54370"
+      },
+      "fingerprint": "sha256:c1ddf60a77111f0ece7850cba1fc058d51942dda40857b6b8167d09f42595886",
+      "local_evidence": [
+        {
+          "path": "deploy/acl_path_backport.py",
+          "sha256": "003f89cbb9d90058c93c118153bd1a29bb59ae4119689133b12b94bb8c75b32a"
+        },
+        {
+          "path": "deploy/acl-rebuild/pathname-compatibility-descriptors.patch",
+          "sha256": "da053e109dfaa362c2a8e7d67cbcc6c9fb6fc90b9633d2f349fb1a423cc1f894"
+        },
+        {
+          "path": "deploy/acl-rebuild/source.sha256",
+          "sha256": "732f4add75c88da8c0d712d2143a0f947044032165676e5855847e918a9b8ebe"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-54370",
+        "https://www.openwall.com/lists/oss-security/2026/06/29/1"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-107493 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian compiled finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+        "distro": {
+          "name": "debian",
+          "version": "13"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "compiled",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-107493"
+      },
+      "fingerprint": "sha256:8604dbbdf2137c3b524480365eb22acebc390fb8659cd24418045cfa3d69681c",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-107493 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian os finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-107493"
+      },
+      "fingerprint": "sha256:0f76790270a7e45b242f667e65dd8a8fcc87812d323e387e77f5352f6b9010d5",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-107493",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-107494 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian compiled finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+        "distro": {
+          "name": "debian",
+          "version": "13"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "compiled",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-107494"
+      },
+      "fingerprint": "sha256:efc951888ee8cb57027a06aa0877078ffeddd98a7d6cfc3d427c53c736bf8924",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-107494 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian os finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-107494"
+      },
+      "fingerprint": "sha256:df865d767bb88327a0deaedffcee32859138908f212f912bdf6c461444d0cda8",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-107494",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-107496 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian compiled finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+        "distro": {
+          "name": "debian",
+          "version": "13"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "compiled",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-107496"
+      },
+      "fingerprint": "sha256:a31bdcb2dbdbfc0e0f01c26039221b540e410d99be1878ea0b1817d450d6abe9",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-107496 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian os finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-107496"
+      },
+      "fingerprint": "sha256:50c9a12550d3957be1c452011589264203feefc220d51bfc2cd00f830397b830",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-107496",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-121482 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian compiled finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+        "distro": {
+          "name": "debian",
+          "version": "13"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "compiled",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-121482"
+      },
+      "fingerprint": "sha256:749b53930e3cda0a23b8599e56d65e1fb3d967996be538f00dc7a778b3fd0ef6",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-121482 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian os finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-121482"
+      },
+      "fingerprint": "sha256:e88da3d7f710f11e4cc177b46ce461d4a5292a7875c75928a75bf1001e448a9b",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-121482",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-124709 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian compiled finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+        "distro": {
+          "name": "debian",
+          "version": "13"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "compiled",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-124709"
+      },
+      "fingerprint": "sha256:c0723ead68661d5d9580741a959dcf246aa354f3a3f61c6847beb8799209852e",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-124709 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian os finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-124709"
+      },
+      "fingerprint": "sha256:b534ec6a4469664abf61e9896e5253febc5a2e546f79cc6a8a80c6712e6b0ea0",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-124709",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-84786 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian compiled finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+        "distro": {
+          "name": "debian",
+          "version": "13"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "compiled",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-84786"
+      },
+      "fingerprint": "sha256:59159a22fca2da2573979c02253d66eb97062be4a025c53188e747369ce646c4",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-84786 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian os finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-84786"
+      },
+      "fingerprint": "sha256:b9c322bad3c75b569110b3737892834b15af5726ebf628640cc11be5d0e80132",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-84786",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-88823 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian compiled finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+        "distro": {
+          "name": "debian",
+          "version": "13"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "compiled",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-88823"
+      },
+      "fingerprint": "sha256:18ca47b7298dfbd8a1523bfd88cbaafd3d2749ed3d639c41b201bf510bc9b8cb",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-88823 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian os finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-88823"
+      },
+      "fingerprint": "sha256:fdb3652f47703252db0011d9c53c1c7f84384c4f8298e6e05d3ace285b5b9eb7",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-88823",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-95691 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian compiled finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+        "distro": {
+          "name": "debian",
+          "version": "13"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "compiled",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-95691"
+      },
+      "fingerprint": "sha256:ce4df593f5e836dd45d833dd3e7fd1f3f4d282686dd54230a1ac8c3004250a13",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-95691 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian os finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-95691"
+      },
+      "fingerprint": "sha256:b31982d0392720e799293cc2fcbe0614a0bf29c985e4165cf74901f5b7f249a6",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-95691",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-95692 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian compiled finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+        "distro": {
+          "name": "debian",
+          "version": "13"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "compiled",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-95692"
+      },
+      "fingerprint": "sha256:9ff69713bccafd1b487e07aa88f2219a5ce98637d6a7c2dd52cba07d8c01edb2",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
+    },
+    {
+      "analysis": "CVE-2026-95692 is fixed in the authenticated OpenSSL 3.5.10 source. The Debian os finding names only the three qualified shared-provider packages. Admission requires their exact installed package and ELF identities in the scanned archive and the matching Debian SBOM. The Python cryptography wheel uses the measured shared provider.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "debian_trixie_backport",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-16T11:23:41+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "wont-fix",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libssl3t64",
+            "purl": "pkg:deb/debian/libssl3t64@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl",
+            "purl": "pkg:deb/debian/openssl@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          },
+          {
+            "name": "openssl-provider-legacy",
+            "purl": "pkg:deb/debian/openssl-provider-legacy@3.5.10-1~deb13u0%2Bpamolive1?arch=amd64&distro=debian-13.8&upstream=openssl",
+            "type": "deb",
+            "version": "3.5.10-1~deb13u0+pamolive1"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "openssl",
+        "vulnerability_id": "CVE-2026-95692"
+      },
+      "fingerprint": "sha256:e00fcae5e41d9e9012ab6f3e45cab9db74dbba64f3f4db2cb0c2a19f5e3f3d4c",
+      "local_evidence": [
+        {
+          "path": "deploy/openssl-trixie-backport/qualification-release.json",
+          "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+        },
+        {
+          "path": "deploy/cryptography-shared/qualification.json",
+          "sha256": "559a82cc9971b9cf401e0af4a805d520c70b42610bf955af2dc09590e8a8910e"
+        }
+      ],
+      "reviewed_at": "2026-12-02T11:23:41+00:00",
+      "reviewers": [
+        "codex:/root/appsec",
+        "codex:/root/acl_sasl_scan_review"
+      ],
+      "trixie_backport_receipt": {
+        "path": "deploy/openssl-trixie-backport/qualification-release.json",
+        "sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655"
+      },
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-95692",
+        "https://github.com/openssl/openssl/releases/tag/openssl-3.5.10"
+      ]
     }
   ],
   "positive_control": {
