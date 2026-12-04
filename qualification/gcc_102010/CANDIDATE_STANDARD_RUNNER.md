@@ -34,7 +34,9 @@ La commande `dpkg-buildpackage -B -j2 -us -uc -rfakeroot` conserve les tests
 Debian, sans `nocheck`. Certaines recettes GCC masquent des échecs de tests :
 le contrôleur conserve les protocoles et les résultats DejaGNU présents, mais
 ne sait pas prouver la complétude de toutes les suites attendues. La couverture
-des tests reste explicitement non vérifiée. Il vérifie les six paquets attendus, la version,
+des tests reste explicitement non vérifiée. Il conserve aussi
+`installed-testlogs.tar` lorsqu'il est présent et exige le paquet
+`gcc-14-test-results` parmi les sept paquets attendus. Il vérifie leur version,
 l'architecture, la source, les dépendances déclarées, les `.buildinfo` et les
 `.changes`. Cette vérification ne prouve pas encore la fermeture installable
 des dépendances : `dependency_closure_verified` reste faux. Seul le répertoire
@@ -42,7 +44,7 @@ de preuves, non monté dans le conteneur, est publié ; les résultats bruts du
 build ne sont jamais repris par des globs d'upload. Le rapport et
 les journaux restent disponibles même après échec.
 
-`package_build_completed=true` signifie seulement que les six paquets ont passé
+`package_build_completed=true` signifie seulement que les sept paquets ont passé
 les contrôles de structure et d'empreinte du laboratoire. Le workflow peut être
 vert dans cet état, mais `binary_build_candidate` reste toujours faux. Les champs
 `authority`, `abi_qualified`,

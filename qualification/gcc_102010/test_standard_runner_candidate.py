@@ -71,6 +71,7 @@ class CandidateEvidenceTests(unittest.TestCase):
         (self.work / "gcc-14-source" / "tests.sum").write_text(
             "PASS: synthetic\n", encoding="utf-8"
         )
+        (self.work / "gcc-14-source" / "installed-testlogs.tar").write_bytes(b"synthetic")
         for package in candidate.PACKAGES:
             (self.work / f"{package}_{candidate.VERSION}_amd64.deb").write_bytes(b"synthetic")
         stem = f"gcc-14_{candidate.VERSION}_amd64"
@@ -125,7 +126,10 @@ class CandidateEvidenceTests(unittest.TestCase):
         self.assertTrue(result["package_build_completed"], result)
         self.assertFalse(result["binary_build_candidate"])
         self.assertFalse(result["tests"]["coverage_verified"])
-        self.assertEqual(len(list((self.evidence / "binaries").glob("*.deb"))), 6)
+        self.assertEqual(len(list((self.evidence / "binaries").glob("*.deb"))), 7)
+        self.assertTrue(
+            (self.evidence / "test-protocols" / "installed-testlogs.tar").is_file()
+        )
 
     def test_masked_dejagnu_failure_refuses_candidate(self):
         (self.work / "gcc-14-source" / "tests.sum").write_text(
@@ -140,6 +144,10 @@ class CandidateEvidenceTests(unittest.TestCase):
         self.assertFalse(self.collect()["package_build_completed"])
         (self.work / "gcc-14-source" / "tests.sum").unlink()
         self.assertFalse(self.collect()["tests"]["coverage_verified"])
+
+    def test_missing_test_results_package_refuses_package_set(self):
+        (self.work / f"gcc-14-test-results_{candidate.VERSION}_amd64.deb").unlink()
+        self.assertFalse(self.collect()["package_build_completed"])
 
     def test_modified_metadata_or_docker_client_failure_refuses_packages(self):
         self.build["client_rc"] = 1

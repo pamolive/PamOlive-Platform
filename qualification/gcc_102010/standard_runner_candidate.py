@@ -38,6 +38,7 @@ PACKAGES = (
     "libstdc++6",
     "libgcc-14-dev",
     "libstdc++-14-dev",
+    "gcc-14-test-results",
 )
 VERSION = "14.2.0-19+pamolive1"
 GIB = 1024**3
@@ -397,6 +398,19 @@ def collect(work: Path, evidence: Path, build: dict) -> dict:
             link_evidence(path, protocols_dir / name, max_size=64 * 1024 * 1024)
             protocols[name] = {"sha256": sha256(path), "size": path.stat().st_size}
     tests["protocols"] = protocols
+    installed_logs = work / "gcc-14-source" / "installed-testlogs.tar"
+    if regular_file(installed_logs, max_size=2 * GIB):
+        link_evidence(
+            installed_logs,
+            protocols_dir / "installed-testlogs.tar",
+            max_size=2 * GIB,
+        )
+        tests["installed_testlogs_tar"] = {
+            "sha256": sha256(installed_logs),
+            "size": installed_logs.stat().st_size,
+        }
+    else:
+        tests["installed_testlogs_tar"] = None
     tests["coverage_verified"] = False
     packages = []
     for package in PACKAGES:
