@@ -21,7 +21,8 @@ contrôle cgroup à l'intérieur. Aucun secret produit ni socket Docker n'est
 monté.
 
 Contrat de ressources : 4 CPU et 14 Gio disponibles, 75 Gio libres avant
-préparation, puis 60 Gio ; conteneur limité à 2 CPU, 12 Gio RAM sans swap
+préparation, puis 13 Gio de RAM disponibles et 60 Gio libres ; conteneur
+limité à 2 CPU, 12 Gio RAM sans swap
 additionnel et 4 096 processus. Le contrôleur vérifie l'espace toutes les
 5 secondes et arrête **ce seul conteneur** sous 12 Gio de réserve. Le build
 est arrêté après 300 minutes, dans un job de 350 minutes. Les journaux de

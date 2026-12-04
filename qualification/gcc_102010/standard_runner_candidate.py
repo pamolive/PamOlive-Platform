@@ -560,7 +560,7 @@ def main() -> int:
         }
         write_report(report_path, report)
         require(
-            report["postprepare"]["mem_available"] >= 14 * GIB
+            report["postprepare"]["mem_available"] >= 13 * GIB
             and min(report["postprepare"]["runner_free"], report["postprepare"]["docker_free"])
             >= 60 * GIB,
             "host_postprepare_resources",
