@@ -3,7 +3,7 @@ RUN test "$(dpkg --print-architecture)" = amd64 \
   && test -s /usr/share/keyrings/debian-archive-keyring.pgp \
   && printf 'Types: deb-src\nURIs: http://deb.debian.org/debian\nSuites: trixie\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\n' > /etc/apt/sources.list.d/pamolive-gcc-source.sources \
   && apt-get update \
-  && apt-get install -y --no-install-recommends dpkg-dev make patch patchutils quilt \
+  && apt-get install -y --no-install-recommends autoconf2.69 dpkg-dev make patch patchutils quilt \
   && mkdir -m 0755 /materials \
   && install -d -m 0755 -o 65534 -g 65534 /source-output \
   && cd /materials \
