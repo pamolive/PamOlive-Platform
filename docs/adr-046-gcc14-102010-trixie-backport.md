@@ -56,7 +56,10 @@ dans la frontière de confiance de cette expérience. Le
 est borné à 300 minutes de compilation et 350 minutes de job. Une limite atteinte
 est un refus, pas une réussite partielle.
 
-Même si le build produit les six `.deb` attendus, son contrôleur conserve
+Le contrat révisé exige sept `.deb`, dont `gcc-14-test-results`, et conserve
+`installed-testlogs.tar` lorsqu'il est présent. Les résultats restent à
+examiner pour établir la couverture réelle. Même si le build produit les sept
+paquets attendus, son contrôleur conserve
 `binary_build_candidate=false`, `authority=false`, `abi_qualified=false`,
 `dependency_closure_verified=false`, `consumers_qualified=false` et
 `image_scan_passed=false`. La réussite du job n'est qu'une preuve de construction
