@@ -704,12 +704,12 @@ class NativeCheckpointTests(unittest.TestCase):
                 for phase in native.CHECKPOINT_PHASES[mode]:
                     checkpoint(phase)
                     self.assertFalse(state.open_fds)
-        self.assertEqual(len(state.files), 29)
-        self.assertEqual(len(state.closed), 29)
-        self.assertEqual(len(state.syncs), 29)
+        self.assertEqual(len(state.files), 31)
+        self.assertEqual(len(state.closed), 31)
+        self.assertEqual(len(state.syncs), 31)
         self.assertLessEqual(sum(map(len, state.files.values())), native.MAX_CASE_CHECKPOINT_BYTES)
         rows = [json.loads(raw) for raw in state.files.values()]
-        self.assertEqual([r["ordinal"] for r in rows], list(range(1, 30)))
+        self.assertEqual([r["ordinal"] for r in rows], list(range(1, 32)))
         for row in rows:
             self.assertEqual(row["pid"], 123)
             self.assertEqual(row["code_pins_sha256"], "b" * 64)
@@ -758,7 +758,7 @@ class NativeCheckpointTests(unittest.TestCase):
                 if not option:
                     self.assertEqual(state.files["syscalls-checkpoint-01.json"], b"EXISTING")
 
-    def child_model(self, *, failure=None, case="syscalls"):
+    def child_model(self, *, failure=None, case="syscalls", denied_failure_at=None):
         native = self.native()
         trace, closed = [], []
         pins = {"native_fence_tests.py": "a" * 64, "solver_fence.py": "c" * 64}
@@ -772,6 +772,8 @@ class NativeCheckpointTests(unittest.TestCase):
                     raise failure
 
             def denied(self, *args):
+                if args[0] == denied_failure_at:
+                    raise ValueError("synthetic_denied_failure")
                 return True
 
             def execfd(self, *args):
@@ -817,6 +819,19 @@ class NativeCheckpointTests(unittest.TestCase):
         self.assertLess(trace.index("prepare_before"), trace.index("PREPARE_CALL"))
         self.assertLess(trace.index("install_before"), trace.index("INSTALL_CALL"))
         self.assertTrue(json.loads(output)["PASS"])
+
+    def test_87a_hole_failures_stop_at_the_last_completed_checkpoint(self):
+        for syscall, last_phase in (
+            (1, "holes_before"),
+            (9999, "hole_gap_after"),
+            (0x40000000 | 39, "hole_large_after"),
+        ):
+            with self.subTest(syscall=syscall):
+                native, trace, output, error, closed = self.child_model(denied_failure_at=syscall)
+                self.assertEqual(str(error), "synthetic_denied_failure")
+                self.assertEqual(trace[-1], last_phase)
+                self.assertNotIn("holes_after", trace)
+                self.assertEqual(output, "")
 
     def test_88_actual_child_failure_keeps_primary_and_no_postinstall_or_PASS(self):
         failure = ValueError("SYNTHETIC_PRIVATE_CANARY")

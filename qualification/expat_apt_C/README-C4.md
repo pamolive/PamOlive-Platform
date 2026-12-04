@@ -23,8 +23,14 @@ Les champs sont uniquement schema, case, mode, ordinal, phase littérale, PID,
 code-pins SHA, native-source SHA, diagnostic_only=true et operational_GO=false.
 Pas d'argv, environnement, exception, stack ou code filtre. Plafond32 fichiers
 par case et1024octets par fichier :32KiB/case au maximum. La séquence actuelle
-contient20 jalons syscalls et29 jalons exec+inherited ; les deux cases bornent
-donc ensemble la sortie à64KiB maximum (49 fichiers/49KiB plafond actuel).
+contient22 jalons syscalls et31 jalons exec+inherited ; les deux cases bornent
+donc ensemble la sortie à64KiB maximum (53 fichiers/53KiB plafond actuel).
+
+La relance 44132214975, tentative2, s'arrête avec SIGILL4 après
+`holes_before`. Les jalons `hole_gap_after` et `hole_large_after` distinguent
+désormais les appels de refus sur le premier numéro absent de la table et sur
+le numéro futur9999 ; `holes_after` garde la vérification x32. Les appels,
+leur ordre et les critères de succès restent identiques.
 
 Les jalons n'ont ni PASS ni COMPLETE. Leur présence ne prouve pas qu'une
 opération suivante a démarré ou terminé, ni que l'opération précédente est la
