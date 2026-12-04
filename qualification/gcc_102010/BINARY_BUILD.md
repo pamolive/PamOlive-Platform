@@ -46,6 +46,18 @@ journaux de création du chroot et les versions installées des outils. Les
 capacités indiquées sont une enveloppe de départ à mesurer, pas une garantie
 de durée ou d'espace suffisant.
 
+Le script `build-binary.sh` est une commande candidate **non exécutée**. Il
+attend trois chemins : le répertoire des trois archives source, le tarball du
+chroot `unshare` neuf et un nouveau répertoire de résultats. Placer ces chemins,
+`$HOME` et `TMPDIR` sur le même volume dédié ; définir `TMPDIR` explicitement.
+Le script exige des ressources libres, utilise huit jobs par défaut, rejette
+les variables de build héritées et `SBUILD_CONFIG`, puis fixe un profil vide.
+Il refuse les chemins temporaires sans accès approprié au compte `unshare`,
+désactive l'auto-création du chroot dans une configuration sbuild isolée et
+demande l'absence de réseau durant la compilation. Vérifier la configuration
+sbuild effective sur la VM avant l'exécution ; le script ne remplace pas cette
+revue.
+
 Le répertoire d'entrée doit contenir exactement les deux fichiers de
 l'artefact et le tar original réacquis depuis l'index APT signé. Refaire le
 contrôle `sha256sum --check` sur les trois valeurs ci-dessus. Refuser toute
