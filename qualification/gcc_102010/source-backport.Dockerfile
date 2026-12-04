@@ -21,3 +21,7 @@ RUN --network=none python -I -B /opt/gcc-source/source_backport.py /materials
 
 FROM source-verified AS source-package
 RUN --network=none python -I -B /opt/gcc-source/source_backport.py /materials /source-output
+
+FROM scratch AS source-export
+COPY --from=source-package /source-output/gcc-14_14.2.0-19+pamolive1.dsc /
+COPY --from=source-package /source-output/gcc-14_14.2.0-19+pamolive1.debian.tar.xz /

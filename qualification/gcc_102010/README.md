@@ -21,8 +21,10 @@ encore aucun paquet binaire Debian. Le stage suivant prépare un paquet source
 local non signé, versionné `14.2.0-19+pamolive1`, qui contient le patch dans la
 série dynamique Debian. La CI ré-extrait ce paquet source, applique sa série et
 vérifie l'en-tête ainsi que le test résultants par empreinte. Le reçu distingue
-ce travail de la
-qualification du runtime et du scan de l'image.
+ce travail de la qualification du runtime et du scan de l'image. Le workflow
+exporte uniquement le `.dsc` local non signé et le tar Debian local, vérifie
+leurs SHA-256, puis les conserve sept jours. Le tar original de Debian reste
+obtenu par APT signé et son SHA-256 épinglé lors du build binaire futur.
 
 Sources : [correctif GCC](https://github.com/gcc-mirror/gcc/commit/aaa8351f4d2e636f9680a1f0a8ebc2f0a60611e6),
 [suivi Debian](https://security-tracker.debian.org/tracker/CVE-2026-102010).
