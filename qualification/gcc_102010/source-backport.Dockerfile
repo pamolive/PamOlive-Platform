@@ -25,3 +25,10 @@ RUN --network=none python -I -B /opt/gcc-source/source_backport.py /materials /s
 FROM scratch AS source-export
 COPY --from=source-package /source-output/gcc-14_14.2.0-19+pamolive1.dsc /
 COPY --from=source-package /source-output/gcc-14_14.2.0-19+pamolive1.debian.tar.xz /
+
+# Separate laboratory input: the original tarball is authenticated through the
+# signed Trixie APT index and checked by source_backport.py against its SHA-256.
+FROM scratch AS binary-candidate-input-export
+COPY --from=source-package /source-output/gcc-14_14.2.0-19+pamolive1.dsc /
+COPY --from=source-package /source-output/gcc-14_14.2.0-19+pamolive1.debian.tar.xz /
+COPY --from=materials /materials/gcc-14_14.2.0.orig.tar.gz /

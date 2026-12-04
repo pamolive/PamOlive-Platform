@@ -1,0 +1,42 @@
+name: GCC 14 bounded binary candidate only
+on:
+  push:
+    branches: [agent/gcc14-102010-repro]
+    paths:
+      - .github/workflows/gcc-102010-standard-runner-candidate.yml
+      - qualification/gcc_102010/source-backport.Dockerfile
+      - qualification/gcc_102010/source_backport.py
+      - qualification/gcc_102010/debian-source.sha256
+      - qualification/gcc_102010/debian-pbds-erase-if.diff
+      - qualification/gcc_102010/standard-runner-candidate.Dockerfile
+      - qualification/gcc_102010/standard-runner-candidate-inner.sh
+      - qualification/gcc_102010/standard_runner_candidate.py
+      - qualification/gcc_102010/test_standard_runner_candidate.py
+permissions:
+  contents: read
+concurrency:
+  group: gcc14-binary-candidate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  candidate-only:
+    if: github.repository == 'pamolive/PamOlive-Platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      DOCKER_BUILDKIT: '1'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - name: Test fail-closed candidate controller without Docker or sources
+        run: python3 -m unittest qualification.gcc_102010.test_standard_runner_candidate
+      - name: Build bounded Debian binary candidates without promotion
+        run: python3 -I -B qualification/gcc_102010/standard_runner_candidate.py
+      - name: Retain candidate or refusal evidence only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gcc14-binary-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gcc14-candidate-${{ github.run_id }}/evidence/
+          retention-days: 7
+          if-no-files-found: error

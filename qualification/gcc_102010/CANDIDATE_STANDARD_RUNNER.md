@@ -1,0 +1,55 @@
+# Candidat GCC 14 sur runner GitHub standard
+
+Ce laboratoire tente le backport source `14.2.0-19+pamolive1` de
+`CVE-2026-102010` sur une VM GitHub éphémère. Le dépôt public utilise un
+runner standard gratuit. Ce backend Docker **ne remplace pas** la recette
+`sbuild unshare` de `BINARY_BUILD.md` et ne produit aucune autorité de release.
+
+Le stage `binary-candidate-input-export` lit la source Debian Trixie via un
+index APT signé, contrôle les trois archives d'origine épinglées, applique le
+patch local et exporte les trois fichiers d'entrée du build. Le `.dsc` du
+backport reste **non signé** : sa provenance dépend de cette chaîne et de la
+révision Git revue, pas d'une signature Debian sur le résultat local.
+
+Le builder épinglé installe les dépendances de `gcc-14=14.2.0-19` depuis Trixie.
+Le démon Docker rootful fait partie de la frontière de confiance de cette
+expérience. La compilation tourne sous UID/GID 1001, sans réseau, sans
+capabilities, avec `no-new-privileges`, rootfs en lecture seule et uniquement
+deux répertoires dédiés montés : source en lecture seule et travail en écriture.
+Le contrôleur vérifie la configuration du conteneur avant son démarrage et le
+contrôle cgroup à l'intérieur. Aucun secret produit ni socket Docker n'est
+monté.
+
+Contrat de ressources : 4 CPU et 14 Gio disponibles, 75 Gio libres avant
+préparation, puis 60 Gio ; conteneur limité à 2 CPU, 12 Gio RAM sans swap
+additionnel et 4 096 processus. Le contrôleur vérifie l'espace toutes les
+5 secondes et arrête **ce seul conteneur** sous 12 Gio de réserve. Le build
+est arrêté après 300 minutes, dans un job de 350 minutes. Les journaux de
+préparation et de compilation sont bornés à 1 Gio chacun pendant leur écriture.
+Ces limites ne garantissent pas l'achèvement
+d'un build GCC complet.
+
+La commande `dpkg-buildpackage -B -j2 -us -uc -rfakeroot` conserve les tests
+Debian, sans `nocheck`. Certaines recettes GCC masquent des échecs de tests :
+le contrôleur conserve les protocoles et les résultats DejaGNU présents, mais
+ne sait pas prouver la complétude de toutes les suites attendues. La couverture
+des tests reste explicitement non vérifiée. Il vérifie les six paquets attendus, la version,
+l'architecture, la source, les dépendances déclarées, les `.buildinfo` et les
+`.changes`. Cette vérification ne prouve pas encore la fermeture installable
+des dépendances : `dependency_closure_verified` reste faux. Seul le répertoire
+de preuves, non monté dans le conteneur, est publié ; les résultats bruts du
+build ne sont jamais repris par des globs d'upload. Le rapport et
+les journaux restent disponibles même après échec.
+
+`package_build_completed=true` signifie seulement que les six paquets ont passé
+les contrôles de structure et d'empreinte du laboratoire. Le workflow peut être
+vert dans cet état, mais `binary_build_candidate` reste toujours faux. Les champs
+`authority`, `abi_qualified`,
+`consumers_qualified` et `image_scan_passed` restent toujours faux. Aucune
+installation dans l'image PamOlive, aucune modification de politique de scan,
+aucune fusion et aucun déploiement ne sont effectués par ce workflow.
+
+La suite exigerait : installation cohérente des paquets, comparaison ABI,
+reconstruction de tous les consommateurs de l'en-tête, tests fonctionnels et
+de sécurité, inventaire ELF/SBOM, preuve de l'archive exacte et scan complet
+des deux contextes PR/branche. Le seul constat GCC reste bloquant jusque-là.
