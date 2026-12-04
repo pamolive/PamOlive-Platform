@@ -191,7 +191,7 @@ EXPAT_BACKPORT_COMMITS = {
 }
 EXPAT_MATERIALS = "deploy/expat-remediation/materials.json"
 EXPAT_PROOFS = {
-    EXPAT_MATERIALS: "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084",
+    EXPAT_MATERIALS: "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec",
     "deploy/expat-remediation/authenticate.py":
         "ee2fa56b745671af2e2349f663220ed16d1b6389f79c376801eed9bedbd1c803",
     "deploy/expat-remediation/source_audit.py":
