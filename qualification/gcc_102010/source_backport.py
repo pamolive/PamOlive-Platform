@@ -166,14 +166,29 @@ def source_package(materials, output):
         require(member.isfile() and member.size == PATCH.stat().st_size, "backport_patch_member")
         with archive.extractfile(member) as stream:
             require(stream.read() == PATCH.read_bytes(), "backport_patch_bytes")
-    command(["make", "-f", "debian/rules", "patch"], cwd=source, timeout=600)
-    applied_header = source / "src" / HEADER
+    roundtrip = output / "gcc-14-roundtrip"
+    command(["dpkg-source", "--extract", str(dsc), str(roundtrip)])
+    require(
+        (roundtrip / "debian/rules.patch").read_bytes() == rules.read_bytes(),
+        "backport_rules_roundtrip",
+    )
+    require(
+        (roundtrip / "debian/changelog").read_bytes() == changelog.read_bytes(),
+        "backport_changelog_roundtrip",
+    )
+    require(
+        (roundtrip / "debian/patches/gcc-102010-pbds-erase-if.diff").read_bytes()
+        == PATCH.read_bytes(),
+        "backport_patch_roundtrip",
+    )
+    command(["make", "-f", "debian/rules", "patch"], cwd=roundtrip, timeout=600)
+    applied_header = roundtrip / "src" / HEADER
     applied_test = (
-        source / "src/libstdc++-v3/testsuite/ext/pb_ds/regression/priority_queues_erase_if.cc"
+        roundtrip / "src/libstdc++-v3/testsuite/ext/pb_ds/regression/priority_queues_erase_if.cc"
     )
     require(digest(applied_header) == EXPECTED_FIXED_HEADER, "debian_series_header")
     require(digest(applied_test) == EXPECTED_TEST, "debian_series_test")
-    series = (source / "debian/patches/series").read_text(encoding="utf-8")
+    series = (roundtrip / "debian/patches/series").read_text(encoding="utf-8")
     require(
         series.splitlines().count("gcc-102010-pbds-erase-if.diff -p1") == 1, "debian_series_entry"
     )

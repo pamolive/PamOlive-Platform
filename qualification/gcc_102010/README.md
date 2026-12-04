@@ -19,8 +19,9 @@ Trixie par l'index APT signé, vérifie les trois archives épinglées et appliq
 sans fuzz le correctif et son test au fichier source exact. Il ne construit
 encore aucun paquet binaire Debian. Le stage suivant prépare un paquet source
 local non signé, versionné `14.2.0-19+pamolive1`, qui contient le patch dans la
-série dynamique Debian. La CI applique cette série et vérifie l'en-tête ainsi
-que le test résultants par empreinte. Le reçu distingue ce travail de la
+série dynamique Debian. La CI ré-extrait ce paquet source, applique sa série et
+vérifie l'en-tête ainsi que le test résultants par empreinte. Le reçu distingue
+ce travail de la
 qualification du runtime et du scan de l'image.
 
 Sources : [correctif GCC](https://github.com/gcc-mirror/gcc/commit/aaa8351f4d2e636f9680a1f0a8ebc2f0a60611e6),
