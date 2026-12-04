@@ -166,7 +166,20 @@ def source_package(materials, output):
         require(member.isfile() and member.size == PATCH.stat().st_size, "backport_patch_member")
         with archive.extractfile(member) as stream:
             require(stream.read() == PATCH.read_bytes(), "backport_patch_bytes")
-    return {"dsc_sha256": digest(dsc), "debian_tar_sha256": digest(debian_tar)}
+    command(["make", "-f", "debian/rules", "patch"], cwd=source, timeout=600)
+    applied_header = source / "src" / HEADER
+    applied_test = (
+        source / "src/libstdc++-v3/testsuite/ext/pb_ds/regression/priority_queues_erase_if.cc"
+    )
+    require(digest(applied_header) == EXPECTED_FIXED_HEADER, "debian_series_header")
+    require(digest(applied_test) == EXPECTED_TEST, "debian_series_test")
+    series = (source / "debian/patches/series").read_text(encoding="utf-8")
+    require(series.count("gcc-102010-pbds-erase-if -p1") == 1, "debian_series_entry")
+    return {
+        "dsc_sha256": digest(dsc),
+        "debian_tar_sha256": digest(debian_tar),
+        "debian_series_verified": True,
+    }
 
 
 def main(directory, output=None):
