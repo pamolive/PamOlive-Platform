@@ -122,7 +122,7 @@ class CandidateEvidenceTests(unittest.TestCase):
 
     def test_valid_packages_are_retained_without_claiming_product_authority(self):
         result = self.collect()
-        self.assertTrue(result["package_build_completed"])
+        self.assertTrue(result["package_build_completed"], result)
         self.assertFalse(result["binary_build_candidate"])
         self.assertFalse(result["tests"]["coverage_verified"])
         self.assertEqual(len(list((self.evidence / "binaries").glob("*.deb"))), 6)
