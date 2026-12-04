@@ -34,6 +34,13 @@ premier appel de refus. `hole_gap_after` suit ce premier appel,
 x32. Les appels,
 leur ordre et les critères de succès restent identiques.
 
+La capture 47277144078 sur 267c31f atteint `holes_ready`, puis l'enfant
+`syscalls` termine par SIGILL4 avant `hole_gap_after`, sans stdout ni stderr.
+Le calcul des numéros absents est donc terminé ; l'appel suivant
+`api.denied(335, 0)` ne rend pas de résultat normal dans ce laboratoire.
+Ce signal ne prouve pas encore quelle couche du chemin syscall l'a produit.
+Le superviseur conserve `REFUSED_OR_UNKNOWN` et aucun GO opérationnel.
+
 Les jalons n'ont ni PASS ni COMPLETE. Leur présence ne prouve pas qu'une
 opération suivante a démarré ou terminé, ni que l'opération précédente est la
 cause de l'interruption. Aucun signal handler, retry ou catch n'a été ajouté.
