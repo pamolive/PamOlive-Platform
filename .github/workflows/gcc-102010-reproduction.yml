@@ -1,0 +1,34 @@
+name: GCC 14 CVE-2026-102010 reproduction
+on:
+  push:
+    branches: [agent/gcc14-102010-repro]
+permissions:
+  contents: read
+jobs:
+  reproduce-amd64:
+    if: github.repository == 'pamolive/PamOlive-Platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - name: Reproduce the old header fault and verify the fixed header
+        shell: bash
+        run: |
+          set -euo pipefail
+          context="$RUNNER_TEMP/pamolive-gcc-102010-$GITHUB_RUN_ID"
+          mkdir -m 700 "$context"
+          git archive "$GITHUB_SHA" \
+            qualification/gcc_102010/Dockerfile \
+            qualification/gcc_102010/probe.py \
+            qualification/gcc_102010/upstream_test.cc \
+            | tar --extract --file - --directory "$context" --no-same-owner
+          test -z "$(find "$context" ! -type d ! -type f -print -quit)"
+          test "$(find "$context" -type f | wc -l)" -eq 3
+          for name in Dockerfile probe.py upstream_test.cc; do
+            test -f "$context/qualification/gcc_102010/$name"
+            test ! -L "$context/qualification/gcc_102010/$name"
+          done
+          docker build --platform linux/amd64 --no-cache --progress=plain \
+            --target reproduce --file "$context/qualification/gcc_102010/Dockerfile" "$context"
