@@ -1,0 +1,7 @@
+{
+  "extension_sha256": "d1b1e6fff1ec06985b6e3f7bec1d7b98608c3db6ac908ebdbc5ae80f8acc0a41",
+  "openssl_receipt_sha256": "6e7f44ca01a0c14eae520d4c450f6ae37fe1620144b16b4a175ddce8a11ee655",
+  "runtime_lock_sha256": "78cb8e6a78458349ec19cf979d7f1f6bcb7562c58c6e92cb41403268943a6405",
+  "schema": "pamolive.cryptography-shared-openssl/1",
+  "wheel_sha256": "f24f747ee0eec6b4aa2c4140819a276cb7504ee4b3f91c19af0a9a7b9830c830"
+}

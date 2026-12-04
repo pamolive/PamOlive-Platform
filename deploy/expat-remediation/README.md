@@ -6,6 +6,8 @@ Le correctif reconstruit Expat 2.10.0 depuis les sources Debian sur trixie, puis
 
 La liste `source-checksums.sha256`, elle-même épinglée dans le workflow, lie les sources du laboratoire au contexte Git exact. Le contexte exclut les fichiers locaux non suivis. Les fichiers `Dockerfile.candidate` et `Dockerfile.diff` sont des documents historiques ; seul `Dockerfile.lab` est exécuté par ce job.
 
+Les deux fichiers Debian spécifiques à Expat 2.10.0-1 (`.dsc` et `.debian.tar.xz`) ont quitté le pool courant le 4 décembre 2026. Leur acquisition utilise désormais les adresses de contenu de `snapshot.debian.org`, sans modifier les SHA-256, tailles et signatures attendus. Le tar original reste disponible dans le pool courant. Une indisponibilité de Snapshot doit faire échouer le build ; elle ne permet aucune substitution de matériau.
+
 Le parcours du laboratoire est séquentiel :
 
 1. Installer les outils trixie et acquérir dix matériaux publics par taille et SHA-256.
@@ -62,3 +64,37 @@ oracles are prepared, not executed here. The old wide port stays unchanged;
 headers, old four-fix cases, H1 limits, snapshot and strict scan gates stay.
 See ADR035 for local-version lineage, UNKNOWN handling, Linux-only CLI scope,
 cooperative-build TCB and required future qualification. No advisory is closed.
+
+## Qualification candidate for CVE-2026-137992
+
+The isolated `2.10.0-1+pamolive3` candidate adds the single source hunk from
+[the verified upstream merge](https://github.com/libexpat/libexpat/commit/ae1ada35c87169f48202ac37b007c27c92cc5a61). Both source archives provide the same exact preimage.
+The local Linux build rebuilt the two `+pamolive3` packages and both CPython
+XML extensions. The narrow and wide package suites each passed 5,340 checks
+with the ABI and ordinary XML smoke controls passing. The release requires a
+separate exact product build, its complete checks and review of the new scan
+evidence.
+
+## Local candidate for CVE-2026-141595 and CVE-2026-141596
+
+The isolated `2.10.0-1+pamolive4` candidate applies the source and regression
+tests from the upstream merges
+[`d6febd8`](https://github.com/libexpat/libexpat/commit/d6febd894fd9e1df62af203d16bd478f7e7e50b4)
+and [`c878885`](https://github.com/libexpat/libexpat/commit/c878885fe8fbee8b63ab2d7068be70c83cd7f1b4)
+to the authenticated 2.10.0 source. The latter test registration is adjusted
+to the 2.10.0 test suite; its two XML cases and all source changes are kept.
+The three new single-byte parser calls use the 2.10.0 test helper
+`_XML_Parse_SINGLE_BYTES`, which has the same narrow/wide test semantics as
+the newer upstream helper name.
+The patch loader pins every preimage, patch and final image, including the
+repeated edits to `xmlparse.c`. A patch can affect only its declared files.
+The UTF-16 test-only port remains byte-identical; its source manifest now
+records 452 cases. The pure preparation suite passes 103/103 with no skips or
+external attempts. The isolated Linux source run
+[`47335522459`](https://github.com/pamolive/PamOlive-Platform/actions/runs/47335522459)
+passed authenticated source replay, package and ABI checks, UBSan, Python XML,
+and the narrow and wide C suites (5,424 checks each, zero failures). Its
+packages are source-laboratory candidates, not approved product inputs. The
+exact product image, SBOM, security scan, and independent image review remain
+required. This source qualification does not close either advisory in the
+product.

@@ -11,7 +11,7 @@ import schema
 import wheel_gate
 from support import ROOT, load, need, read_regular, sha
 
-PAYLOAD_SHA = "d9e7ff40d7395a109833225b5051feb1f85f6dc9f7061a07c3fa97110bc6b4a6"
+PAYLOAD_SHA = "93bdf3b952af0b8ce7cfe2442ba5cde01dacbac8a3119e76c4a19c23a10b95a7"
 WORK = Path("/work/vault-installed")
 BOOTSTRAP = (
     "import runpy,sys; sys.path.insert(0,sys.argv.pop(1)); "

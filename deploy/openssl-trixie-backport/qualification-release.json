@@ -1,0 +1,39 @@
+{
+  "build_log_sha256": "d7e8c1cb83cb9339f8f5db967c780181f465acf6b9a677755f91afd623ace488",
+  "build_receipt_sha256": "a087d6e62e92a7f42c6f6d855be2ec2033e878779cea7067f01edae274589b8a",
+  "installed_elf_sha256": {
+    "/usr/bin/openssl": "f2c0a1d66c49d2c4ba6988afaa4e44a3218846152c9f2fdfe9e7680e19854a76",
+    "/usr/lib/x86_64-linux-gnu/libcrypto.so.3": "3e9bfe9a0f26459afbfde6f253b066082598d31e7caa9702fe123609c445d0fb",
+    "/usr/lib/x86_64-linux-gnu/libssl.so.3": "3a1d053113aa86882196c6d649222261e2e12cb5bc279a434952124cc4fcff20",
+    "/usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so": "85fb605ab4d2a72683d7d80b65dc0073fde913f087218dac30bac9612b0e85a7"
+  },
+  "material_lock_sha256": "697e32031d55775053448b705881fd590582b5e03befe45e12b6cc10fe7843f8",
+  "native_receipt_sha256": "46dbaa8472017827424e9831d3c7f0a3d5b061149954fc907e10b04fe40fcc64",
+  "packages": {
+    "libssl-dev": {
+      "bytes": 2982552,
+      "sha256": "982563e3eca72eb6f71f6168f603cacf1587bc61d042b5f481048a1a4839c032"
+    },
+    "libssl3t64": {
+      "bytes": 2469940,
+      "sha256": "f0a9a1297e1a67a269227caf713b172807cc1f85f0941c2942a76b0b2daa5f98"
+    },
+    "openssl": {
+      "bytes": 1523252,
+      "sha256": "8a6d3642e4ef454cfe304d9c21abe68942565d97597dd8d84b66d98cb0a24600"
+    },
+    "openssl-provider-legacy": {
+      "bytes": 325296,
+      "sha256": "4a0dbfd6690a57f3e92e9d7f20240beeb0a26ee6dfef7117b9024aab0ea88be3"
+    }
+  },
+  "qualification": {
+    "artifact_digest": "sha256:fcc1a3f51f03b5e46a361dd36deb1fb85256cba8773d28ed237188ec79444f65",
+    "artifact_id": 15548642571,
+    "commit": "2fa5664a3557ae26eb898c8c1647d1820f8d654e",
+    "run_id": 46760477247
+  },
+  "schema": "pamolive.openssl-trixie-materials/3",
+  "source": "openssl",
+  "version": "3.5.10-1~deb13u0+pamolive1"
+}

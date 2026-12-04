@@ -1,0 +1,47 @@
+{
+  "schema": "pamolive.rebuilt-native-python/1",
+  "projects": {
+    "bcrypt": {
+      "version": "5.0.0",
+      "wheel_sha256": "739a9216d6eb22414fe8510fbe65986198c43926739adfcb5520e46f409b3f83",
+      "native_path": "/usr/local/lib/python3.12/site-packages/bcrypt/_bcrypt.cpython-312-x86_64-linux-gnu.so",
+      "native_sha256": "17a8eaa21c3b976138ecf0fdd24f6d850e5f8de46992f301e1f3f6d72672f3c1",
+      "record_path": "/usr/local/lib/python3.12/site-packages/bcrypt-5.0.0.dist-info/RECORD",
+      "record_sha256": "0d3166a5033eba13a2935a9685f286781535b6e6bd5631e33cf0dac33827c092",
+      "console_scripts": []
+    },
+    "cbor2": {
+      "version": "6.2.1",
+      "wheel_sha256": "18b8faad55e3d26a1c00f2fcbfca4efa57353c09a5d1740c2d8dd30015725f81",
+      "native_path": "/usr/local/lib/python3.12/site-packages/cbor2/_cbor2.cpython-312-x86_64-linux-gnu.so",
+      "native_sha256": "98517ecb2c2b9d12a3ad74b9b599cc7f606514ed0f232ddfc5f429b99f4ebe90",
+      "record_path": "/usr/local/lib/python3.12/site-packages/cbor2-6.2.1.dist-info/RECORD",
+      "record_sha256": "498011eb9e7566459d360220a5adc7341960a3f066d6fcffc78f901ca3fcc5b9",
+      "console_scripts": [
+        "cbor2"
+      ]
+    },
+    "cffi": {
+      "version": "2.1.1",
+      "wheel_sha256": "9c3454621e8a021668b0d4772756c37cbc544ceefd8484bf36d6c661be6b0f88",
+      "native_path": "/usr/local/lib/python3.12/site-packages/_cffi_backend.cpython-312-x86_64-linux-gnu.so",
+      "native_sha256": "d72eecbd1e6cb30a3d248c9b0516542a576e75d7c6a0b25f30f35e9ef5271054",
+      "record_path": "/usr/local/lib/python3.12/site-packages/cffi-2.1.1.dist-info/RECORD",
+      "record_sha256": "dc38b5cc317064c350772eb997d7cfb197c386336c9443f52e8d037566910284",
+      "console_scripts": [
+        "cffi-gen-src"
+      ]
+    },
+    "websockets": {
+      "version": "17.4",
+      "wheel_sha256": "ad6d7a4071dcc2f577dee3609185ac44a355d63a500133bfe8205f018f7c9eb7",
+      "native_path": "/usr/local/lib/python3.12/site-packages/websockets/speedups.cpython-312-x86_64-linux-gnu.so",
+      "native_sha256": "5ef78ba39bc0e4c3385fa3210fefb3c198e01bfd154aafd64613cb68798123d5",
+      "record_path": "/usr/local/lib/python3.12/site-packages/websockets-17.4.dist-info/RECORD",
+      "record_sha256": "f6ccc2bda25df1e44a94e584beb1ece858e36b91d7cd520e7e196c4b72ec120f",
+      "console_scripts": [
+        "websockets"
+      ]
+    }
+  }
+}

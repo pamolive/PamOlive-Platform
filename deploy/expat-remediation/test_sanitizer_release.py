@@ -68,17 +68,29 @@ class SanitizerRelease(unittest.TestCase):
     def test_actual_main_keeps_instrumentation_full_check_and_closed_commands(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            from source_audit import FILE_PINS, capture_patches, member, transform
+
             calls = []
+            raw = capture()
+            originals = {
+                name: member(raw, "expat-2.10.0/" + name.removeprefix("expat/"))
+                for name in FILE_PINS
+            }
+            parser_name = "expat/lib/xmlparse.c"
+            before = s.instrument(originals[parser_name])
+            after = s.instrument(transform(originals, capture_patches())[parser_name])
+            self.assertNotEqual(before, after)
 
             def step(args, source, log, **options):
                 calls.append((args, options))
                 actual = (source / "lib/xmlparse.c").read_bytes()
+                self.assertEqual(actual, before if len(calls) <= 2 else after)
                 self.assertEqual(actual.count(b'"counter_type"'), 2)
                 self.assertIn(b"if (attIndex > INT_MAX)", actual)
 
             with (
                 patch.object(s, "authenticate") as auth,
-                patch.object(s, "material", return_value=capture()),
+                patch.object(s, "material", return_value=raw),
                 patch.object(s, "build_step", side_effect=step),
                 patch.object(s, "advisory_parser", return_value={}),
                 patch.object(s, "advisory_cli", return_value={}),
@@ -131,12 +143,21 @@ class LocalBackportTests(unittest.TestCase):
             for name in audit.FILE_PINS
         }
 
-    def test_two_exact_patches_and_all_prepost_images_for_both_source_models(self):
+    def test_exact_patches_and_all_prepost_images_for_both_source_models(self):
         import source_audit as audit
 
         made = audit.transform(self.original(), audit.capture_patches())
         self.assertEqual(set(made), set(audit.FILE_PINS))
-        self.assertEqual(len(audit.PATCHES), 2)
+        self.assertEqual(
+            set(audit.PATCHES),
+            {
+                "CVE-2026-124317.patch",
+                "CVE-2026-128241.patch",
+                "CVE-2026-137992.patch",
+                "CVE-2026-141595.patch",
+                "CVE-2026-141596.patch",
+            },
+        )
         for name, body in made.items():
             self.assertEqual(hashlib.sha256(body).hexdigest(), audit.FILE_PINS[name]["post_sha256"])
         for debian in (True, False):
@@ -185,7 +206,7 @@ class LocalBackportTests(unittest.TestCase):
             nonlocal calls
             calls += 1
             name = "expat/" + path.as_posix().split("root/", 1)[1]
-            return originals[name] + (b"changed" if calls > 4 else b"")
+            return originals[name] + (b"changed" if calls > len(originals) else b"")
 
         with (
             patch.object(audit, "read", side_effect=captured),

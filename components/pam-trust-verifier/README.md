@@ -1,10 +1,9 @@
 # Public PAM V1 trust material verifier â€” integration candidate
 
-This is the **R1b.1 r2 library**, prepared as a source integration candidate under
-the Root decision of 15 November 2026. The candidate retains the reviewed code
-and static test data; repository integration and isolated installed qualification
-remain separate gates. It is not connected to Vault, an HTTP service or any
-application caller. A successful result inspects public materials for
+This source integration candidate derives from the **R1b.1 r2 library** prepared
+under the Root decision of 15 November 2026. Repository integration and isolated
+installed qualification are separate gates, including when a caller integrates
+the library. A successful result inspects public materials for
 explicit caller expectations. It is never a capability, release authorization,
 identity authentication, human quorum, proof of possession or production approval.
 
@@ -13,9 +12,9 @@ The development r2 retains r1 unchanged in the external evidence archive at free
 The r2 source freeze is
 `476f4ac4ba06f773daade2840eebc7646e4469810875f447e5f7447df1ebac06`.
 Development logs, caches, runners and freeze trees are not part of this component.
-The sole library-code delta is a precondition `type(value) is str and len(value)
-==36` before the shared UUID parser. It covers contexts and all registry-body
-UUID checks, without changing the admitted set of canonical UUIDs or V1 crypto.
+The r2 baseline added a precondition `type(value) is str and len(value) == 36`
+before the shared UUID parser for contexts and registry bodies. The current
+candidate additionally checks witness authority at the inspection time.
 
 The package is `pamolive_pam_trust_verifier` (`pamolive-pam-trust-verifier`).
 It has no application, Django, SQL, network, file-path or implicit configuration
@@ -49,8 +48,9 @@ recommissioning. A lexically lower new generation can be legitimate.
 
 Historical external keys are judged at signing time; an administrative
 `active=False` alone does not erase the past. Current inspection verifies the
-same historical transitions, then head and checkpoint freshness at `now_utc`,
-and checkpoint-key active/period/revocation checks. Expiration is exclusive.
+same historical transitions, then head and checkpoint freshness at `now_utc`.
+The checkpoint key must be active and within its authorized period both at
+signing time and at `now_utc`. Expiration and revocation are exclusive bounds.
 Results have different types and deeply immutable bytes/string/int/tuple fields,
 input hashes, context fingerprint, committed envelope hashes, owner counts and
 the complete canonical head envelope. Current results additionally bind the

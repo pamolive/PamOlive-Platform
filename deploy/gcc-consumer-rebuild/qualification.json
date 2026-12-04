@@ -1,0 +1,77 @@
+{
+  "installed_elf_sha256": {
+    "/usr/bin/apt": "75ff974b9dc5615280c3515a9382b1dedd35af37b72b7fd1456358532fef6bd7",
+    "/usr/bin/apt-cache": "258e38a498a0e4d6f16289049d549e8f4c03b01c5988792532fae551616cf0c7",
+    "/usr/bin/apt-cdrom": "32ea33f4b8f429a24e9f6b0998f38a55c5099b4c02f8962128a2f1237a5087cd",
+    "/usr/bin/apt-config": "8bbd934170bf6be1c0f8e34904aa855980dcdf0c81a8ee48208ce06cde395beb",
+    "/usr/bin/apt-get": "6c1c29070fecb40c325d418cd2020cec9f434d19bf84290251862df27dd92242",
+    "/usr/bin/apt-mark": "638a08f61fe3e98ae6c8b273e91535301ae3a21c4ea70994b9cb76c1c193123d",
+    "/usr/lib/apt/apt-extracttemplates": "78183bdf54dbdec02d0371deaea74a4b3bbdc109f80383fdee323f736d546c75",
+    "/usr/lib/apt/apt-helper": "23077f11f5eb7d679c868a111ec85fee8994f45fb9d30a0614e1321beaf87fe7",
+    "/usr/lib/apt/methods/cdrom": "a0239800731db6b4c7e426018ee4a9db3646b5228d0e9cae6e558129df0d2ea4",
+    "/usr/lib/apt/methods/copy": "af3ccb65341c728dda60152949746037a4c6d54e7f25897a97aba7014cbb8bd6",
+    "/usr/lib/apt/methods/file": "58b1bd01652ffdad08330cf08ee45dacfca2b87f53e66bad61ea779905aa9e4c",
+    "/usr/lib/apt/methods/gpgv": "f685b61915b76bbb66686a97b68f1a932d5115386e5d4fcf24f38718d872f472",
+    "/usr/lib/apt/methods/http": "b054cdecdeaeb3becea30adc63bdfffbb2d48237c1c8c878c0598fe7967654dd",
+    "/usr/lib/apt/methods/mirror": "bdf15b98f446320f8e078e9d685e026c128a0650e3e11292ea8ddd9b7aa91459",
+    "/usr/lib/apt/methods/rred": "ff3ace7218be7517b3aca7874ebb87ec1ac32387d989ca301a8597a317d78b6a",
+    "/usr/lib/apt/methods/sqv": "88a1dc84842a9a842da4006b7946a0dea005b09b3dad5b9d1344b4c9b5f61675",
+    "/usr/lib/apt/methods/store": "16dabff31e64d34aca436d8e991a7ce54e9d9cfe6934487ddafcc3fab7d5aa2f",
+    "/usr/lib/apt/solvers/dump": "178d9ca7c90fe790093bfa722fb772d95b2f1d098dca1ed73e3974102338cea2",
+    "/usr/lib/x86_64-linux-gnu/libapt-pkg.so.7.0.0": "c4ab1cd5589a3f33fcbc69c4c284b0b86d69a7a7144134c70deb81309ac2aedf",
+    "/usr/lib/x86_64-linux-gnu/libapt-private.so.0.0.0": "353c9b1f961a2ba1351ff3b5a08eaabd9ae6694325d87fc8f5e7d4c61991c5d9",
+    "/usr/lib/x86_64-linux-gnu/libharfbuzz.so.0.61020.0": "38f102faccb53cafc58a062af1e62e4d5c7640ecac1893f7d6babe4d1d8d8103",
+    "/usr/lib/x86_64-linux-gnu/libicudata.so.76.1": "a04b2b906193fa1e40f968a3d16d7d6c844a1fafbdd5bce6e9f67b01c124ff24",
+    "/usr/lib/x86_64-linux-gnu/libicui18n.so.76.1": "596132c352dc25d1e8a1f91e2c5790262ed02376d27afc14b545a1952341b3fc",
+    "/usr/lib/x86_64-linux-gnu/libicuio.so.76.1": "fa244edf1d0793edec05c00c947a54573d414fa75d0d46459ce433d9ee1be31f",
+    "/usr/lib/x86_64-linux-gnu/libicutest.so.76.1": "81c528b3357c9720533bb77f4cdf0d2cee4a6324b131071330ce0e31c3f78bd5",
+    "/usr/lib/x86_64-linux-gnu/libicutu.so.76.1": "cf37c60e132808ec0d1967972ba72c10c1b8744a226196dd23018d9ea6c5705d",
+    "/usr/lib/x86_64-linux-gnu/libicuuc.so.76.1": "a8e433e81075732faf255b17d4a25ce28632e41fef1a75e727ee7f4ed73ab151"
+  },
+  "packages": {
+    "apt": {
+      "apt": {
+        "bytes": 1453420,
+        "filename": "apt_3.0.4+pamolive1~c3lab1_amd64.deb",
+        "sha256": "15c96b02854d10319a499dbad265ddd1908479e6aed6a1daaaac1482689cc8ed"
+      },
+      "libapt-pkg7.0": {
+        "bytes": 1114396,
+        "filename": "libapt-pkg7.0_3.0.4+pamolive1~c3lab1_amd64.deb",
+        "sha256": "2b81a613bedf32a3b62f2a1c4d4ef47b7d240be35477be66ccb545a054cbfd7a"
+      }
+    },
+    "harfbuzz": {
+      "libharfbuzz0b": {
+        "bytes": 479136,
+        "filename": "libharfbuzz0b_10.2.0-1+deb13u1+pamolive1~c3lab1_amd64.deb",
+        "sha256": "83474b11db80cab4921ac983bf1a7c2c31519342b44c50caf59ff7c514f739ad"
+      }
+    },
+    "icu": {
+      "libicu76": {
+        "bytes": 9725488,
+        "filename": "libicu76_76.1-4+pamolive1~c3lab1_amd64.deb",
+        "sha256": "b081a67b8328bcf0eb5724b3e9b6abab042fa055c69a858971e91d2721a79a21"
+      }
+    }
+  },
+  "runtime_aliases": {
+    "/usr/lib/apt/methods/https": "http",
+    "/usr/lib/apt/methods/mirror+copy": "mirror",
+    "/usr/lib/apt/methods/mirror+file": "mirror",
+    "/usr/lib/apt/methods/mirror+http": "mirror",
+    "/usr/lib/apt/methods/mirror+https": "mirror",
+    "/usr/lib/apt/planners/dump": "../solvers/dump",
+    "/usr/lib/x86_64-linux-gnu/libapt-pkg.so.7.0": "libapt-pkg.so.7.0.0",
+    "/usr/lib/x86_64-linux-gnu/libapt-private.so.0.0": "libapt-private.so.0.0.0",
+    "/usr/lib/x86_64-linux-gnu/libharfbuzz.so.0": "libharfbuzz.so.0.61020.0",
+    "/usr/lib/x86_64-linux-gnu/libicudata.so.76": "libicudata.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicui18n.so.76": "libicui18n.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicuio.so.76": "libicuio.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicutest.so.76": "libicutest.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicutu.so.76": "libicutu.so.76.1",
+    "/usr/lib/x86_64-linux-gnu/libicuuc.so.76": "libicuuc.so.76.1"
+  },
+  "schema": "pamolive.gcc-consumer-runtime/2"
+}

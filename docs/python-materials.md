@@ -96,6 +96,49 @@ other files too. No `.pyx` file is accepted in these reviewed sdists. The three
 pre-generated psycopg C sources (`_psycopg.c`, `pq.c`, `types/numutils.c`) are all
 recorded; they produce two extensions. The LDAP C/header set is recorded too.
 Decompression uses the same bounded byte buffer whose source hash was checked.
+
+## Qualification des compilations natives Python
+
+Le banc Linux amd64 reconstruit les deux roues depuis les sdists et les outils
+épinglés. La compilation hors réseau s'exécute avec l'UID 65534. La sonde
+enregistre les fichiers C, les objets, les dépendances d'en-têtes et la carte
+du lien GNU. Le vérificateur rapproche les sommes de chaque objet avec les
+fichiers source recensés. Pour les trois extensions, la sortie du lien doit
+avoir la même empreinte dans la roue et dans l'installation hors réseau.
+
+Les jeux de preuves incluent les versions des SDK Debian, les identités des
+outils sélectionnés par GCC, le manifeste des roues et les traces bornées.
+Les empreintes d'en-têtes et d'entrées de lien sont relevées après chaque
+appel. Le résultat suppose l'intégrité du runner et des backends épinglés.
+Le reçu du laboratoire décrit une compilation avec les SDK Debian d'origine.
+Le constructeur de l'image instrumente aussi la compilation existante avec
+son propre SDK. Ses entrées restent détenues par root et la compilation
+s'exécute sous l'UID 65534 hors réseau. Seuls les deux fichiers Python du
+constructeur entrent dans le contexte scellé depuis le répertoire du banc.
+
+La CI produit `python-native-image.json` en lisant le manifeste, les traces
+et les trois extensions installées dans la même archive que celle utilisée
+pour la qualification. Elle lie ce reçu à la révision Git, à l'identifiant
+de configuration et au SHA256 de l'archive. Elle recalcule les liens entre
+les sources épinglées, les objets, les roues et les extensions. Les versions
+du SDK et les cartes du lien restent des observations du constructeur.
+Ce reçu dépend de l'intégrité du runner, du SDK et des backends. Il n'accorde
+aucune décision dans la politique de scan GCC.
+
+Le reçu `pamolive.python-native-image/2` mesure également l’OpenSSL statique
+embarqué dans la roue `cryptography`. Le contrôle compare le manifeste
+installé et l’ELF à la roue épinglée, lit les dépendances directes de l’ELF
+et vérifie le marqueur de version. Le SBOM relie le composant OpenSSL à
+`cryptography` et conserve les empreintes de la roue et de son ELF.
+Le qualificateur relit ces éléments depuis l’archive à scanner. Il refuse
+un composant absent, dupliqué ou associé à une autre roue ou archive.
+
+Le composant embarqué dispose de son propre PURL et CPE. Les paquets
+OpenSSL Debian conservent leurs identités. Lors d’une mise à jour de
+`cryptography`, vérifier la nouvelle roue et son ELF avant d’actualiser
+les empreintes et la version d’OpenSSL. Les reçus historiques restent
+vérifiables avec le code de leur commit.
+
 Upstream inspection and additional role copies use their checked buffer too;
 generated-wheel inspection uses exactly the buffer hashed in its per-run record.
 This avoids a hash/parse mismatch on reopening a path. A compromised runner can

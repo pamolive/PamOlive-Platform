@@ -442,6 +442,26 @@ class VerifierTests(unittest.TestCase):
             else:
                 self.rejected(verify_current_registry_materials, self.raw, self.checkpoint, changed)
 
+        boundary = timestamp(self.ctx.now_utc) + timedelta(seconds=1)
+        for field in ("not_after", "revoked_at"):
+            with self.subTest(field=field):
+                changed = replace(
+                    self.ctx,
+                    checkpoint_keys=tuple(
+                        replace(key, **{field: boundary.isoformat()})
+                        for key in self.ctx.checkpoint_keys
+                    ),
+                )
+                verify_current_registry_materials(self.raw, self.checkpoint, changed)
+                for now in (boundary, boundary + timedelta(seconds=1)):
+                    self.rejected(
+                        verify_current_registry_materials,
+                        self.raw,
+                        self.checkpoint,
+                        replace(changed, now_utc=now.isoformat()),
+                    )
+                verify_archived_registry_chain(self.raw, self.hist)
+
     def test_chain_order_suffix_and_duplicate_refused(self):
         for raw in (tuple(reversed(self.raw)), self.raw[1:], self.raw + (self.raw[-1],)):
             self.rejected(verify_archived_registry_chain, raw, self.hist)

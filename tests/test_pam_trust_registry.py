@@ -316,6 +316,53 @@ class PAMTrustRegistryTests(PamSessionFixtureMixin, TestCase):
                 trust_registry.recognized_registry(self.org)
             self.assertEqual(trust_registry.verify_history(self.org).pk, self.trust.row.pk)
 
+    def test_checkpoint_witness_must_be_valid_at_the_time_of_use(self):
+        document = self.trust.checkpoint()
+        issued = timezone.datetime.fromisoformat(document["body"]["issued_at"])
+        boundary = issued + timedelta(seconds=5)
+        for field in ("not_after", "revoked_at"):
+            key = {"public_key": public(self.trust.witness), field: boundary.isoformat()}
+            keys = {str(self.org.pk): {"witness": key}}
+            with self.subTest(field=field), override_settings(PAM_TRUST_CHECKPOINT_KEYS=keys):
+                before = boundary - timedelta(microseconds=1)
+                with patch("django.utils.timezone.now", return_value=before):
+                    self.assertEqual(
+                        trust_registry.recognized_registry(self.org).pk, self.trust.row.pk,
+                    )
+                with patch("django.utils.timezone.now", return_value=boundary):
+                    with self.assertRaises(PermissionDenied):
+                        trust_registry.recognized_registry(self.org)
+                    self.assertEqual(
+                        trust_registry._checkpoint(self.org, self.trust.row, fresh=False), document,
+                    )
+
+    def test_commissioner_must_still_be_valid_when_publishing_a_new_registry(self):
+        bootstrap = self.commissioning_body(organization=self.other)
+        bootstrap["targets"] = {}
+        for person in bootstrap["persons"].values():
+            person.update(identity_ids=[], account_ids=[], endpoint_ids=[], roles=[])
+        bootstrap_envelope = self.trust.envelope(bootstrap, commissioning=True)
+        recommission, _ = self.recommissioning_envelope()
+        for org, envelope, option in (
+            (self.other, bootstrap_envelope, "bootstrap"),
+            (self.org, recommission, "recommission"),
+        ):
+            issued = timezone.datetime.fromisoformat(envelope["body"]["issued_at"])
+            boundary = issued + timedelta(seconds=5)
+            for field in ("not_after", "revoked_at"):
+                key = {"public_key": public(self.trust.commissioner), field: boundary.isoformat()}
+                keys = {str(org.pk): {"commissioner": key}}
+                with (
+                    self.subTest(operation=option, field=field),
+                    override_settings(PAM_TRUST_COMMISSIONING_KEYS=keys),
+                    patch("django.utils.timezone.now", return_value=boundary),
+                ):
+                    self.assert_rejected(envelope, **{option: True})
+                    if org == self.org:
+                        self.assertEqual(
+                            trust_registry.verify_history(org).pk, self.trust.row.pk,
+                        )
+
     def test_historical_signatures_remain_verifiable_after_registry_and_checkpoint_expiry(self):
         future = timezone.now() + timedelta(days=2)
         with patch("django.utils.timezone.now", return_value=future):

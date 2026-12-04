@@ -1,0 +1,183 @@
+--- /dev/null
++++ b/libacl/acl_path_descriptor.h
+@@ -0,0 +1,76 @@
++/* Local qualification of descriptor-based pathname compatibility. */
++#ifndef PAMOLIVE_ACL_PATH_DESCRIPTOR_H
++#define PAMOLIVE_ACL_PATH_DESCRIPTOR_H
++
++#include <errno.h>
++#include <fcntl.h>
++#include <limits.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++static inline void
++acl_close_path(int fd)
++{
++	int saved_errno = errno;
++	close(fd);
++	errno = saved_errno;
++}
++
++static inline int
++acl_open_path(const char *path)
++{
++	const int flags = O_PATH | O_NOFOLLOW | O_CLOEXEC;
++	struct stat selected;
++	int current;
++	size_t length;
++
++	if (path == NULL) {
++		errno = EINVAL;
++		return -1;
++	}
++	length = strnlen(path, PATH_MAX);
++	if (length == 0 || length == PATH_MAX) {
++		errno = length == 0 ? ENOENT : ENAMETOOLONG;
++		return -1;
++	}
++	current = open(*path == '/' ? "/" : ".", flags | O_DIRECTORY);
++	if (current == -1)
++		return -1;
++
++	while (*path) {
++		char component[NAME_MAX + 1];
++		size_t bytes = strcspn(path, "/");
++		int next;
++
++		if (bytes == 0) {
++			++path;
++			continue;
++		}
++		if (bytes > NAME_MAX) {
++			errno = ENAMETOOLONG;
++			acl_close_path(current);
++			return -1;
++		}
++		memcpy(component, path, bytes);
++		component[bytes] = '\0';
++		next = openat(current, component, flags | (path[bytes] ? O_DIRECTORY : 0));
++		acl_close_path(current);
++		if (next == -1)
++			return -1;
++		current = next;
++		path += bytes;
++	}
++	if (fstat(current, &selected) == -1) {
++		acl_close_path(current);
++		return -1;
++	}
++	if (S_ISLNK(selected.st_mode)) {
++		errno = ELOOP;
++		acl_close_path(current);
++		return -1;
++	}
++	return current;
++}
++
++#endif
+--- a/libacl/acl_get_file.c
++++ b/libacl/acl_get_file.c
+@@ -18,6 +18,7 @@
+ */
+ 
+ #include "config.h"
++#include "acl_path_descriptor.h"
+ #include <fcntl.h>
+ #include "libacl.h"
+ 
+@@ -25,6 +26,13 @@
+ acl_t
+ acl_get_file(const char *path_p, acl_type_t type)
+ {
+-	return acl_get_file_at(AT_FDCWD, path_p, 0, type);
++	int fd = acl_open_path(path_p);
++	acl_t result;
++
++	if (fd == -1)
++		return NULL;
++	result = acl_get_file_at(fd, "", AT_EMPTY_PATH, type);
++	acl_close_path(fd);
++	return result;
+ }
+ 
+--- a/libacl/acl_set_file.c
++++ b/libacl/acl_set_file.c
+@@ -18,6 +18,7 @@
+ */
+ 
+ #include "config.h"
++#include "acl_path_descriptor.h"
+ #include <fcntl.h>
+ #include "libacl.h"
+ 
+@@ -25,6 +26,13 @@
+ int
+ acl_set_file(const char *path_p, acl_type_t type, acl_t acl)
+ {
+-	return acl_set_file_at(AT_FDCWD, path_p, 0, type, acl);
++	int fd = acl_open_path(path_p);
++	int result;
++
++	if (fd == -1)
++		return -1;
++	result = acl_set_file_at(fd, "", AT_EMPTY_PATH, type, acl);
++	acl_close_path(fd);
++	return result;
+ }
+ 
+--- a/libacl/acl_extended_file.c
++++ b/libacl/acl_extended_file.c
+@@ -19,6 +19,7 @@
+ */
+ 
+ #include "config.h"
++#include "acl_path_descriptor.h"
+ #include <fcntl.h>
+ #include "libacl.h"
+ 
+@@ -26,6 +27,13 @@
+ int
+ acl_extended_file(const char *path_p)
+ {
+-	return acl_extended_file_at(AT_FDCWD, path_p, 0);
++	int fd = acl_open_path(path_p);
++	int result;
++
++	if (fd == -1)
++		return -1;
++	result = acl_extended_file_at(fd, "", AT_EMPTY_PATH);
++	acl_close_path(fd);
++	return result;
+ }
+ 
+--- a/libacl/acl_delete_def_file.c
++++ b/libacl/acl_delete_def_file.c
+@@ -19,6 +19,7 @@
+ */
+ 
+ #include "config.h"
++#include "acl_path_descriptor.h"
+ #include <sys/types.h>
+ #include <sys/xattr.h>
+ #include "acl_ea.h"
+@@ -28,11 +29,13 @@
+ int
+ acl_delete_def_file(const char *path_p)
+ {
+-	int error;
+-	
+-	error = removexattr(path_p, ACL_EA_DEFAULT);
+-	if (error < 0 && errno != ENOATTR && errno != ENODATA)
++	int fd = acl_open_path(path_p);
++	int result;
++
++	if (fd == -1)
+ 		return -1;
+-	return 0;
++	result = acl_delete_def_file_at(fd, "", AT_EMPTY_PATH);
++	acl_close_path(fd);
++	return result;
+ }
+ 

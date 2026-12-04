@@ -77,9 +77,18 @@ La CI ajoute un corpus synthétique contenant des facteurs MFA, un compteur anti
 
 Elle injecte aussi une écriture dans la source **après** le manifeste et **avant** le dump. Cette écriture doit être présente en source mais absente de la copie restaurée, qui doit correspondre au manifeste du point de sauvegarde. Retirer l'import de l'instantané ferait échouer cette porte.
 
+## Reprise physique à un point nommé
+
+Une reprise à un point dans le temps utilise une sauvegarde physique du cluster et ses journaux WAL. Consigner la version majeure de PostgreSQL, l’identité du cluster, la timeline source et le point retenu. Conserver hors du cluster les empreintes des sauvegardes, les clés applicatives et les références aux preuves attendues. [Documentation PostgreSQL](https://www.postgresql.org/docs/17/continuous-archiving.html)
+
+1. Préparer un nouveau répertoire de données isolé du trafic, des workers et des connecteurs. Vérifier la copie physique et les WAL requis par son manifeste avec `pg_verifybackup --wal-directory`, dans la version majeure correspondante. Un écart d’empreinte impose de reprendre une copie vérifiée avant tout démarrage.
+2. Vérifier que les WAL sont disponibles jusqu’au point choisi sur la bonne timeline. La réussite de `pg_verifybackup` couvre la plage requise par la sauvegarde de base. Le point demandé peut dépendre de segments ultérieurs. [Périmètre du vérificateur PostgreSQL](https://www.postgresql.org/docs/17/app-pgverifybackup.html)
+3. Démarrer le clone avec la cible de reprise déclarée et `recovery_target_action = 'pause'`. Vérifier en lecture seule le LSN atteint, l’empreinte de l’état attendu et la chaîne d’audit. Si PostgreSQL s’arrête avant d’atteindre la cible, maintenir la copie hors trafic et rétablir les segments nécessaires avant une nouvelle tentative.
+4. Après validation du point, contrôler le clone promu sur sa nouvelle timeline en laboratoire. Le test du garde d’audit qui nécessite un accès en écriture s’exécute sur cette copie isolée avec son rôle de qualification restreint. Réconcilier séparément les révocations et les états externes avant toute remise en service. [Reprise PAM](pam-trust-operations.md) · [Enveloppes Vault](adr-020-isolated-vault-envelope.md) · [Témoin indépendant](adr-026-independent-usage-anchor.md)
+
 ## Ce succès n'autorise pas une bascule automatique
 
-Le rapport indique toujours `safe_to_serve: false`. La vérification est **hors ligne**. Une copie restaurée peut ressusciter des sessions, tickets, codes de récupération, autorisations ou tâches qui ont été révoqués après la sauvegarde.
+Le rapport de `deploy.check_restore` indique toujours `safe_to_serve: false`. La vérification est **hors ligne**. Une copie restaurée peut ressusciter des sessions, tickets, codes de récupération, autorisations ou tâches qui ont été révoqués après la sauvegarde.
 
 Pour P0-3, conserver les enveloppes publiques successives du registre et les anciennes clés publiques avec leurs dates de révocation. Le vérificateur de restauration contrôle aussi les preuves WebAuthn consommées, leurs registres historiques et les mandats associés. Il ne réactive aucune autorité : le checkpoint courant reste géré et signé hors de la sauvegarde applicative par le témoin indépendant. Toute différence de génération, de révision ou d’empreinte bloque le PAM live. Voir [la procédure de confiance et de reprise](pam-trust-operations.md).
 

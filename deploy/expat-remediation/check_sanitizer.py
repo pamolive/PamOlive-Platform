@@ -177,8 +177,10 @@ def main(materials, output):
                 body = archive.extractfile(row).read(row.size + 1)
                 need(len(body) == row.size, "tar_file_size")
                 write_new(target, body, row.mode & 0o777)
-    original = read(source / "lib/xmlparse.c", 1024**2)
-    (source / "lib/xmlparse.c").write_bytes(instrument(original))
+    parser_source = source / "lib/xmlparse.c"
+    original = read(parser_source, 1024**2)
+    instrumented = instrument(original)
+    need(parser_source.write_bytes(instrumented) == len(instrumented), "ubsan_source_write")
     env = ENV | {
         "CC": "/usr/bin/gcc",
         "CFLAGS": "-O1 -g -std=c11 -fsanitize=undefined -fno-sanitize-recover=all",
@@ -209,7 +211,12 @@ def main(materials, output):
     )
     before_parser = advisory_parser(source, output, env, before=True)
     before_cli = advisory_cli(source, output, env, before=True)
+    # Backports consume the authenticated preimage, before test-only instrumentation.
+    need(read(parser_source, 1024**2) == instrumented, "ubsan_before_source_changed")
+    need(parser_source.write_bytes(original) == len(original), "ubsan_source_write")
     backports = apply_backports(source, output / "LOCAL-BACKPORTS.json", debian=False)
+    patched = instrument(read(parser_source, 1024**2))
+    need(parser_source.write_bytes(patched) == len(patched), "ubsan_source_write")
     build_step(
         ["/usr/bin/make", "-j1"],
         source,

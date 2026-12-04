@@ -67,6 +67,14 @@ def identity_buffers(buffers, provider):
 
 
 class JanssonCiEvidenceTests(unittest.TestCase):
+    def test_checkout_matches_exact_reviewed_product_source_pins(self):
+        root = Path(__file__).resolve().parents[1]
+        pins = json.loads((root / "deploy/jansson-ci-product-pins.json").read_bytes())
+        self.assertEqual(pins.keys(), receive.PRODUCT_PATHS)
+        for path, digest in pins.items():
+            with self.subTest(path=path):
+                self.assertEqual(receive.sha((root / path).read_bytes()), digest)
+
     def test_settings_null_oracle_establishes_ownership_safe_premise_before_serializing(self):
         root = Path(__file__).resolve().parents[1]
         body = (root / "tests/fixtures/winpr_jansson_regression.c").read_text(encoding="utf-8")

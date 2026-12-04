@@ -3,7 +3,7 @@
   "files": [
     {
       "name": "expat-2.10.0-1.dsc",
-      "URL": "https://deb.debian.org/debian/pool/main/e/expat/expat_2.10.0-1.dsc",
+      "URL": "https://snapshot.debian.org/file/f84b5bb7927827cd7457b0432193305554145eeb",
       "bytes": 1977,
       "sha256": "8c4623c101959b8709a3f0a10c06a40d413dc7a6f5ffad3bc9d0cd010d850956"
     },
@@ -27,7 +27,7 @@
     },
     {
       "name": "expat_2.10.0-1.debian.tar.xz",
-      "URL": "https://deb.debian.org/debian/pool/main/e/expat/expat_2.10.0-1.debian.tar.xz",
+      "URL": "https://snapshot.debian.org/file/87d0bdefa71f11924c139dedeb45f2f35baf1b86",
       "bytes": 14472,
       "sha256": "9be65c3ff79ca0508590970422de0a55f117bb7134a0274dd1ed3261f85631dc"
     },

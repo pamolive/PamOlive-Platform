@@ -25,6 +25,24 @@ PATHS = [
     )
 ]
 PATHS.append("/var/lib/dpkg/status")
+SOURCE_AUDIT = PREFIX + "source-audit.json"
+REBUILD_VERSION = "2.10.0-1+pamolive4"
+# Keep the reviewed archive pins independent from the build version.
+REVIEWED_REBUILD_VERSION = "2.10.0-1+pamolive4"
+SOURCE_AUDIT_SHA256 = "371c9a55dad65909ef5fc5a1ca26e4ecf79a19496a900175565003d341753495"
+SOURCE_REBUILD_SHA256 = "b49ac06645ab7b070ea6646eb9ee44f9ae97df405ad0468a7a4e99278cb70cac"
+REVIEWED_ELF = {
+    "_elementtree": "08986d651312fef49e9c2450193d7ceecb43b65605ce880c96051953cc0a6629",
+    "libexpat.so.1": "9d570b36934c7b8c1e0fe920e7e71a5bb5fe8981dabafb7da9f159a827bbbbf8",
+    "libexpatw.so.1": "c7317fe8b082712de398604ee829554c7dbb9e606f09a9699cc3ef83df2c3065",
+    "pyexpat": "4e9d0af8b9b0af4bb998f0bff493d608adebe11f534fc5d771e860cf1b2f9e92",
+}
+REVIEWED_OLD_ELF = {
+    "36e7e50d21edcabed383bfddc594bb261c1c7cce456afdf23c5f53e849cda67c",
+    "47441b4b394664b6efd5b4ad6780a627962d4f105fcc8407929175fce0c0b013",
+    "5c099081b395cf25acfca1feda283c6730dc3647a70f3221f4d95b48fffe0219",
+    "c57ac6e6d574898e3b38e82217264b7a5da9531fd0b98fb82577a9f69512accf",
+}
 MODULES = {
     "pyexpat": "/usr/local/lib/python3.12/lib-dynload/pyexpat.cpython-312-x86_64-linux-gnu.so",
     "_elementtree": (
@@ -88,7 +106,7 @@ def check_package(raw):
         matches.append(fields)
     gate.require(
         len(matches) == 1
-        and matches[0].get("Version") == "2.10.0-1+pamolive2"
+        and matches[0].get("Version") == REBUILD_VERSION
         and matches[0].get("Status") == "install ok installed"
         and matches[0].get("Architecture") == "amd64",
         "expat_dpkg_identity",
@@ -97,20 +115,35 @@ def check_package(raw):
 
 LOCAL_BACKPORT_PROOF = {
     "schema": "pamolive.expat-local-backports/1",
-    "policy": "expat-2.10.0-local-two-advisory-v1",
-    "local_package_version": "2.10.0-1+pamolive2",
+    "policy": "expat-2.10.0-local-five-advisory-v1",
+    "local_package_version": REBUILD_VERSION,
     "patches": {
+        "CVE-2026-137992.patch": "9cd6b667103b698b540f58c4fc06ecbc2f47c8e66060bd3793eeeebc3fc0dd85",
         "CVE-2026-124317.patch": "453f41710ea2394887a8fa5f4b3121ebce36ffb5eadcc4404de2e0dbdf204d1a",
         "CVE-2026-128241.patch": "78203c87cb0d854e3a7a6d36840e90c9370070cb2e49e36cb4ce5e01c8a974f1",
+        "CVE-2026-141595.patch": "acce1e96c1f1d8b1148233e79a4031349ee2a5ff85318a7334530c02157808ae",
+        "CVE-2026-141596.patch": "c2eefe5bb8461f06a622a19541adaf5af29d9f6ed54cfe43347dd305b6b5ec0b",
     },
     "files": {
+        "expat/lib/xmlparse.c": {
+            "base_sha256": "9443794afe78dfab5cccf27e803b30359a55dbf9eaadbd54297522b72356833c",
+            "post_sha256": "e39c623fccd8f7a1d39930d2c2ba1cbc849382d9c461622ae294884408574366",
+        },
+        "expat/lib/entities.h": {
+            "base_sha256": "ed3546fec0e33f14a99c95753357becfaec7c577965dc442d1cefd437acc5e92",
+            "post_sha256": "a932c25aeec55bb2d3a0e714739d89380c0c0f2b3452063466ad51441d89c4e1",
+        },
         "expat/lib/xmltok.c": {
             "base_sha256": "44baab2a4970749f6f29992bbbc1b3c62239ef9ec2a20de96332ef4659b9e32d",
             "post_sha256": "07dda873d9d75643f9e4a1b83878ba0230f7782966375449928387c85a62caf8",
         },
         "expat/tests/misc_tests.c": {
             "base_sha256": "a2e4bd074fbd83a87ab298e79a13599e5a4afe65f542d6026a314b98a4ddfd9b",
-            "post_sha256": "828923bf773317386dff577ccf26c0e2b04d3b6762fdd633bbe6324214a13dcf",
+            "post_sha256": "ddef6dbfaff091f3f5974b41163c1ad61a303bf938e088926f32bc94c235e651",
+        },
+        "expat/tests/basic_tests.c": {
+            "base_sha256": "441a7e5b3919758896b4f46396b0cac774dc109693b5108a07eb122060fa72ca",
+            "post_sha256": "2ce9634b8982ca5ade33146669c1370fff8bc145f6d19c9fd50e1713b431377a",
         },
         "expat/xmlwf/xmltchar.h": {
             "base_sha256": "3ca28b7ff0f149de1e022ce4031aed1092a8981cc86e62e45131fa1b04964755",
@@ -146,17 +179,50 @@ def check_source_rebuild(value):
         type(rows) is list
         and len(rows) == 2
         and {r.get("package") for r in rows} == {"libexpat1", "libexpat1-dev"}
-        and all(r.get("version") == "2.10.0-1+pamolive2" for r in rows),
+        and all(r.get("version") == REBUILD_VERSION for r in rows),
         "expat_local_rebuild_packages",
     )
     gate.require(value.get("fixed4_admitted") is False, "expat_local_rebuild_authority")
+
+
+def check_reviewed_rebuild(facts, active, source):
+    from qualification.debian_138_refresh.verify_refresh import controls
+
+    gate.require(SOURCE_AUDIT in facts.captured, "expat_source_audit_missing")
+    audit = facts.captured[SOURCE_AUDIT]
+    gate.require(
+        0 < len(audit) <= 64 * 1024 and hashlib.sha256(audit).hexdigest() == SOURCE_AUDIT_SHA256,
+        "expat_source_audit_changed",
+    )
+    gate.require(
+        {name: row["sha256"] for name, row in active.items()} == REVIEWED_ELF,
+        "expat_reviewed_ELF",
+    )
+    gate.require(
+        hashlib.sha256(gate.canonical(source).encode()).hexdigest() == SOURCE_REBUILD_SHA256,
+        "expat_reviewed_rebuild",
+    )
+    rows = [row for row in controls(facts.captured[PATHS[-1]]) if (
+        row.get("Package") in {"libexpat1", "libexpat1-dev"}
+        or row.get("Source", row.get("Package", "")).partition(" ")[0] == "expat"
+    ) and row.get("Status", "").endswith(" installed")]
+    gate.require(
+        len(rows) == 1
+        and rows[0].get("Package") == "libexpat1"
+        and rows[0].get("Source") in ("expat", f"expat ({REBUILD_VERSION})"),
+        "expat_reviewed_dpkg_source",
+    )
 
 
 def identity(info):
     return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size, info.st_mtime_ns)
 
 
-def examine(archive, expected_image_id):
+def examine(archive, expected_image_id, *, reviewed_rebuild=False):
+    gate.require(
+        not reviewed_rebuild or REBUILD_VERSION == REVIEWED_REBUILD_VERSION,
+        "expat_rebuild_version_unreviewed",
+    )
     gate.require(bool(re.fullmatch(r"sha256:[0-9a-f]{64}", expected_image_id)), "expat_image_id")
     path = Path(archive)
     before = path.lstat()
@@ -179,8 +245,9 @@ def examine(archive, expected_image_id):
         )
         check_config(gate.json_bytes(config_raw))
         stream.seek(0)
+        read_paths = [*PATHS, SOURCE_AUDIT] if reviewed_rebuild else PATHS
         facts = gate.archive_facts(
-            None, [{"kind": "elf_set"}], read_paths=PATHS, archive_stream=stream
+            None, [{"kind": "elf_set"}], read_paths=read_paths, archive_stream=stream
         )
         data = {name: gate.json_bytes(facts.captured[name]) for name in PATHS[:-1]}
         check_package(facts.captured[PATHS[-1]])
@@ -191,6 +258,8 @@ def examine(archive, expected_image_id):
             gate.require(gate.SHA.fullmatch(old[key]["sha256"]), "expat_old_hash")
             forbidden.add(old[key]["sha256"])
         gate.require(len(forbidden) == 4, "expat_old_hash_count")
+        if reviewed_rebuild:
+            gate.require(forbidden == REVIEWED_OLD_ELF, "expat_reviewed_old_ELF")
         stream.seek(0)
         gate.archive_facts(
             None, [{"kind": "elf_set"}], archive_stream=stream, forbidden_elf_sha256=forbidden
@@ -203,6 +272,11 @@ def examine(archive, expected_image_id):
                 "expat_active_identity",
             )
             target = row["target"]
+            if reviewed_rebuild:
+                gate.require(
+                    target == MODULES.get(key, expected + ".13.1"),
+                    "expat_reviewed_target",
+                )
             gate.require(
                 PurePosixPath(target).parent == PurePosixPath(expected).parent,
                 "expat_active_target",
@@ -235,11 +309,13 @@ def examine(archive, expected_image_id):
         runtime = data[PATHS[5]]
         gate.require(
             runtime.get("schema") == "pamolive.expat-runtime/2"
-            and runtime["package_version"] == "2.10.0-1+pamolive2"
+            and runtime["package_version"] == REBUILD_VERSION
             and runtime["fixed4_admitted"] is False,
             "expat_runtime_receipt",
         )
         check_source_rebuild(data[PATHS[3]])
+        if reviewed_rebuild:
+            check_reviewed_rebuild(facts, active, data[PATHS[3]])
         snapshot = data[PATHS[4]]
         gate.require(
             snapshot["metadata_equal"] is True and snapshot["base_origin_attested"] is False,
@@ -278,6 +354,10 @@ def examine(archive, expected_image_id):
     }
 
 
+def report_bytes(report):
+    return (json.dumps(report, sort_keys=True) + "\n").encode("utf-8")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--archive", required=True)
@@ -285,9 +365,8 @@ def main(argv=None):
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     value = examine(args.archive, args.image_id)
-    with Path(args.output).open("x", encoding="utf8") as stream:
-        json.dump(value, stream, sort_keys=True)
-        stream.write("\n")
+    with Path(args.output).open("xb") as stream:
+        stream.write(report_bytes(value))
 
 
 if __name__ == "__main__":

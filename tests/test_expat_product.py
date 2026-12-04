@@ -44,7 +44,7 @@ def tar_bytes(files):
     return out.getvalue()
 
 
-def fixture(extra_layers=(), mutate=None):
+def fixture(extra_layers=(), mutate=None, *, dpkg_status=None):
     active, before, files = {}, {}, {}
     for key in expat.KEYS:
         alias = expat.MODULES.get(key, "/usr/lib/x86_64-linux-gnu/" + key)
@@ -70,7 +70,7 @@ def fixture(extra_layers=(), mutate=None):
         "packages": [
             {
                 "package": name,
-                "version": "2.10.0-1+pamolive2",
+                "version": "2.10.0-1+pamolive4",
                 "sha256": ("a" if name == "libexpat1" else "b") * 64,
                 "bytes": 100,
             }
@@ -85,7 +85,7 @@ def fixture(extra_layers=(), mutate=None):
         expat.PATHS[4]: {"metadata_equal": True, "base_origin_attested": False},
         expat.PATHS[5]: {
             "schema": "pamolive.expat-runtime/2",
-            "package_version": "2.10.0-1+pamolive2",
+            "package_version": "2.10.0-1+pamolive4",
             "fixed4_admitted": False,
         },
     }
@@ -93,9 +93,9 @@ def fixture(extra_layers=(), mutate=None):
         mutate(proof, files)
     for name, value in proof.items():
         files[name] = json.dumps(value).encode()
-    files[expat.PATHS[-1]] = (
+    files[expat.PATHS[-1]] = dpkg_status if dpkg_status is not None else (
         b"Package: libexpat1\nStatus: install ok installed\n"
-        b"Architecture: amd64\nVersion: 2.10.0-1+pamolive2\n\n"
+        b"Architecture: amd64\nVersion: 2.10.0-1+pamolive4\n\n"
     )
     layers = [*extra_layers, tar_bytes(files)]
     config = {
@@ -300,8 +300,18 @@ class ExpatProductTests(unittest.TestCase):
         components, _, _ = sbom.expat_components(report, image_id, "image_config")
         self.assertEqual(components[0]["purl"], "pkg:generic/expat@2.10.0")
         source = json.loads(components[0]["properties"][0]["value"])
-        self.assertEqual(source["local_backports"]["local_package_version"], "2.10.0-1+pamolive2")
+        self.assertEqual(source["local_backports"]["local_package_version"], "2.10.0-1+pamolive4")
         self.assertFalse(source["local_backports"]["upstream_signature_covers_local_changes"])
+
+    def test_prior_review_does_not_admit_the_new_package(self):
+        raw, image_id = fixture()
+        path = self.root / "image.tar"
+        path.write_bytes(raw)
+        with (
+            patch.object(expat, "REVIEWED_REBUILD_VERSION", "2.10.0-1+pamolive3"),
+            self.assertRaisesRegex(ValueError, "expat_rebuild_version_unreviewed"),
+        ):
+            expat.examine(path, image_id, reviewed_rebuild=True)
 
     def test_archive_rewrite_between_passes_refuses(self):
         raw, image_id = fixture()
@@ -363,11 +373,12 @@ class ExpatProductTests(unittest.TestCase):
     def test_dpkg_types_duplicates_and_old_version_refuse(self):
         good = (
             b"Package: libexpat1\nStatus: install ok installed\n"
-            b"Architecture: amd64\nVersion: 2.10.0-1+pamolive2\n\n"
+            b"Architecture: amd64\nVersion: 2.10.0-1+pamolive4\n\n"
         )
         expat.check_package(good)
         for bad in (
             good + good,
+            good.replace(b"+pamolive4", b"+pamolive3"),
             good.replace(b"2.10.0", b"2.9.0"),
             good.replace(b"amd64", b"arm64"),
             good.replace(b"Version:", b"Status:"),

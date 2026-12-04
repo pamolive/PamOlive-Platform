@@ -63,7 +63,7 @@ From the checkout root, the separate public acquisition phase is:
 
 ```sh
 python -I -B qualification/pam_trust_verifier/acquire_materials.py acquire \
-  --plan-sha256 a0108569a4480e8e966c3e081cfbe3c92c865fe818c3273a45de2375897654ba \
+  --plan-sha256 f309522c0a00dafc4ce52386a6bef51244e58761a8ec270929f00d02683595b9 \
   --repository "$PWD" --destination "$RUNNER_TEMP/public-verifier-thirteen-new"
 ```
 
@@ -72,7 +72,7 @@ inside that allocation is:
 
 ```sh
 /usr/local/bin/python3 -I -B /controller/qualify_installed.py run \
-  --plan-sha256 16c16a0a1e8f14cb07192efc4da5a8e0fc9a8ec1b5a7cfe174057f234e8ed98b \
+  --plan-sha256 f1fc17be83f5137acca41632ba0d67f801efacdfdb0b9efbcca5530677a6a9cb \
   --source /source --materials /materials --work /work/public-verifier-selected-n0r1
 ```
 

@@ -12,9 +12,9 @@
   "existing_manifest_sha256": "c3c219a7233a8fe3ef93eea81363fe9d846cfde538bb9c1fe3af967bb8b02ed0",
   "existing_public_https_mechanism_only": true,
   "files_sha256": {
-    "acquire_materials.py": "190666075113c2ffa50946e326a3ec80037af89cf9974ce94ceb05c63844964e",
+    "acquire_materials.py": "81f0bd1059ef4789aec0ec9f997c1ddfbda37f775f21a09d5db046adbb3b875f",
     "materials-plan.json": "9984894027d99aa19b51625f1f73ee106272635120d832d7d1fede94243b9d74",
-    "qualify_installed.py": "649ac99037fc41fa24b80fe93bd6833dd968dbdbaf879f51127d25972b5f4878",
+    "qualify_installed.py": "a80f768071be320d0bbdaab06af9dd805d1cd551a1f6234d07af91f6a9126da2",
     "requirements-bootstrap.lock": "b0a3c24adafaa80938f5a5de87790e7408bf61db711d37a02221d666cdb4d803",
     "requirements-build.lock": "0496f2e6a919f0b7391a91009453b77d9a641b5b8045593d7fa22762e6765a52",
     "requirements-runtime.lock": "2515552b7a6df614896818005840e258a184859eabac15390dfd7b130883842c"
