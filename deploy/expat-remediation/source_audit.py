@@ -10,17 +10,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import HERE, check_materials, material, need, read, record, sha
 
 # These are local transformations of authenticated 2.10.0, not a new upstream release.
-POLICY = "expat-2.10.0-local-three-advisory-v1"
-LOCAL_VERSION = "2.10.0-1+pamolive3"
+POLICY = "expat-2.10.0-local-five-advisory-v1"
+LOCAL_VERSION = "2.10.0-1+pamolive4"
 PATCHES = {
     "CVE-2026-124317.patch": "453f41710ea2394887a8fa5f4b3121ebce36ffb5eadcc4404de2e0dbdf204d1a",
     "CVE-2026-128241.patch": "78203c87cb0d854e3a7a6d36840e90c9370070cb2e49e36cb4ce5e01c8a974f1",
     "CVE-2026-137992.patch": "9cd6b667103b698b540f58c4fc06ecbc2f47c8e66060bd3793eeeebc3fc0dd85",
+    "CVE-2026-141595.patch": "1c0bd67f3c62b94162d71ece49bfe1969b5c61dc76f16a3357b9fcd6d216b7b8",
+    "CVE-2026-141596.patch": "c2eefe5bb8461f06a622a19541adaf5af29d9f6ed54cfe43347dd305b6b5ec0b",
+}
+PATCH_TARGETS = {
+    "CVE-2026-124317.patch": {"expat/lib/xmltok.c", "expat/tests/misc_tests.c"},
+    "CVE-2026-128241.patch": {"expat/xmlwf/xmltchar.h", "expat/xmlwf/xmlwf.c"},
+    "CVE-2026-137992.patch": {"expat/lib/xmlparse.c"},
+    "CVE-2026-141595.patch": {"expat/lib/xmlparse.c", "expat/tests/basic_tests.c"},
+    "CVE-2026-141596.patch": {
+        "expat/lib/entities.h", "expat/lib/xmlparse.c", "expat/tests/misc_tests.c"
+    },
 }
 FILE_PINS = {
     "expat/lib/xmlparse.c": {
         "base_sha256": "9443794afe78dfab5cccf27e803b30359a55dbf9eaadbd54297522b72356833c",
-        "post_sha256": "de5596a09109619acfa7412283c506aa09549b9a97658ef174dce7b11cd9afd6",
+        "post_sha256": "e39c623fccd8f7a1d39930d2c2ba1cbc849382d9c461622ae294884408574366",
+    },
+    "expat/lib/entities.h": {
+        "base_sha256": "ed3546fec0e33f14a99c95753357becfaec7c577965dc442d1cefd437acc5e92",
+        "post_sha256": "a932c25aeec55bb2d3a0e714739d89380c0c0f2b3452063466ad51441d89c4e1",
     },
     "expat/lib/xmltok.c": {
         "base_sha256": "44baab2a4970749f6f29992bbbc1b3c62239ef9ec2a20de96332ef4659b9e32d",
@@ -28,7 +43,11 @@ FILE_PINS = {
     },
     "expat/tests/misc_tests.c": {
         "base_sha256": "a2e4bd074fbd83a87ab298e79a13599e5a4afe65f542d6026a314b98a4ddfd9b",
-        "post_sha256": "828923bf773317386dff577ccf26c0e2b04d3b6762fdd633bbe6324214a13dcf",
+        "post_sha256": "ddef6dbfaff091f3f5974b41163c1ad61a303bf938e088926f32bc94c235e651",
+    },
+    "expat/tests/basic_tests.c": {
+        "base_sha256": "441a7e5b3919758896b4f46396b0cac774dc109693b5108a07eb122060fa72ca",
+        "post_sha256": "af684c15b1e7829f29e210250323b7b0dc32c4d6f2cae5ef28b1cdc0c7e581a3",
     },
     "expat/xmlwf/xmltchar.h": {
         "base_sha256": "3ca28b7ff0f149de1e022ce4031aed1092a8981cc86e62e45131fa1b04964755",
@@ -56,11 +75,14 @@ def transform(files, patches):
         )
         lines = raw.splitlines(keepends=True)
         index = 0
+        seen_in_patch = set()
         while index < len(lines):
             header = lines[index]
             need(header.startswith(b"--- a/") and header.endswith(b"\n"), "backport_header")
             name = header[6:-1].decode("ascii")
-            need(name in FILE_PINS and name not in seen, "backport_path_or_duplicate")
+            need(name in PATCH_TARGETS[patch_name] and name not in seen_in_patch,
+                 "backport_path_or_duplicate")
+            seen_in_patch.add(name)
             seen.add(name)
             need(
                 index + 1 < len(lines) and lines[index + 1] == ("+++ b/" + name + "\n").encode(),
@@ -101,6 +123,7 @@ def transform(files, patches):
             need(hunks > 0, "backport_missing_hunks")
             output.extend(old[position:])
             made[name] = b"".join(output)
+        need(seen_in_patch == PATCH_TARGETS[patch_name], "backport_patch_target_closure")
     need(seen == set(FILE_PINS), "backport_target_closure")
     for name, raw in made.items():
         need(sha(raw) == FILE_PINS[name]["post_sha256"], "backport_postimage")

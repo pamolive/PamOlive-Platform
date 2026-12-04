@@ -74,3 +74,19 @@ XML extensions. The narrow and wide package suites each passed 5,340 checks
 with the ABI and ordinary XML smoke controls passing. The release requires a
 separate exact product build, its complete checks and review of the new scan
 evidence.
+
+## Local candidate for CVE-2026-141595 and CVE-2026-141596
+
+The isolated `2.10.0-1+pamolive4` candidate applies the source and regression
+tests from the upstream merges
+[`d6febd8`](https://github.com/libexpat/libexpat/commit/d6febd894fd9e1df62af203d16bd478f7e7e50b4)
+and [`c878885`](https://github.com/libexpat/libexpat/commit/c878885fe8fbee8b63ab2d7068be70c83cd7f1b4)
+to the authenticated 2.10.0 source. The latter test registration is adjusted
+to the 2.10.0 test suite; its two XML cases and all source changes are kept.
+The patch loader pins every preimage, patch and final image, including the
+repeated edits to `xmlparse.c`. A patch can affect only its declared files.
+The UTF-16 test-only port remains byte-identical; its source manifest now
+records 452 cases. The pure preparation suite passes 103/103 with no skips or
+external attempts. Native Linux, package ABI, Python XML, sanitizer, product
+image, SBOM and security scan qualification are still required. This source
+candidate does not claim that either advisory is closed in the product.

@@ -150,7 +150,13 @@ class LocalBackportTests(unittest.TestCase):
         self.assertEqual(set(made), set(audit.FILE_PINS))
         self.assertEqual(
             set(audit.PATCHES),
-            {"CVE-2026-124317.patch", "CVE-2026-128241.patch", "CVE-2026-137992.patch"},
+            {
+                "CVE-2026-124317.patch",
+                "CVE-2026-128241.patch",
+                "CVE-2026-137992.patch",
+                "CVE-2026-141595.patch",
+                "CVE-2026-141596.patch",
+            },
         )
         for name, body in made.items():
             self.assertEqual(hashlib.sha256(body).hexdigest(), audit.FILE_PINS[name]["post_sha256"])

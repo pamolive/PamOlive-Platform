@@ -15,7 +15,7 @@ from common import HERE, command, need, read, record, sha, write_new
 BUNDLE = {
     "expat-ushort-tests.patch": "f1aff33cc4ae4387f3c2e330241b012199b81f54afcb0fb1e665509e230b2a1b",
     "expat-ushort-tests-source.json": (
-        "6637b9be2c2458eb33294568acfd0768e3eed7c7a08ad1017e05503b466425d6"
+        "b64d5fd1069014ae1ce0aa5acd9b7b862e20e173e99c9f5aa756a4d724df987a"
     ),
     "test_character_support.h": "73a2e4e682c2c07e1452bc7181574476887634eb956c545bff8be55f375b68bd",
     "test_character_support_selftest.c": (

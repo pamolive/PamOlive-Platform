@@ -26,12 +26,13 @@ class WideTestPortTests(unittest.TestCase):
                 for name in source_audit.FILE_PINS
             }
             made = source_audit.transform(original, source_audit.capture_patches())
+            buffers["tests/basic_tests.c"] = made["expat/tests/basic_tests.c"]
             buffers["tests/misc_tests.c"] = made["expat/tests/misc_tests.c"]
             return buffers
 
     def test_exact_closed_bundle_and_original_35_sources_are_accepted(self):
         pins = wide.validate_capture(self.buffers())
-        self.assertEqual(pins["START_TEST_count"], 445)
+        self.assertEqual(pins["START_TEST_count"], 452)
         self.assertEqual(len(pins["changed"]), 7)
         wide.validate_tree(self.source(), pins["files"], "before")
 
