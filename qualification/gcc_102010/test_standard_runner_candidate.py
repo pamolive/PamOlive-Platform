@@ -161,6 +161,10 @@ class CandidateEvidenceTests(unittest.TestCase):
 
 
 class PreparationLogTests(unittest.TestCase):
+    def test_deb822_checksum_field_accepts_header_leading_newline(self):
+        value = f"\n {'a' * 64} 9 package.deb\n"
+        self.assertEqual(candidate.checksum_rows(value), {"package.deb": ("a" * 64, 9)})
+
     def test_log_is_stopped_during_write_at_the_limit(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(candidate, "MAX_LOG", 1024):
             path = Path(temporary) / "preparation.log"

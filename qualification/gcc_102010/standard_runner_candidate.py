@@ -308,6 +308,8 @@ def deb822(path: Path) -> dict[str, str]:
 def checksum_rows(value: str) -> dict[str, tuple[str, int]]:
     rows = {}
     for line in value.splitlines():
+        if not line.strip():
+            continue
         pieces = line.split()
         require(len(pieces) == 3, "checksum_row")
         digest, size, name = pieces
