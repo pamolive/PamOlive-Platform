@@ -16,7 +16,7 @@ PATCHES = {
     "CVE-2026-124317.patch": "453f41710ea2394887a8fa5f4b3121ebce36ffb5eadcc4404de2e0dbdf204d1a",
     "CVE-2026-128241.patch": "78203c87cb0d854e3a7a6d36840e90c9370070cb2e49e36cb4ce5e01c8a974f1",
     "CVE-2026-137992.patch": "9cd6b667103b698b540f58c4fc06ecbc2f47c8e66060bd3793eeeebc3fc0dd85",
-    "CVE-2026-141595.patch": "1c0bd67f3c62b94162d71ece49bfe1969b5c61dc76f16a3357b9fcd6d216b7b8",
+    "CVE-2026-141595.patch": "acce1e96c1f1d8b1148233e79a4031349ee2a5ff85318a7334530c02157808ae",
     "CVE-2026-141596.patch": "c2eefe5bb8461f06a622a19541adaf5af29d9f6ed54cfe43347dd305b6b5ec0b",
 }
 PATCH_TARGETS = {
@@ -47,7 +47,7 @@ FILE_PINS = {
     },
     "expat/tests/basic_tests.c": {
         "base_sha256": "441a7e5b3919758896b4f46396b0cac774dc109693b5108a07eb122060fa72ca",
-        "post_sha256": "af684c15b1e7829f29e210250323b7b0dc32c4d6f2cae5ef28b1cdc0c7e581a3",
+        "post_sha256": "2ce9634b8982ca5ade33146669c1370fff8bc145f6d19c9fd50e1713b431377a",
     },
     "expat/xmlwf/xmltchar.h": {
         "base_sha256": "3ca28b7ff0f149de1e022ce4031aed1092a8981cc86e62e45131fa1b04964755",

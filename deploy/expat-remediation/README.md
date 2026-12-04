@@ -83,6 +83,9 @@ tests from the upstream merges
 and [`c878885`](https://github.com/libexpat/libexpat/commit/c878885fe8fbee8b63ab2d7068be70c83cd7f1b4)
 to the authenticated 2.10.0 source. The latter test registration is adjusted
 to the 2.10.0 test suite; its two XML cases and all source changes are kept.
+The three new single-byte parser calls use the 2.10.0 test helper
+`_XML_Parse_SINGLE_BYTES`, which has the same narrow/wide test semantics as
+the newer upstream helper name.
 The patch loader pins every preimage, patch and final image, including the
 repeated edits to `xmlparse.c`. A patch can affect only its declared files.
 The UTF-16 test-only port remains byte-identical; its source manifest now

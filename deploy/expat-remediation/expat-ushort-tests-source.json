@@ -21,8 +21,8 @@
       "changed": false
     },
     "tests/basic_tests.c": {
-      "before": "af684c15b1e7829f29e210250323b7b0dc32c4d6f2cae5ef28b1cdc0c7e581a3",
-      "after": "abafc8436df3ed53c0ad04d2f8ba72fabbd72cea44f7d25e3e476607d5d4505f",
+      "before": "2ce9634b8982ca5ade33146669c1370fff8bc145f6d19c9fd50e1713b431377a",
+      "after": "cd10ca806e036dbf34b28695cc8932cb1ae39e602e6ec206220e5db06256fca4",
       "changed": true
     },
     "tests/basic_tests.h": {
