@@ -23,13 +23,15 @@ Les champs sont uniquement schema, case, mode, ordinal, phase littérale, PID,
 code-pins SHA, native-source SHA, diagnostic_only=true et operational_GO=false.
 Pas d'argv, environnement, exception, stack ou code filtre. Plafond32 fichiers
 par case et1024octets par fichier :32KiB/case au maximum. La séquence actuelle
-contient22 jalons syscalls et31 jalons exec+inherited ; les deux cases bornent
-donc ensemble la sortie à64KiB maximum (53 fichiers/53KiB plafond actuel).
+contient23 jalons syscalls et32 jalons exec+inherited ; les deux cases bornent
+donc ensemble la sortie à64KiB maximum (55 fichiers/55KiB plafond actuel).
 
 La relance 44132214975, tentative2, s'arrête avec SIGILL4 après
-`holes_before`. Les jalons `hole_gap_after` et `hole_large_after` distinguent
-désormais les appels de refus sur le premier numéro absent de la table et sur
-le numéro futur9999 ; `holes_after` garde la vérification x32. Les appels,
+`holes_before`. La nouvelle relance 47276478616 sur a9833d6 reproduit ce
+résultat. Le jalon `holes_ready` distingue le calcul Python de la table et le
+premier appel de refus. `hole_gap_after` suit ce premier appel,
+`hole_large_after` suit le numéro futur9999 et `holes_after` suit la variante
+x32. Les appels,
 leur ordre et les critères de succès restent identiques.
 
 Les jalons n'ont ni PASS ni COMPLETE. Leur présence ne prouve pas qu'une

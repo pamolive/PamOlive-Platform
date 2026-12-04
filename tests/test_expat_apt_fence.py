@@ -704,12 +704,12 @@ class NativeCheckpointTests(unittest.TestCase):
                 for phase in native.CHECKPOINT_PHASES[mode]:
                     checkpoint(phase)
                     self.assertFalse(state.open_fds)
-        self.assertEqual(len(state.files), 31)
-        self.assertEqual(len(state.closed), 31)
-        self.assertEqual(len(state.syncs), 31)
+        self.assertEqual(len(state.files), 32)
+        self.assertEqual(len(state.closed), 32)
+        self.assertEqual(len(state.syncs), 32)
         self.assertLessEqual(sum(map(len, state.files.values())), native.MAX_CASE_CHECKPOINT_BYTES)
         rows = [json.loads(raw) for raw in state.files.values()]
-        self.assertEqual([r["ordinal"] for r in rows], list(range(1, 32)))
+        self.assertEqual([r["ordinal"] for r in rows], list(range(1, 33)))
         for row in rows:
             self.assertEqual(row["pid"], 123)
             self.assertEqual(row["code_pins_sha256"], "b" * 64)
@@ -822,7 +822,7 @@ class NativeCheckpointTests(unittest.TestCase):
 
     def test_87a_hole_failures_stop_at_the_last_completed_checkpoint(self):
         for syscall, last_phase in (
-            (1, "holes_before"),
+            (1, "holes_ready"),
             (9999, "hole_gap_after"),
             (0x40000000 | 39, "hole_large_after"),
         ):

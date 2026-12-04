@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      CODE_PINS_SHA: 8b3fb8c1faf17c95b8eb23b819dd56d53516612190c66c4d1e13d6fe2703f4b7
+      CODE_PINS_SHA: 2fb3f100327ab6c811cc2e15465c10afc52b425738b41009cca4b6917a487907
       POLICY_SHA: 3bab6351fe8cb82cb557fe6d334cc2e386e05a2a6c19cd7cf6613a015b7323f4
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0

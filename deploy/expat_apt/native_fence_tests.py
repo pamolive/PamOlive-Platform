@@ -104,6 +104,7 @@ CHECK_PHASES = (
     "network_escape_before",
     "network_escape_after",
     "holes_before",
+    "holes_ready",
     "hole_gap_after",
     "hole_large_after",
     "holes_after",
@@ -286,6 +287,7 @@ def child():
     checkpoint("network_escape_after")
     checkpoint("holes_before")
     holes = sorted(set(range(max(f["KNOWN_SYSCALLS"]) + 1)) - set(f["KNOWN_SYSCALLS"]))
+    checkpoint("holes_ready")
     need(holes and api.denied(holes[0], 0))
     checkpoint("hole_gap_after")
     need(api.denied(9999, 0))
