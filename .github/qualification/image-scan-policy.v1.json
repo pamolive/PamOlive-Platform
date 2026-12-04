@@ -1072,7 +1072,7 @@
       "conditions": [
         {
           "kind": "expat_rebuild",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         }
       ],
       "disposition": "fixed_by_backport",
@@ -1106,7 +1106,7 @@
         },
         {
           "path": "deploy/expat-remediation/materials.json",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         },
         {
           "path": "deploy/expat-remediation/source_audit.py",
@@ -1129,7 +1129,7 @@
       "conditions": [
         {
           "kind": "expat_rebuild",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         }
       ],
       "disposition": "fixed_by_backport",
@@ -1163,7 +1163,7 @@
         },
         {
           "path": "deploy/expat-remediation/materials.json",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         },
         {
           "path": "deploy/expat-remediation/source_audit.py",
@@ -1186,7 +1186,7 @@
       "conditions": [
         {
           "kind": "expat_rebuild",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         }
       ],
       "disposition": "fixed_by_backport",
@@ -1220,7 +1220,7 @@
         },
         {
           "path": "deploy/expat-remediation/materials.json",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         },
         {
           "path": "deploy/expat-remediation/source_audit.py",
@@ -1243,7 +1243,7 @@
       "conditions": [
         {
           "kind": "expat_rebuild",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         }
       ],
       "disposition": "fixed_by_backport",
@@ -1277,7 +1277,7 @@
         },
         {
           "path": "deploy/expat-remediation/materials.json",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         },
         {
           "path": "deploy/expat-remediation/source_audit.py",
@@ -1300,7 +1300,7 @@
       "conditions": [
         {
           "kind": "expat_rebuild",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         }
       ],
       "disposition": "fixed_by_backport",
@@ -1338,7 +1338,7 @@
         },
         {
           "path": "deploy/expat-remediation/materials.json",
-          "sha256": "f24eef7b48bb8f5c52139b5affd941df9505765aa8c07289d55df97a48d68084"
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
         },
         {
           "path": "deploy/expat-remediation/source_audit.py",

@@ -35,6 +35,27 @@ from tests.test_native_inventory import elf as dynamic_elf
 
 
 class ImageScanPolicyTests(TestCase):
+    def test_committed_policy_proofs_match_source_files(self):
+        root = Path(__file__).resolve().parents[1]
+        policy = json.loads(
+            (root / ".github/qualification/image-scan-policy.v1.json").read_bytes()
+        )
+        self.assertEqual(policy["schema"], gate.SCHEMA)
+        expat_material_proofs = 0
+        for entry in policy["findings"]:
+            for proof in entry.get("local_evidence", []):
+                if proof["path"] == gate.EXPAT_MATERIALS:
+                    expat_material_proofs += 1
+                with self.subTest(fingerprint=entry["fingerprint"], path=proof["path"]):
+                    self.assertEqual(
+                        gate.hash_file(root / proof["path"]), proof["sha256"]
+                    )
+        self.assertGreater(expat_material_proofs, 0)
+        self.assertEqual(
+            gate.EXPAT_PROOFS[gate.EXPAT_MATERIALS],
+            gate.hash_file(root / gate.EXPAT_MATERIALS),
+        )
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="pamolive-scan-policy-")
         self.addCleanup(self.temp.cleanup)
