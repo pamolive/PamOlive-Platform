@@ -44,6 +44,24 @@ de preuves, non monté dans le conteneur, est publié ; les résultats bruts du
 build ne sont jamais repris par des globs d'upload. Le rapport et
 les journaux restent disponibles même après échec.
 
+Le diagnostic local `analyze_test_results.py` lit le paquet
+`gcc-14-test-results` du candidat depuis les preuves téléchargées. Il exige
+son SHA-256 exact, borne le décodage AR/XZ/TAR, récapitule chaque suite et
+conserve les lignes `FAIL`, `UNRESOLVED`, `XPASS` et `ERROR`. Exemple :
+
+```text
+python -m qualification.gcc_102010.analyze_test_results \
+  gcc-14-test-results_14.2.0-19+pamolive1_amd64.deb \
+  --expected-sha256 <SHA-256 du manifeste de ce build> \
+  --output gcc-test-results-diagnostic.json
+```
+
+Une ligne `PASS` pour la régression ne prouve ni l'exécution complète de la
+suite ni l'acceptation du binaire. Comparer les échecs cas par cas avec le
+paquet Debian Trixie de référence, puis examiner les protocoles bruts et les
+autopkgtests. Le rapport fixe toujours `qualification=false` et n'est pas
+une décision de publication.
+
 `package_build_completed=true` signifie seulement que les sept paquets ont passé
 les contrôles de structure et d'empreinte du laboratoire. Le workflow peut être
 vert dans cet état, mais `binary_build_candidate` reste toujours faux. Les champs
