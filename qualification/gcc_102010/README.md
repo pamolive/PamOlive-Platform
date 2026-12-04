@@ -14,5 +14,11 @@ synthétique. Elle ne qualifie ni les consommateurs précompilés de l'image
 PamOlive, ni un paquet GCC rétroporté, ni la PR #104. Son scan HIGH reste
 bloquant jusqu'à la remédiation et la qualification complètes.
 
+Le contrôle `source-backport.Dockerfile` acquiert séparément la source Debian
+Trixie par l'index APT signé, vérifie les trois archives épinglées et applique
+sans fuzz le correctif et son test au fichier source exact. Il ne construit
+encore aucun paquet Debian. Le reçu distingue explicitement cette vérification
+de la qualification du runtime et du scan de l'image.
+
 Sources : [correctif GCC](https://github.com/gcc-mirror/gcc/commit/aaa8351f4d2e636f9680a1f0a8ebc2f0a60611e6),
 [suivi Debian](https://security-tracker.debian.org/tracker/CVE-2026-102010).

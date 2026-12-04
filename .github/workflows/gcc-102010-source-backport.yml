@@ -1,0 +1,32 @@
+name: GCC 14 CVE-2026-102010 Debian source backport
+on:
+  push:
+    branches: [agent/gcc14-102010-repro]
+permissions:
+  contents: read
+jobs:
+  verify-source-amd64:
+    if: github.repository == 'pamolive/PamOlive-Platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - name: Verify signed Debian source and exact patch application
+        shell: bash
+        run: |
+          set -euo pipefail
+          context="$RUNNER_TEMP/pamolive-gcc-source-$GITHUB_RUN_ID"
+          mkdir -m 700 "$context"
+          git archive "$GITHUB_SHA" \
+            qualification/gcc_102010/source-backport.Dockerfile \
+            qualification/gcc_102010/source_backport.py \
+            qualification/gcc_102010/debian-source.sha256 \
+            qualification/gcc_102010/debian-pbds-erase-if.diff \
+            | tar --extract --file - --directory "$context" --no-same-owner
+          test -z "$(find "$context" ! -type d ! -type f -print -quit)"
+          test "$(find "$context" -type f | wc -l)" -eq 4
+          docker build --platform linux/amd64 --no-cache --progress=plain \
+            --target source-verified \
+            --file "$context/qualification/gcc_102010/source-backport.Dockerfile" "$context"
