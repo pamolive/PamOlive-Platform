@@ -3,9 +3,10 @@
 Ce laboratoire construit deux fois une adaptation du test upstream
 `priority_queues_erase_if.cc`
 avec GCC 14.2.0 et ASan, en ne changeant que l'en-tête PBDS. Les deux paquets
-Debian et les deux en-têtes sont vérifiés par SHA-256. Le test exige une
-utilisation après libération détectée avec l'ancien en-tête et une exécution
-normale avec le correctif. Le test natif s'exécute sans réseau dans une image
+Debian et les deux en-têtes sont vérifiés par SHA-256. Le test exige un
+diagnostic ASan lié à l'ancien en-tête (utilisation après libération ou double
+libération dans `clear()` après `erase_if`) et une exécution normale avec le
+correctif. Le test natif s'exécute sans réseau dans une image
 jetable. Aucun secret ni compte réel n'est utilisé.
 
 La preuve concerne le défaut de l'en-tête et le comportement de ce programme

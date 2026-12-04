@@ -144,12 +144,20 @@ def reproduce(materials):
             )
             run = command([str(binary)], env=environment, timeout=20)
             if label == "old":
-                old_detected = (
+                use_after_free = (
                     run.returncode != 0
                     and b"heap-use-after-free" in run.stderr
                     and b"erase_fn_imps.hpp" in run.stderr
                     and b"erase_if" in run.stderr
                 )
+                double_free = (
+                    run.returncode != 0
+                    and b"attempting double-free" in run.stderr
+                    and b"erase_fn_imps.hpp" in run.stderr
+                    and b"clear()" in run.stderr
+                    and b"erase_if" in run.stderr
+                )
+                old_detected = use_after_free or double_free
                 if not old_detected:
                     print(
                         json.dumps(
@@ -157,6 +165,7 @@ def reproduce(materials):
                                 "phase": "old_behavior_diagnostic",
                                 "returncode": run.returncode,
                                 "asan_uaf": b"heap-use-after-free" in run.stderr,
+                                "asan_double_free": b"attempting double-free" in run.stderr,
                                 "source_frame": b"erase_fn_imps.hpp" in run.stderr,
                                 "erase_if_frame": b"erase_if" in run.stderr,
                                 "stderr_prefix": run.stderr[:1024].decode("utf-8", "replace"),
@@ -171,6 +180,7 @@ def reproduce(materials):
             result[label] = {
                 "exit_code": run.returncode,
                 "asan_uaf": b"heap-use-after-free" in run.stderr,
+                "asan_double_free": b"attempting double-free" in run.stderr,
             }
     print(
         json.dumps(
