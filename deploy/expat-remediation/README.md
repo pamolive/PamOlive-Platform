@@ -90,6 +90,11 @@ The patch loader pins every preimage, patch and final image, including the
 repeated edits to `xmlparse.c`. A patch can affect only its declared files.
 The UTF-16 test-only port remains byte-identical; its source manifest now
 records 452 cases. The pure preparation suite passes 103/103 with no skips or
-external attempts. Native Linux, package ABI, Python XML, sanitizer, product
-image, SBOM and security scan qualification are still required. This source
-candidate does not claim that either advisory is closed in the product.
+external attempts. The isolated Linux source run
+[`47335522459`](https://github.com/pamolive/PamOlive-Platform/actions/runs/47335522459)
+passed authenticated source replay, package and ABI checks, UBSan, Python XML,
+and the narrow and wide C suites (5,424 checks each, zero failures). Its
+packages are source-laboratory candidates, not approved product inputs. The
+exact product image, SBOM, security scan, and independent image review remain
+required. This source qualification does not close either advisory in the
+product.
