@@ -115,6 +115,7 @@ def reproduce(materials):
                     "-std=c++17",
                     "-O1",
                     "-g",
+                    "-fdiagnostics-color=never",
                     "-fsanitize=address",
                     "-fno-omit-frame-pointer",
                     "-I",
@@ -128,10 +129,11 @@ def reproduce(materials):
                 ],
                 timeout=120,
             )
-            require(
-                build.returncode == 0 and header_path.as_posix() in depfile.read_text(),
-                "compiler_header_binding",
-            )
+            if build.returncode != 0:
+                detail = build.stderr.decode("utf-8", "replace")[:2048]
+                raise ValueError(f"compiler_failed: {detail}")
+            require(depfile.is_file(), "compiler_dependency_missing")
+            require(header_path.as_posix() in depfile.read_text(), "compiler_header_binding")
             environment = dict(
                 os.environ, ASAN_OPTIONS="abort_on_error=1:halt_on_error=1:detect_leaks=0"
             )
