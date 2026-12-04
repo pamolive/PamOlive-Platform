@@ -74,17 +74,37 @@ et d'empreintes des paquets, pas une qualification du produit.
    échecs ou suppriment certains résultats de tests. Tout manque de preuve
    reste bloquant.
 3. Vérifier la fermeture installable des dépendances sur Trixie, la compatibilité
-   ABI et les symboles des bibliothèques runtime. Ne pas importer une dépendance
-   depuis Forky par effet de bord.
+   ABI et les symboles des bibliothèques runtime. Les dépendances de
+   `libgcc-14-dev` peuvent exiger d'autres runtimes de la même version ; les
+   sept paquets retenus par le laboratoire ne prouvent pas cette fermeture.
+   Ne pas importer une dépendance depuis Forky par effet de bord.
 4. Installer une identité GCC cohérente dans les bases de compilation et dans
    l'image runtime. Reconstruire tous les consommateurs concernés, notamment
-   les composants C++ et les wheels natives, sous cette même identité.
+   les composants C++ et les wheels natives, sous cette même identité. Pour
+   chaque consommateur C++ livré, prouver soit l'usage de l'en-tête PBDS
+   corrigé lors de sa reconstruction, soit l'absence exhaustive d'instanciation
+   du template vulnérable. Une absence de symbole dynamique ne suffit pas.
 5. Relier chaque consommateur, archive et image à sa source et à son build ;
-   vérifier inventaire ELF, SBOM, exécution native et tests de sécurité.
+   vérifier inventaire ELF et SBOM dans l'archive Docker exacte au format
+   accepté par le garde, puis exécution native et tests de sécurité sur l'image
+   correspondante. Confronter `dpkg/status`, les `.deb` et leurs empreintes aux
+   couches, à la configuration et au digest de l'image. Requalifier séparément
+   la décision `GCC-95619`, liée à l'ancien `libstdc++.so` et à l'ancienne
+   version.
 6. Exécuter tous les contrôles de la PR #104 sur sa **nouvelle tête exacte** et
    son merge ref, avec les deux scans d'image sans HIGH non traité. Une preuve
    d'un autre SHA ou d'une autre archive ne vaut pas admission.
 7. Faire relire l'ensemble indépendamment avant de passer la PR en revue finale.
+
+Si le scan de cette nouvelle image conserve `CVE-2026-102010`, envisager alors
+seulement une branche `fixed_by_backport` dédiée au nouveau fingerprint, à la
+version locale, aux paquets effectivement signalés et à leurs preuves de build.
+Ne pas élargir le traitement générique ni adapter préventivement l'ancienne
+condition `code_not_present`. Les tests négatifs doivent refuser un paquet ou
+un alias substitué, un ancien en-tête, un consommateur non couvert, une preuve
+hors build, une décision expirée et une autre archive/image. Les dix
+`autopkgtest` Debian et les tests des bibliothèques installées constituent des
+portes distinctes du simple `dpkg-buildpackage -B`.
 
 ## Maintenance et retour arrière
 
