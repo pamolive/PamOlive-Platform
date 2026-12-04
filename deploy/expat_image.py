@@ -26,10 +26,10 @@ PATHS = [
 ]
 PATHS.append("/var/lib/dpkg/status")
 SOURCE_AUDIT = PREFIX + "source-audit.json"
-REBUILD_VERSION = "2.10.0-1+pamolive3"
+REBUILD_VERSION = "2.10.0-1+pamolive4"
 # Keep the reviewed archive pins independent from the build version.
 REVIEWED_REBUILD_VERSION = "2.10.0-1+pamolive3"
-SOURCE_AUDIT_SHA256 = "5c5345542c0de22505ad121bdfa313a9d31511949dd2cafa90333d70550d2738"
+SOURCE_AUDIT_SHA256 = "371c9a55dad65909ef5fc5a1ca26e4ecf79a19496a900175565003d341753495"
 SOURCE_REBUILD_SHA256 = "1718dfd8f7eee970a2acb70fc7d48e15f43bd9d436e35b9d19177001f1222736"
 REVIEWED_ELF = {
     "_elementtree": "08986d651312fef49e9c2450193d7ceecb43b65605ce880c96051953cc0a6629",
@@ -115,17 +115,23 @@ def check_package(raw):
 
 LOCAL_BACKPORT_PROOF = {
     "schema": "pamolive.expat-local-backports/1",
-    "policy": "expat-2.10.0-local-three-advisory-v1",
+    "policy": "expat-2.10.0-local-five-advisory-v1",
     "local_package_version": REBUILD_VERSION,
     "patches": {
         "CVE-2026-137992.patch": "9cd6b667103b698b540f58c4fc06ecbc2f47c8e66060bd3793eeeebc3fc0dd85",
         "CVE-2026-124317.patch": "453f41710ea2394887a8fa5f4b3121ebce36ffb5eadcc4404de2e0dbdf204d1a",
         "CVE-2026-128241.patch": "78203c87cb0d854e3a7a6d36840e90c9370070cb2e49e36cb4ce5e01c8a974f1",
+        "CVE-2026-141595.patch": "acce1e96c1f1d8b1148233e79a4031349ee2a5ff85318a7334530c02157808ae",
+        "CVE-2026-141596.patch": "c2eefe5bb8461f06a622a19541adaf5af29d9f6ed54cfe43347dd305b6b5ec0b",
     },
     "files": {
         "expat/lib/xmlparse.c": {
             "base_sha256": "9443794afe78dfab5cccf27e803b30359a55dbf9eaadbd54297522b72356833c",
-            "post_sha256": "de5596a09109619acfa7412283c506aa09549b9a97658ef174dce7b11cd9afd6",
+            "post_sha256": "e39c623fccd8f7a1d39930d2c2ba1cbc849382d9c461622ae294884408574366",
+        },
+        "expat/lib/entities.h": {
+            "base_sha256": "ed3546fec0e33f14a99c95753357becfaec7c577965dc442d1cefd437acc5e92",
+            "post_sha256": "a932c25aeec55bb2d3a0e714739d89380c0c0f2b3452063466ad51441d89c4e1",
         },
         "expat/lib/xmltok.c": {
             "base_sha256": "44baab2a4970749f6f29992bbbc1b3c62239ef9ec2a20de96332ef4659b9e32d",
@@ -133,7 +139,11 @@ LOCAL_BACKPORT_PROOF = {
         },
         "expat/tests/misc_tests.c": {
             "base_sha256": "a2e4bd074fbd83a87ab298e79a13599e5a4afe65f542d6026a314b98a4ddfd9b",
-            "post_sha256": "828923bf773317386dff577ccf26c0e2b04d3b6762fdd633bbe6324214a13dcf",
+            "post_sha256": "ddef6dbfaff091f3f5974b41163c1ad61a303bf938e088926f32bc94c235e651",
+        },
+        "expat/tests/basic_tests.c": {
+            "base_sha256": "441a7e5b3919758896b4f46396b0cac774dc109693b5108a07eb122060fa72ca",
+            "post_sha256": "2ce9634b8982ca5ade33146669c1370fff8bc145f6d19c9fd50e1713b431377a",
         },
         "expat/xmlwf/xmltchar.h": {
             "base_sha256": "3ca28b7ff0f149de1e022ce4031aed1092a8981cc86e62e45131fa1b04964755",
