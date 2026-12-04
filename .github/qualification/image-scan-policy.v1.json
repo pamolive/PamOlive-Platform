@@ -1067,7 +1067,7 @@
       ]
     },
     {
-      "analysis": "CVE-2026-113351 is corrected in authenticated Expat 2.10.0 source. The local 2.10.0-1+pamolive3 reconstruction retains the parser-reset accounting correction. Acceptance requires the exact installed OS package, pinned source audit and rebuild receipts, reviewed ELF identities and matching Expat SBOM in the scanned archive.",
+      "analysis": "CVE-2026-113351 is corrected in authenticated Expat 2.10.0 source. The local 2.10.0-1+pamolive4 reconstruction retains the parser-reset accounting correction. Acceptance requires the exact installed OS package, pinned source audit and rebuild receipts, reviewed ELF identities and matching Expat SBOM in the scanned archive.",
       "analyst": "codex:/root",
       "conditions": [
         {
@@ -1076,7 +1076,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T20:20:38+00:00",
+      "expires": "2026-12-18T15:35:19+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-113351",
         "distro": {
@@ -1088,9 +1088,9 @@
         "packages": [
           {
             "name": "libexpat1",
-            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive3?arch=amd64&distro=debian-13.8&upstream=expat",
+            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive4?arch=amd64&distro=debian-13.8&upstream=expat",
             "type": "deb",
-            "version": "2.10.0-1+pamolive3"
+            "version": "2.10.0-1+pamolive4"
           }
         ],
         "scope": "os",
@@ -1098,7 +1098,7 @@
         "source_package": "expat",
         "vulnerability_id": "CVE-2026-113351"
       },
-      "fingerprint": "sha256:8379252bb6bed31df5c88141d5fb708bdc0f5cb020cfb6c6dfdfe0e8034048e2",
+      "fingerprint": "sha256:ca36a790cbe91ef8c5effcba499a237fb833cf49d551e045b32a4440de32f806",
       "local_evidence": [
         {
           "path": "deploy/expat-remediation/authenticate.py",
@@ -1113,9 +1113,9 @@
           "sha256": "f30c11e9a32e4278220f608bf8a551f476de08faea89c88d62b7d2c046b87007"
         }
       ],
-      "reviewed_at": "2026-11-30T20:20:38+00:00",
+      "reviewed_at": "2026-12-04T15:35:19+00:00",
       "reviewers": [
-        "codex:/root/expat_compatibility_review",
+        "codex:/root/expat_policy_review",
         "codex:/root/appsec"
       ],
       "vendor_evidence": [
@@ -1124,7 +1124,7 @@
       ]
     },
     {
-      "analysis": "CVE-2026-115506 is corrected in authenticated Expat 2.10.0 source. The local 2.10.0-1+pamolive3 reconstruction retains the entity amplification accounting correction. Acceptance requires the exact installed OS package, pinned source audit and rebuild receipts, reviewed ELF identities and matching Expat SBOM in the scanned archive.",
+      "analysis": "CVE-2026-115506 is corrected in authenticated Expat 2.10.0 source. The local 2.10.0-1+pamolive4 reconstruction retains the entity amplification accounting correction. Acceptance requires the exact installed OS package, pinned source audit and rebuild receipts, reviewed ELF identities and matching Expat SBOM in the scanned archive.",
       "analyst": "codex:/root",
       "conditions": [
         {
@@ -1133,7 +1133,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T20:20:38+00:00",
+      "expires": "2026-12-18T15:35:19+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-115506",
         "distro": {
@@ -1145,9 +1145,9 @@
         "packages": [
           {
             "name": "libexpat1",
-            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive3?arch=amd64&distro=debian-13.8&upstream=expat",
+            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive4?arch=amd64&distro=debian-13.8&upstream=expat",
             "type": "deb",
-            "version": "2.10.0-1+pamolive3"
+            "version": "2.10.0-1+pamolive4"
           }
         ],
         "scope": "os",
@@ -1155,7 +1155,7 @@
         "source_package": "expat",
         "vulnerability_id": "CVE-2026-115506"
       },
-      "fingerprint": "sha256:516b3c6f7b9f0e324f3508fe5946faf47335afa48fc85bf4fc968775c2b79efd",
+      "fingerprint": "sha256:cdf6292587b484438811878e5d340d2ae055e1d955fc88d91aa4a4c06f3e50fe",
       "local_evidence": [
         {
           "path": "deploy/expat-remediation/authenticate.py",
@@ -1170,9 +1170,9 @@
           "sha256": "f30c11e9a32e4278220f608bf8a551f476de08faea89c88d62b7d2c046b87007"
         }
       ],
-      "reviewed_at": "2026-11-30T20:20:38+00:00",
+      "reviewed_at": "2026-12-04T15:35:19+00:00",
       "reviewers": [
-        "codex:/root/expat_compatibility_review",
+        "codex:/root/expat_policy_review",
         "codex:/root/appsec"
       ],
       "vendor_evidence": [
@@ -1181,7 +1181,7 @@
       ]
     },
     {
-      "analysis": "CVE-2026-117610 is corrected in authenticated Expat 2.10.0 source. The local 2.10.0-1+pamolive3 reconstruction retains the external subparser initialization correction. Acceptance requires the exact installed OS package, pinned source audit and rebuild receipts, reviewed ELF identities and matching Expat SBOM in the scanned archive.",
+      "analysis": "CVE-2026-117610 is corrected in authenticated Expat 2.10.0 source. The local 2.10.0-1+pamolive4 reconstruction retains the external subparser initialization correction. Acceptance requires the exact installed OS package, pinned source audit and rebuild receipts, reviewed ELF identities and matching Expat SBOM in the scanned archive.",
       "analyst": "codex:/root",
       "conditions": [
         {
@@ -1190,7 +1190,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T20:20:38+00:00",
+      "expires": "2026-12-18T15:35:19+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-117610",
         "distro": {
@@ -1202,9 +1202,9 @@
         "packages": [
           {
             "name": "libexpat1",
-            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive3?arch=amd64&distro=debian-13.8&upstream=expat",
+            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive4?arch=amd64&distro=debian-13.8&upstream=expat",
             "type": "deb",
-            "version": "2.10.0-1+pamolive3"
+            "version": "2.10.0-1+pamolive4"
           }
         ],
         "scope": "os",
@@ -1212,7 +1212,7 @@
         "source_package": "expat",
         "vulnerability_id": "CVE-2026-117610"
       },
-      "fingerprint": "sha256:ff0eefbebfd1b5ed9c8862b52382cbd0b5db7b99312188d7c2c95a5239f1d120",
+      "fingerprint": "sha256:e152b2d0f06ac595af3744f664200df2a98844b50444e4484695c59dfbda90ee",
       "local_evidence": [
         {
           "path": "deploy/expat-remediation/authenticate.py",
@@ -1227,9 +1227,9 @@
           "sha256": "f30c11e9a32e4278220f608bf8a551f476de08faea89c88d62b7d2c046b87007"
         }
       ],
-      "reviewed_at": "2026-11-30T20:20:38+00:00",
+      "reviewed_at": "2026-12-04T15:35:19+00:00",
       "reviewers": [
-        "codex:/root/expat_compatibility_review",
+        "codex:/root/expat_policy_review",
         "codex:/root/appsec"
       ],
       "vendor_evidence": [
@@ -1238,7 +1238,7 @@
       ]
     },
     {
-      "analysis": "CVE-2026-118370 is corrected in authenticated Expat 2.10.0 source. The local 2.10.0-1+pamolive3 reconstruction retains the attribute counter bounds correction. Acceptance requires the exact installed OS package, pinned source audit and rebuild receipts, reviewed ELF identities and matching Expat SBOM in the scanned archive.",
+      "analysis": "CVE-2026-118370 is corrected in authenticated Expat 2.10.0 source. The local 2.10.0-1+pamolive4 reconstruction retains the attribute counter bounds correction. Acceptance requires the exact installed OS package, pinned source audit and rebuild receipts, reviewed ELF identities and matching Expat SBOM in the scanned archive.",
       "analyst": "codex:/root",
       "conditions": [
         {
@@ -1247,7 +1247,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T20:20:38+00:00",
+      "expires": "2026-12-18T15:35:19+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-118370",
         "distro": {
@@ -1259,9 +1259,9 @@
         "packages": [
           {
             "name": "libexpat1",
-            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive3?arch=amd64&distro=debian-13.8&upstream=expat",
+            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive4?arch=amd64&distro=debian-13.8&upstream=expat",
             "type": "deb",
-            "version": "2.10.0-1+pamolive3"
+            "version": "2.10.0-1+pamolive4"
           }
         ],
         "scope": "os",
@@ -1269,7 +1269,7 @@
         "source_package": "expat",
         "vulnerability_id": "CVE-2026-118370"
       },
-      "fingerprint": "sha256:59cfd395be3a1a69d99d00e8ee9f950a5ae3b0880f4e5ec00a8206ae3fe7bb13",
+      "fingerprint": "sha256:179732b1337b8800bb671d88e8819e7100e57774c44dac67faa2954d861bf5c3",
       "local_evidence": [
         {
           "path": "deploy/expat-remediation/authenticate.py",
@@ -1284,9 +1284,9 @@
           "sha256": "f30c11e9a32e4278220f608bf8a551f476de08faea89c88d62b7d2c046b87007"
         }
       ],
-      "reviewed_at": "2026-11-30T20:20:38+00:00",
+      "reviewed_at": "2026-12-04T15:35:19+00:00",
       "reviewers": [
-        "codex:/root/expat_compatibility_review",
+        "codex:/root/expat_policy_review",
         "codex:/root/appsec"
       ],
       "vendor_evidence": [
@@ -1295,7 +1295,7 @@
       ]
     },
     {
-      "analysis": "The libexpat maintainer merged the correction for CVE-2026-137992 into upstream after 2.11.0. The reviewed 2.10.0-1+pamolive3 reconstruction applies the exact pinned local adaptation to the authenticated 2.10.0 source. The decision requires the exact installed package, source audit, rebuild receipts, active ELF identities and matching Expat SBOM in the scanned archive.",
+      "analysis": "The libexpat maintainer merged the correction for CVE-2026-137992 into upstream after 2.11.0. The reviewed 2.10.0-1+pamolive4 reconstruction applies the exact pinned local adaptation to the authenticated 2.10.0 source. The decision requires the exact installed package, source audit, rebuild receipts, active ELF identities and matching Expat SBOM in the scanned archive.",
       "analyst": "codex:/root",
       "conditions": [
         {
@@ -1304,7 +1304,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T21:58:22+00:00",
+      "expires": "2026-12-18T15:35:19+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-137992",
         "distro": {
@@ -1316,9 +1316,9 @@
         "packages": [
           {
             "name": "libexpat1",
-            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive3?arch=amd64&distro=debian-13.8&upstream=expat",
+            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive4?arch=amd64&distro=debian-13.8&upstream=expat",
             "type": "deb",
-            "version": "2.10.0-1+pamolive3"
+            "version": "2.10.0-1+pamolive4"
           }
         ],
         "scope": "os",
@@ -1326,7 +1326,7 @@
         "source_package": "expat",
         "vulnerability_id": "CVE-2026-137992"
       },
-      "fingerprint": "sha256:8b6c3e25a108b30b4df2520abf048c38c08c4c4e1b72230493c953c1737ce4df",
+      "fingerprint": "sha256:b8b3e55951a5ddb213144e4e4bb658cba7778d6286aebcb64dc4124f08dc1653",
       "local_evidence": [
         {
           "path": "deploy/expat-remediation/CVE-2026-137992.patch",
@@ -1345,14 +1345,136 @@
           "sha256": "f30c11e9a32e4278220f608bf8a551f476de08faea89c88d62b7d2c046b87007"
         }
       ],
-      "reviewed_at": "2026-11-30T21:58:22+00:00",
+      "reviewed_at": "2026-12-04T15:35:19+00:00",
       "reviewers": [
-        "codex:/root/expat_compatibility_review",
+        "codex:/root/expat_policy_review",
         "codex:/root/appsec"
       ],
       "vendor_evidence": [
         "https://security-tracker.debian.org/tracker/CVE-2026-137992",
         "https://github.com/libexpat/libexpat/commit/ae1ada35c87169f48202ac37b007c27c92cc5a61"
+      ]
+    },
+    {
+      "analysis": "The upstream Expat correction removes the per-start-tag scan across valueless default attributes. The authenticated 2.10.0-1+pamolive4 source applies the pinned local adaptation and its regression test. Admission requires the exact installed package, patch and source audit, rebuild receipt, four active ELF identities, and matching SBOM from the scanned image archive.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "expat_rebuild",
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-18T15:35:19+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-141595",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "not-fixed",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libexpat1",
+            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive4?arch=amd64&distro=debian-13.8&upstream=expat",
+            "type": "deb",
+            "version": "2.10.0-1+pamolive4"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "expat",
+        "vulnerability_id": "CVE-2026-141595"
+      },
+      "fingerprint": "sha256:e8cf05e8690cec948709115da93b063cb062ba95113799f5584c020a67bf6d41",
+      "local_evidence": [
+        {
+          "path": "deploy/expat-remediation/authenticate.py",
+          "sha256": "ee2fa56b745671af2e2349f663220ed16d1b6389f79c376801eed9bedbd1c803"
+        },
+        {
+          "path": "deploy/expat-remediation/materials.json",
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
+        },
+        {
+          "path": "deploy/expat-remediation/source_audit.py",
+          "sha256": "f30c11e9a32e4278220f608bf8a551f476de08faea89c88d62b7d2c046b87007"
+        },
+        {
+          "path": "deploy/expat-remediation/CVE-2026-141595.patch",
+          "sha256": "acce1e96c1f1d8b1148233e79a4031349ee2a5ff85318a7334530c02157808ae"
+        }
+      ],
+      "reviewed_at": "2026-12-04T15:35:19+00:00",
+      "reviewers": [
+        "codex:/root/expat_policy_review",
+        "codex:/root/appsec"
+      ],
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-141595",
+        "https://github.com/libexpat/libexpat/commit/d6febd894fd9e1df62af203d16bd478f7e7e50b4"
+      ]
+    },
+    {
+      "analysis": "The upstream Expat correction preserves parser state when a handler suspends inside entity-based CDATA. The authenticated 2.10.0-1+pamolive4 source applies the pinned local adaptation and its regression tests. Admission requires the exact installed package, patch and source audit, rebuild receipt, four active ELF identities, and matching SBOM from the scanned image archive.",
+      "analyst": "codex:/root",
+      "conditions": [
+        {
+          "kind": "expat_rebuild",
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
+        }
+      ],
+      "disposition": "fixed_by_backport",
+      "expires": "2026-12-18T15:35:19+00:00",
+      "finding": {
+        "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-141596",
+        "distro": {
+          "name": "debian",
+          "version": "13.8"
+        },
+        "fix_state": "not-fixed",
+        "namespace": "debian:distro:debian:13",
+        "packages": [
+          {
+            "name": "libexpat1",
+            "purl": "pkg:deb/debian/libexpat1@2.10.0-1%2Bpamolive4?arch=amd64&distro=debian-13.8&upstream=expat",
+            "type": "deb",
+            "version": "2.10.0-1+pamolive4"
+          }
+        ],
+        "scope": "os",
+        "severity": "High",
+        "source_package": "expat",
+        "vulnerability_id": "CVE-2026-141596"
+      },
+      "fingerprint": "sha256:02d1dc8d4074afea82b39946cf4a8f7671362cab7757f8c119ce0950bee4ecf7",
+      "local_evidence": [
+        {
+          "path": "deploy/expat-remediation/authenticate.py",
+          "sha256": "ee2fa56b745671af2e2349f663220ed16d1b6389f79c376801eed9bedbd1c803"
+        },
+        {
+          "path": "deploy/expat-remediation/materials.json",
+          "sha256": "ecb33e7e8a7ee486e5602b95ab4f6bcc8a9f29629bb7a10cf7cf982f91ff72ec"
+        },
+        {
+          "path": "deploy/expat-remediation/source_audit.py",
+          "sha256": "f30c11e9a32e4278220f608bf8a551f476de08faea89c88d62b7d2c046b87007"
+        },
+        {
+          "path": "deploy/expat-remediation/CVE-2026-141596.patch",
+          "sha256": "c2eefe5bb8461f06a622a19541adaf5af29d9f6ed54cfe43347dd305b6b5ec0b"
+        }
+      ],
+      "reviewed_at": "2026-12-04T15:35:19+00:00",
+      "reviewers": [
+        "codex:/root/expat_policy_review",
+        "codex:/root/appsec"
+      ],
+      "vendor_evidence": [
+        "https://security-tracker.debian.org/tracker/CVE-2026-141596",
+        "https://github.com/libexpat/libexpat/commit/c878885fe8fbee8b63ab2d7068be70c83cd7f1b4"
       ]
     },
     {
