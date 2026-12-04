@@ -19,11 +19,14 @@ jobs:
       - name: Measure runner without building or promoting GCC
         env:
           PAMOLIVE_REPORT: ${{ runner.temp }}/gcc14-standard-runner-${{ github.run_id }}.json
+          PAMOLIVE_DIAGNOSTICS: ${{ runner.temp }}/gcc14-standard-runner-${{ github.run_id }}.diagnostics.txt
         run: bash qualification/gcc_102010/runner-feasibility.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: gcc14-standard-runner-feasibility-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/gcc14-standard-runner-${{ github.run_id }}.json
+          path: |
+            ${{ runner.temp }}/gcc14-standard-runner-${{ github.run_id }}.json
+            ${{ runner.temp }}/gcc14-standard-runner-${{ github.run_id }}.diagnostics.txt
           retention-days: 7
           if-no-files-found: error
