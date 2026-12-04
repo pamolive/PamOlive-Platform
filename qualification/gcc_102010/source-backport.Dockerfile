@@ -5,6 +5,7 @@ RUN test "$(dpkg --print-architecture)" = amd64 \
   && apt-get update \
   && apt-get install -y --no-install-recommends dpkg-dev patch \
   && mkdir -m 0755 /materials \
+  && install -d -m 0755 -o 65534 -g 65534 /source-output \
   && cd /materials \
   && apt-get source --download-only gcc-14=14.2.0-19 \
   && rm -rf /var/lib/apt/lists/*
@@ -17,3 +18,6 @@ COPY --chown=0:0 --chmod=0444 \
   /opt/gcc-source/
 USER 65534:65534
 RUN --network=none python -I -B /opt/gcc-source/source_backport.py /materials
+
+FROM source-verified AS source-package
+RUN --network=none python -I -B /opt/gcc-source/source_backport.py /materials /source-output

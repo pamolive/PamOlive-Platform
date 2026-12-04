@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -11,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SOURCE_VERSION = "14.2.0-19"
+BACKPORT_VERSION = "14.2.0-19+pamolive1"
 ARCHIVES = {
     "gcc-14_14.2.0-19.debian.tar.xz": 2_577_016,
     "gcc-14_14.2.0-19.dsc": 47_347,
@@ -114,9 +116,63 @@ def check_patch(directory):
     return hashlib.sha256(patch).hexdigest()
 
 
-def main(directory):
+def command(argv, *, cwd=None, timeout=180):
+    result = subprocess.run(argv, cwd=cwd, timeout=timeout, capture_output=True, check=False)
+    require(
+        len(result.stdout) <= 1024 * 1024 and len(result.stderr) <= 1024 * 1024,
+        "source_package_command_output_budget",
+    )
+    if result.returncode:
+        detail = result.stderr[-2048:].decode("utf-8", "replace")
+        raise ValueError(f"source_package_command_failed: {argv[0]}: {detail}")
+
+
+def source_package(materials, output):
+    require(output.is_dir() and not any(output.iterdir()), "source_output_not_empty")
+    original = "gcc-14_14.2.0.orig.tar.gz"
+    shutil.copyfile(materials / original, output / original)
+    source = output / "gcc-14-backport"
+    command(
+        ["dpkg-source", "--extract", str(materials / f"gcc-14_{SOURCE_VERSION}.dsc"), str(source)]
+    )
+    rules = source / "debian/rules.patch"
+    marker = b"debian_patches = \\\n\tgit-updates \\\n"
+    raw = rules.read_bytes()
+    require(raw.count(marker) == 1, "debian_patch_hook")
+    rules.write_bytes(raw.replace(marker, marker + b"\tgcc-102010-pbds-erase-if \\\n", 1))
+    patch_target = source / "debian/patches/gcc-102010-pbds-erase-if.diff"
+    shutil.copyfile(PATCH, patch_target)
+    changelog = source / "debian/changelog"
+    old_changelog = changelog.read_bytes()
+    require(
+        old_changelog.startswith(f"gcc-14 ({SOURCE_VERSION}) ".encode()), "debian_changelog_base"
+    )
+    entry = (
+        f"gcc-14 ({BACKPORT_VERSION}) trixie; urgency=medium\n\n"
+        "  * Backport the upstream GNU PBDS erase_if fix for CVE-2026-102010.\n\n"
+        " -- PamOlive Build <build@pamolive.invalid>  Fri, 04 Dec 2026 00:00:00 +0000\n\n"
+    ).encode()
+    changelog.write_bytes(entry + old_changelog)
+    command(["dpkg-source", "--build", str(source)], cwd=output)
+    dsc = output / f"gcc-14_{BACKPORT_VERSION}.dsc"
+    debian_tar = output / f"gcc-14_{BACKPORT_VERSION}.debian.tar.xz"
+    require(dsc.is_file() and debian_tar.is_file(), "backport_source_package_missing")
+    require(
+        f"Version: {BACKPORT_VERSION}\n" in dsc.read_text(encoding="utf-8"),
+        "backport_source_version",
+    )
+    with tarfile.open(debian_tar, "r:xz") as archive:
+        member = archive.getmember("debian/patches/gcc-102010-pbds-erase-if.diff")
+        require(member.isfile() and member.size == PATCH.stat().st_size, "backport_patch_member")
+        with archive.extractfile(member) as stream:
+            require(stream.read() == PATCH.read_bytes(), "backport_patch_bytes")
+    return {"dsc_sha256": digest(dsc), "debian_tar_sha256": digest(debian_tar)}
+
+
+def main(directory, output=None):
     hashes = verified_materials(directory)
     patch_hash = check_patch(directory)
+    package = source_package(directory, output) if output is not None else None
     print(
         json.dumps(
             {
@@ -127,6 +183,7 @@ def main(directory):
                 "source_verified": True,
                 "patch_applies_without_fuzz": True,
                 "resulting_header_sha256": EXPECTED_FIXED_HEADER,
+                "unsigned_source_package": package,
                 "binary_packages_built": False,
                 "runtime_consumers_verified": False,
                 "image_scan_passed": False,
@@ -138,5 +195,5 @@ def main(directory):
 
 
 if __name__ == "__main__":
-    require(len(sys.argv) == 2, "usage: source_backport.py MATERIALS")
-    main(Path(sys.argv[1]))
+    require(len(sys.argv) in (2, 3), "usage: source_backport.py MATERIALS [SOURCE_OUTPUT]")
+    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) == 3 else None)
