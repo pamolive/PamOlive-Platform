@@ -528,8 +528,8 @@ def main() -> int:
         )
         report["source_hashes"] = verify_sources(source)
         run(["sudo", "chown", "-R", "0:0", str(source)], timeout=30)
-        for path in source.iterdir():
-            run(["sudo", "chmod", "0444", str(path)], timeout=30)
+        for name in SOURCE_HASHES:
+            run(["sudo", "chmod", "0444", str(source / name)], timeout=30)
         run(["sudo", "chmod", "0555", str(source)], timeout=30)
         image_tag = f"pamolive-gcc-candidate:{run_id}"
         remaining_prep = PREP_SECONDS - int(time.monotonic() - prepare_begin)
