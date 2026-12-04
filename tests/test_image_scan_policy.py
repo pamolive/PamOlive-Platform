@@ -268,20 +268,23 @@ class ImageScanPolicyTests(TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((source_root / path).read_bytes())
             evidence.append({"path": path, "sha256": digest})
-        patch_path = "deploy/expat-remediation/CVE-2026-137992.patch"
-        (self.repo / patch_path).write_bytes((source_root / patch_path).read_bytes())
         self.policy["findings"] = [{
             **template, "fingerprint": key, "finding": finding,
             "disposition": "fixed_by_backport", "conditions": [gate.EXPAT_CONDITION],
             "local_evidence": evidence,
             "vendor_evidence": [finding["data_source"], gate.EXPAT_RELEASE_NOTES],
         } for key, finding in gate.high_groups(self.os, "os").items()]
+        for cve, commit in gate.EXPAT_BACKPORT_COMMITS.items():
+            patch_path = f"deploy/expat-remediation/{cve}.patch"
+            (self.repo / patch_path).write_bytes((source_root / patch_path).read_bytes())
+            backport = next(entry for entry in self.policy["findings"]
+                            if entry["finding"]["vulnerability_id"] == cve)
+            backport["vendor_evidence"][1] = commit
+            backport["local_evidence"] = [*evidence, {
+                "path": patch_path, "sha256": gate.hash_file(source_root / patch_path),
+            }]
         backport = next(entry for entry in self.policy["findings"]
                         if entry["finding"]["vulnerability_id"] == "CVE-2026-137992")
-        backport["vendor_evidence"][1] = gate.EXPAT_BACKPORT_COMMITS["CVE-2026-137992"]
-        backport["local_evidence"] = [*evidence, {
-            "path": patch_path, "sha256": gate.hash_file(source_root / patch_path),
-        }]
         return backport
 
     def expat_archive_for_scan(self, audit=b"synthetic source evidence", dpkg_status=None):
@@ -328,12 +331,20 @@ class ImageScanPolicyTests(TestCase):
             result = self.evaluate(archive=archive, archive_sha256=report["archive_sha256"])
             self.assertTrue(result["passed"])
             self.assertFalse(result["all_findings_clear"])
-            self.assertEqual(len(result["decisions"]), 5)
+            self.assertEqual(len(result["decisions"]), 7)
+            for cve in ("CVE-2026-141595", "CVE-2026-141596"):
+                entry = next(item for item in self.policy["findings"]
+                             if item["finding"]["vulnerability_id"] == cve)
+                patch_proof = entry["local_evidence"].pop()
+                with self.subTest(cve=cve), self.assertRaisesRegex(
+                        gate.ScanPolicyError, "expat_rebuild_recipe"):
+                    self.evaluate(archive=archive, archive_sha256=report["archive_sha256"])
+                entry["local_evidence"].append(patch_proof)
             self.policy["findings"].remove(backport)
             with self.subTest("the new local backport needs its own review"):
                 result = self.evaluate(archive=archive, archive_sha256=report["archive_sha256"])
                 self.assertFalse(result["passed"])
-                self.assertEqual(len(result["decisions"]), 4)
+                self.assertEqual(len(result["decisions"]), 6)
                 self.assertEqual(len(result["blockers"]), 1)
                 self.assertEqual(result["blockers"][0]["code"], "untriaged_high")
                 self.assertEqual(

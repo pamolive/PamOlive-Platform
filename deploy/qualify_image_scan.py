@@ -182,11 +182,19 @@ EXPAT_FIX_STATES = {
     "CVE-2026-117610": "not-fixed",
     "CVE-2026-118370": "not-fixed",
     "CVE-2026-137992": "not-fixed",
+    "CVE-2026-141595": "not-fixed",
+    "CVE-2026-141596": "not-fixed",
 }
 EXPAT_RELEASE_NOTES = "https://github.com/libexpat/libexpat/blob/R_2_10_0/expat/Changes"
 EXPAT_BACKPORT_COMMITS = {
     "CVE-2026-137992": (
         "https://github.com/libexpat/libexpat/commit/ae1ada35c87169f48202ac37b007c27c92cc5a61"
+    ),
+    "CVE-2026-141595": (
+        "https://github.com/libexpat/libexpat/commit/d6febd894fd9e1df62af203d16bd478f7e7e50b4"
+    ),
+    "CVE-2026-141596": (
+        "https://github.com/libexpat/libexpat/commit/c878885fe8fbee8b63ab2d7068be70c83cd7f1b4"
     ),
 }
 EXPAT_MATERIALS = "deploy/expat-remediation/materials.json"
