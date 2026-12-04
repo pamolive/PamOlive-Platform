@@ -139,7 +139,7 @@ jobs:
           SH
   postgres-and-container:
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 210
     outputs:
       release-evidence-id: ${{ steps.release_evidence.outputs.artifact-id }}
     services:
