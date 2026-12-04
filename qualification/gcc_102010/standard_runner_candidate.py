@@ -553,17 +553,19 @@ def main() -> int:
             reserve_paths=(runner_temp, docker_root),
         )
         image_id = run(["docker", "image", "inspect", "--format", "{{.Id}}", image_tag])
-        require(
-            mem_available() >= 14 * GIB
-            and min(free_bytes(runner_temp), free_bytes(docker_root)) >= 60 * GIB,
-            "host_postprepare_resources",
-        )
-        report["builder_image_id"] = image_id
         report["postprepare"] = {
             "mem_available": mem_available(),
             "runner_free": free_bytes(runner_temp),
             "docker_free": free_bytes(docker_root),
         }
+        write_report(report_path, report)
+        require(
+            report["postprepare"]["mem_available"] >= 14 * GIB
+            and min(report["postprepare"]["runner_free"], report["postprepare"]["docker_free"])
+            >= 60 * GIB,
+            "host_postprepare_resources",
+        )
+        report["builder_image_id"] = image_id
         name = f"pamolive-gcc-candidate-{run_id}"
         cid = run(
             [
