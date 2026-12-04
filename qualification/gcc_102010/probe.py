@@ -120,7 +120,7 @@ def reproduce(materials):
                     "-fno-omit-frame-pointer",
                     "-I",
                     str(overlay_root),
-                    "-MMD",
+                    "-MD",
                     "-MF",
                     str(depfile),
                     str(ROOT / "upstream_test.cc"),
@@ -133,7 +133,12 @@ def reproduce(materials):
                 detail = build.stderr.decode("utf-8", "replace")[:2048]
                 raise ValueError(f"compiler_failed: {detail}")
             require(depfile.is_file(), "compiler_dependency_missing")
-            require(header_path.as_posix() in depfile.read_text(), "compiler_header_binding")
+            with depfile.open("rb") as stream:
+                dependencies = stream.read(131073)
+            require(
+                0 < len(dependencies) <= 131072 and header_path.as_posix().encode() in dependencies,
+                "compiler_header_binding",
+            )
             environment = dict(
                 os.environ, ASAN_OPTIONS="abort_on_error=1:halt_on_error=1:detect_leaks=0"
             )
