@@ -25,6 +25,9 @@ ce travail de la qualification du runtime et du scan de l'image. Le workflow
 exporte uniquement le `.dsc` local non signé et le tar Debian local, vérifie
 leurs SHA-256, puis les conserve sept jours. Le tar original de Debian reste
 obtenu par APT signé et son SHA-256 épinglé lors du build binaire futur.
+Le test `test_build_binary.sh` vérifie cinq refus avant tout build sur le runner
+Linux de CI : usage invalide, `nocheck`, configuration sbuild additionnelle,
+`TMPDIR` ambigu et chevauchement des entrées avec les résultats.
 
 Sources : [correctif GCC](https://github.com/gcc-mirror/gcc/commit/aaa8351f4d2e636f9680a1f0a8ebc2f0a60611e6),
 [suivi Debian](https://security-tracker.debian.org/tracker/CVE-2026-102010).

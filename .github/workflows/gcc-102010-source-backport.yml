@@ -14,7 +14,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Check isolated VM build script syntax
-        run: bash -n qualification/gcc_102010/build-binary.sh
+        run: |
+          bash -n qualification/gcc_102010/build-binary.sh
+          bash -n qualification/gcc_102010/test_build_binary.sh
+          bash qualification/gcc_102010/test_build_binary.sh
       - name: Verify signed-index source and prepare versioned source package
         shell: bash
         run: |
