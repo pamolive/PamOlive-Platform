@@ -6,6 +6,8 @@ Le correctif reconstruit Expat 2.10.0 depuis les sources Debian sur trixie, puis
 
 La liste `source-checksums.sha256`, elle-même épinglée dans le workflow, lie les sources du laboratoire au contexte Git exact. Le contexte exclut les fichiers locaux non suivis. Les fichiers `Dockerfile.candidate` et `Dockerfile.diff` sont des documents historiques ; seul `Dockerfile.lab` est exécuté par ce job.
 
+Les deux fichiers Debian spécifiques à Expat 2.10.0-1 (`.dsc` et `.debian.tar.xz`) ont quitté le pool courant le 4 décembre 2026. Leur acquisition utilise désormais les adresses de contenu de `snapshot.debian.org`, sans modifier les SHA-256, tailles et signatures attendus. Le tar original reste disponible dans le pool courant. Une indisponibilité de Snapshot doit faire échouer le build ; elle ne permet aucune substitution de matériau.
+
 Le parcours du laboratoire est séquentiel :
 
 1. Installer les outils trixie et acquérir dix matériaux publics par taille et SHA-256.
