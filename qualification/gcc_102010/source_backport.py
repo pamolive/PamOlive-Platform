@@ -174,7 +174,9 @@ def source_package(materials, output):
     require(digest(applied_header) == EXPECTED_FIXED_HEADER, "debian_series_header")
     require(digest(applied_test) == EXPECTED_TEST, "debian_series_test")
     series = (source / "debian/patches/series").read_text(encoding="utf-8")
-    require(series.count("gcc-102010-pbds-erase-if -p1") == 1, "debian_series_entry")
+    require(
+        series.splitlines().count("gcc-102010-pbds-erase-if.diff -p1") == 1, "debian_series_entry"
+    )
     return {
         "dsc_sha256": digest(dsc),
         "debian_tar_sha256": digest(debian_tar),
