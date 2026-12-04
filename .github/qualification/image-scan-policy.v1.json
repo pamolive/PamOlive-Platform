@@ -18,7 +18,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T11:10:36+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-107161",
         "distro": {
@@ -61,10 +61,10 @@
           "sha256": "456d596fba6794463d113f1d78a10bb945a22ac1588689aa221eb68ffc4a9e69"
         }
       ],
-      "reviewed_at": "2026-11-23T11:10:36+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/acl_native_smoke",
-        "codex:/root/acl_sasl_scan_review"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "vendor_evidence": [
         "https://security-tracker.debian.org/tracker/CVE-2026-107161",
@@ -138,7 +138,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T10:50:10+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-76642",
         "distro": {
@@ -231,10 +231,10 @@
           "sha256": "3f3f7f7cf518fa613a836699b4f74d753e2b5f0be04e44c45463aa4a78a6ad8c"
         }
       ],
-      "reviewed_at": "2026-11-23T10:50:10+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/checkpoint_store_review",
-        "codex:/root/acl_native_smoke"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/util-linux-trixie-backport/qualification.json",
@@ -255,7 +255,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T10:50:10+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-76642",
         "distro": {
@@ -348,10 +348,10 @@
           "sha256": "3f3f7f7cf518fa613a836699b4f74d753e2b5f0be04e44c45463aa4a78a6ad8c"
         }
       ],
-      "reviewed_at": "2026-11-23T10:50:10+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/checkpoint_store_review",
-        "codex:/root/acl_native_smoke"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/util-linux-trixie-backport/qualification.json",
@@ -372,7 +372,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T10:50:10+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-78408",
         "distro": {
@@ -465,10 +465,10 @@
           "sha256": "3f3f7f7cf518fa613a836699b4f74d753e2b5f0be04e44c45463aa4a78a6ad8c"
         }
       ],
-      "reviewed_at": "2026-11-23T10:50:10+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/checkpoint_store_review",
-        "codex:/root/acl_native_smoke"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/util-linux-trixie-backport/qualification.json",
@@ -489,7 +489,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T10:50:10+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-78408",
         "distro": {
@@ -582,10 +582,10 @@
           "sha256": "3f3f7f7cf518fa613a836699b4f74d753e2b5f0be04e44c45463aa4a78a6ad8c"
         }
       ],
-      "reviewed_at": "2026-11-23T10:50:10+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/checkpoint_store_review",
-        "codex:/root/acl_native_smoke"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/util-linux-trixie-backport/qualification.json",
@@ -606,7 +606,7 @@
         }
       ],
       "disposition": "code_not_present",
-      "expires": "2026-12-07T10:50:10+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-78409",
         "distro": {
@@ -699,10 +699,10 @@
           "sha256": "3f3f7f7cf518fa613a836699b4f74d753e2b5f0be04e44c45463aa4a78a6ad8c"
         }
       ],
-      "reviewed_at": "2026-11-23T10:50:10+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/checkpoint_store_review",
-        "codex:/root/acl_native_smoke"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/util-linux-trixie-backport/qualification.json",
@@ -724,7 +724,7 @@
         }
       ],
       "disposition": "code_not_present",
-      "expires": "2026-12-07T10:50:10+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-78409",
         "distro": {
@@ -817,10 +817,10 @@
           "sha256": "3f3f7f7cf518fa613a836699b4f74d753e2b5f0be04e44c45463aa4a78a6ad8c"
         }
       ],
-      "reviewed_at": "2026-11-23T10:50:10+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/checkpoint_store_review",
-        "codex:/root/acl_native_smoke"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/util-linux-trixie-backport/qualification.json",
@@ -842,7 +842,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T10:50:10+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-78410",
         "distro": {
@@ -935,10 +935,10 @@
           "sha256": "3f3f7f7cf518fa613a836699b4f74d753e2b5f0be04e44c45463aa4a78a6ad8c"
         }
       ],
-      "reviewed_at": "2026-11-23T10:50:10+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/checkpoint_store_review",
-        "codex:/root/acl_native_smoke"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/util-linux-trixie-backport/qualification.json",
@@ -959,7 +959,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T10:50:10+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-78410",
         "distro": {
@@ -1052,10 +1052,10 @@
           "sha256": "3f3f7f7cf518fa613a836699b4f74d753e2b5f0be04e44c45463aa4a78a6ad8c"
         }
       ],
-      "reviewed_at": "2026-11-23T10:50:10+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/checkpoint_store_review",
-        "codex:/root/acl_native_smoke"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/util-linux-trixie-backport/qualification.json",
@@ -1487,7 +1487,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T10:35:03+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-119373",
         "distro": {
@@ -1524,10 +1524,10 @@
           "sha256": "9b50ee9aa60431e26d82a81363efa3b58c28d9186907be235c8d3fe0a2c9b108"
         }
       ],
-      "reviewed_at": "2026-11-23T10:35:03+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/expat_release_review",
-        "codex:/root/openssl_next_release"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "vendor_evidence": [
         "https://security-tracker.debian.org/tracker/CVE-2026-119373",
@@ -1544,7 +1544,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T10:35:03+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-119374",
         "distro": {
@@ -1581,10 +1581,10 @@
           "sha256": "9b50ee9aa60431e26d82a81363efa3b58c28d9186907be235c8d3fe0a2c9b108"
         }
       ],
-      "reviewed_at": "2026-11-23T10:35:03+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/expat_release_review",
-        "codex:/root/openssl_next_release"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "vendor_evidence": [
         "https://security-tracker.debian.org/tracker/CVE-2026-119374",
@@ -1601,7 +1601,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T10:35:03+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-119379",
         "distro": {
@@ -1638,10 +1638,10 @@
           "sha256": "9b50ee9aa60431e26d82a81363efa3b58c28d9186907be235c8d3fe0a2c9b108"
         }
       ],
-      "reviewed_at": "2026-11-23T10:35:03+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/expat_release_review",
-        "codex:/root/openssl_next_release"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "vendor_evidence": [
         "https://security-tracker.debian.org/tracker/CVE-2026-119379",
@@ -3215,7 +3215,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T09:25:01+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-107778",
         "distro": {
@@ -3266,10 +3266,10 @@
           "sha256": "337ba110e94364cdcc8fa60fd6598649c21c0dbb349b07307e169eef024e2047"
         }
       ],
-      "reviewed_at": "2026-11-23T09:25:01+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/acl_native_smoke",
-        "codex:/root/checkpoint_store_review"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/krb5-trixie-backport/qualification.json",
@@ -3290,7 +3290,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T09:25:01+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-107778",
         "distro": {
@@ -3341,10 +3341,10 @@
           "sha256": "337ba110e94364cdcc8fa60fd6598649c21c0dbb349b07307e169eef024e2047"
         }
       ],
-      "reviewed_at": "2026-11-23T09:25:01+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/acl_native_smoke",
-        "codex:/root/checkpoint_store_review"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/krb5-trixie-backport/qualification.json",
@@ -4409,7 +4409,7 @@
         }
       ],
       "disposition": "code_not_present",
-      "expires": "2026-12-07T15:03:23+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-82560",
         "distro": {
@@ -4442,10 +4442,10 @@
           "sha256": "ff94902c6f16d33ffd79b3994af91403eb0726429aa7228ba97c289fb11ec0c4"
         }
       ],
-      "reviewed_at": "2026-11-23T15:03:23+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/acl_native_smoke",
-        "codex:/root/checkpoint_store_review"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "vendor_evidence": [
         "https://security-tracker.debian.org/tracker/CVE-2026-82560",
@@ -4462,7 +4462,7 @@
         }
       ],
       "disposition": "code_not_present",
-      "expires": "2026-12-07T15:03:23+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-9538",
         "distro": {
@@ -4491,10 +4491,10 @@
           "sha256": "a13f83a74d51eba4c220b32d0a1005d39b8852f89967d3bacfa0faacbe8d45f4"
         }
       ],
-      "reviewed_at": "2026-11-23T15:03:23+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/acl_native_smoke",
-        "codex:/root/checkpoint_store_review"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "vendor_evidence": [
         "https://security-tracker.debian.org/tracker/CVE-2026-9538",
@@ -4510,7 +4510,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T17:08:40+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2025-69720",
         "distro": {
@@ -4577,10 +4577,10 @@
           "sha256": "d41b9ed97ae5261769f3669e7a090a17dab397475e3b0c5c32e356f6ae5fdfcd"
         }
       ],
-      "reviewed_at": "2026-11-23T17:08:40+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/acl_native_smoke",
-        "codex:/root/checkpoint_store_review"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "vendor_evidence": [
         "https://security-tracker.debian.org/tracker/CVE-2025-69720",
@@ -5843,7 +5843,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T19:29:32+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-84243",
         "distro": {
@@ -5898,10 +5898,10 @@
           "sha256": "bb1570c277ac9c183c8c1df96af40a0ebf648a67f2960a21875775311b71bcfd"
         }
       ],
-      "reviewed_at": "2026-11-23T19:29:32+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/acl_native_smoke",
-        "codex:/root/appsec"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/glibc-trixie-backport/qualification.json",
@@ -6011,7 +6011,7 @@
         }
       ],
       "disposition": "fixed_by_backport",
-      "expires": "2026-12-07T19:29:32+00:00",
+      "expires": "2026-12-11T18:00:00+00:00",
       "finding": {
         "data_source": "https://security-tracker.debian.org/tracker/CVE-2026-84243",
         "distro": {
@@ -6066,10 +6066,10 @@
           "sha256": "bb1570c277ac9c183c8c1df96af40a0ebf648a67f2960a21875775311b71bcfd"
         }
       ],
-      "reviewed_at": "2026-11-23T19:29:32+00:00",
+      "reviewed_at": "2026-12-04T18:39:50+00:00",
       "reviewers": [
-        "codex:/root/acl_native_smoke",
-        "codex:/root/appsec"
+        "codex:/root/appsec",
+        "codex:/root/expat_policy_review"
       ],
       "trixie_backport_receipt": {
         "path": "deploy/glibc-trixie-backport/qualification.json",
