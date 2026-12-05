@@ -13,8 +13,28 @@ from urllib.parse import urlsplit
 
 HOST = "pam.example.test"
 BRANCH = "agent/p1-g-headless"
+EVIDENCE_REVIEW_BRANCH = "agent/p1g-evidence-navigation-main"
+SECURE_PREFIX = Path("/usr/lib/pamolive-ci-browser")
+SECURE_TARGET = SECURE_PREFIX / "opt/google/chrome/chrome"
 BOUNDED_SHA = "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a"
 SDK_VERSION = "1.65.2"
+SDK_NODE_BYTES = 150_348_872
+SDK_NODE_SHA256 = "d931c649850ffa7155b8ceffb400dc916ef325866e509cc52ae36e33e8fbb9a9"
+TEST_ERROR_TYPES = frozenset(
+    {"AssertionError", "DatabaseError", "DoesNotExist", "IntegrityError", "OperationalError",
+     "ProgrammingError", "SynchronousOnlyOperation", "TimeoutError", "ValueError"}
+)
+
+
+def closed_test_error_type(traceback_text):
+    """Export only a fixed exception category, never its message or traceback."""
+    if not isinstance(traceback_text, str):
+        return "other"
+    lines = traceback_text[-1024:].splitlines()
+    if not lines:
+        return "other"
+    name = lines[-1].partition(":")[0].strip().rsplit(".", 1)[-1]
+    return name if name in TEST_ERROR_TYPES else "other"
 
 
 def need(value, code):
@@ -35,7 +55,7 @@ def guard(env, *, platform=sys.platform, uid=None):
     allowed = event == "push" and env.get("GITHUB_REF") == "refs/heads/" + BRANCH
     allowed |= (
         event == "pull_request"
-        and env.get("GITHUB_HEAD_REF") == BRANCH
+        and env.get("GITHUB_HEAD_REF") in {BRANCH, EVIDENCE_REVIEW_BRANCH}
         and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
     )
     need(
@@ -235,7 +255,7 @@ def chrome_tool_diagnostic(error, *, phase):
         "size_bytes": None,
         "alias": None,
     }
-    path = Path("/opt/google/chrome/chrome")
+    path = SECURE_TARGET
     try:
         info = path.lstat()
         fields = (
