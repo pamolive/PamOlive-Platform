@@ -1,5 +1,25 @@
 # Concrete next raccord — full P1-G remains the objective
 
+## Browser to native SSH candidate (not yet qualified)
+
+`NativeP1GBrowser` now reuses the real login, WebAuthn, request and two-vote
+browser path, creates an endpoint pinned to a disposable loopback SSH server,
+and leaves its exact same-origin WSS URL to the browser. The candidate then
+checks the relay's organization, browser session, target connection, captured
+frames, UI stop, target closure and encrypted recording chain. The target
+credential and generated host key exist only in the synthetic test fixture.
+The CI job builds the sealed production image at the same commit, runs its
+guacd binary as a constrained sidecar, and retains only typed public JSON.
+
+The sidecar currently uses Docker host networking so that its loopback listener
+is reachable by the test broker. Its configuration binds guacd to 127.0.0.1 and
+the endpoint allowlist names only the prebound synthetic SSH port. Host
+networking is not an egress firewall; this candidate must not be described as
+network-isolated from all non-fixture destinations. A clean CI browser result
+is required before claiming that the native path works. This single SSH case
+does not qualify RDP, lease expiry, live identity revocation, or the full P1-G
+demonstrator.
+
 The present test is one increment, not a substitute for full P1-G. It has two
 separate subjects: a browser-created PAM intention with two genuine UI votes;
 and a seeded Observe demonstration plus a new, independently reviewed local

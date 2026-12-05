@@ -1,0 +1,236 @@
+"""One browser-created PAM session against a disposable loopback SSH target."""
+
+import re
+import ssl
+import time
+from pathlib import Path
+
+from django.conf import settings
+from django.test import override_settings
+from django.urls import reverse
+
+from platform_core.audit import verify_chain
+from platform_core.authorization import recent_authentication
+from platform_modules.pam.models import RelayConnection, SessionEndpoint
+from platform_modules.pam.recordings import issue_recording_grant, recording_page
+from platform_modules.pam.sessions import browser_hash
+from qualification.p1g_headless import lab_support as support
+from qualification.p1g_headless.asgi_fixture import ASGILiveServerTestCase
+from qualification.p1g_headless.browser_case import FACTS, TLS, P1GBrowser
+from tests import test_identity_pam_journey as fixture
+from tests.fixtures.synthetic_ssh_peer import ThreadedSyntheticSSHPeer
+
+
+def unexpected_socket_pattern(port):
+    uuid = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
+    allowed = rf"wss://{re.escape(support.HOST)}:{port}/ws/pam/{uuid}/"
+    return re.compile(rf"^(?!(?:{allowed})$).+")
+
+
+class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
+    """Keep the existing UI ceremonies; replace only target and transport."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cert, cls.key = TLS["server_certificate"], TLS["server_key"]
+        ca_der = Path(cls.cert).with_name("ca.der").read_bytes()
+        cls.trust_context = ssl.create_default_context(
+            cadata=ssl.DER_cert_to_PEM_cert(ca_der)
+        )
+        super().setUpClass()
+
+    def setUp(self):
+        self.target_owner = ThreadedSyntheticSSHPeer(password=fixture.TARGET_PASSWORD)
+        self.target_owner.__enter__()
+        self.addCleanup(self.target_owner.__exit__, None, None, None)
+        self.target = self.target_owner.peer
+        scope = override_settings(
+            PAM_ALLOWED_HOSTS={f"127.0.0.1:{self.target.port}"},
+            PAM_ALLOWED_NETWORKS=("127.0.0.0/8",),
+            PAM_GUACD_PORT=4822,
+        )
+        scope.enable()
+        self.addCleanup(scope.disable)
+        super().setUp()
+
+    def _endpoint(self):
+        # The approved account must match the synthetic server's actual login.
+        self.account.username = "fixture"
+        self.account.save(update_fields=["username"])
+        host_key = self.target.host_key.export_public_key().decode().strip()
+        response = self._post(
+            self.admin_browser,
+            reverse("pam-endpoint-create"),
+            {
+                "name": "Synthetic native SSH browser endpoint",
+                "resource": self.resource.pk,
+                "account": self.account.pk,
+                "protocol": "ssh",
+                "hostname": "127.0.0.1",
+                "port": self.target.port,
+                "auth_method": "password",
+                "password": fixture.TARGET_PASSWORD,
+                "host_key": host_key,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        endpoint = SessionEndpoint.objects.get(account=self.account)
+        # This is the shipped pre-authentication probe, with no patched socket.
+        response = self._post(
+            self.admin_browser, reverse("pam-endpoint-action", args=[endpoint.pk, "test"]), {}
+        )
+        self.assertEqual(response.status_code, 302)
+        endpoint.refresh_from_db()
+        self.assertIsNotNone(endpoint.tested_at)
+        self.assertEqual(endpoint.verified_revision, endpoint.revision)
+        self.assertFalse(self.target.opened.is_set())
+        response = self._post(
+            self.admin_browser, reverse("pam-endpoint-action", args=[endpoint.pk, "enable"]), {}
+        )
+        self.assertEqual(response.status_code, 302)
+        endpoint.refresh_from_db()
+        self.assertTrue(endpoint.enabled)
+        return endpoint
+
+    def install_websocket_policy(self, context):
+        # Leave exactly this browser WSS path untouched; route and close every
+        # other socket before it could leave the disposable fixture origin.
+        def deny(socket):
+            self.denied.append("unexpected_WebSocket_outside_native_fixture")
+            socket.close(code=1008)
+
+        context.route_web_socket(unexpected_socket_pattern(self.server_thread.port), deny)
+
+    def after_approval(self, browser, pages, intent):
+        super().after_approval(browser, pages, intent)
+        self.phase("browser_native_SSH_launch")
+        page = pages[0]
+        sockets = []
+
+        def observe(socket):
+            row = {"url": socket.url, "closed": False, "frames": 0, "leak": False}
+            sockets.append(row)
+
+            def frame(payload):
+                row["frames"] += 1
+                raw = payload.encode() if isinstance(payload, str) else payload
+                row["leak"] |= any(
+                    marker in raw
+                    for marker in (fixture.TARGET_PASSWORD.encode(), b"PRIVATE KEY", b"4.argv")
+                )
+
+            socket.on("framereceived", frame)
+            socket.on("close", lambda _socket: row.update(closed=True))
+
+        page.on("websocket", observe)
+        self.goto(page, "pam-home")
+        form = page.locator('form[action="' + reverse("pam-launch", args=[intent.pk]) + '"]')
+        form.locator("button").click()
+        self.confirm(page)
+        self.visible(page, "Relais ouvert — affichage enregistré")
+        self.assertTrue(self.target_owner.wait("opened", timeout=10))
+        self.assertEqual(len(sockets), 1)
+
+        def verify_connected():
+            item = RelayConnection.objects.select_related("lease").get(lease__intent=intent)
+            self.assertEqual(item.organization_id, self.org.pk)
+            self.assertEqual(item.opened_by_id, self.operator.pk)
+            self.assertEqual(item.endpoint_id, self.endpoint.pk)
+            self.assertEqual(item.status, "active")
+            self.assertIsNotNone(item.connected_at)
+            self.assertEqual(item.lease.intent_id, intent.pk)
+            return item.pk
+
+        connection_id = self.db(verify_connected)
+        self.assertEqual(
+            sockets[0]["url"],
+            f"wss://{support.HOST}:{self.server_thread.port}/ws/pam/{connection_id}/",
+        )
+        session_keys = [
+            cookie["value"]
+            for cookie in page.context.cookies(self.origin)
+            if cookie["name"] == settings.SESSION_COOKIE_NAME
+        ]
+        self.assertEqual(len(session_keys), 1)
+        session_key = session_keys[0]
+        self.db(
+            lambda: self.assertEqual(
+                RelayConnection.objects.get(pk=connection_id).browser_session_hash,
+                browser_hash(session_key),
+            )
+        )
+        frames_before = sockets[0]["frames"]
+        recording_before = self.db(
+            lambda: RelayConnection.objects.get(pk=connection_id).recording_bytes
+        )
+        page.locator("#pam-display").focus()
+        page.keyboard.type("native-broker-proof", delay=20)
+        page.keyboard.press("Enter")
+        self.assertTrue(self.target_owner.wait("echoed", timeout=10))
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            page.wait_for_timeout(100)
+            if sockets[0]["frames"] > frames_before and self.db(
+                lambda: RelayConnection.objects.get(pk=connection_id).recording_bytes
+                > recording_before
+            ):
+                break
+        else:
+            self.fail("native_SSH_echo_not_observed_in_browser_capture")
+        self.assertFalse(sockets[0]["leak"])
+
+        # A second tab stops the still-open session; pagehide must not cause it.
+        stopper = page.context.new_page()
+        self.goto(stopper, "pam-connection", connection_id)
+        stop = stopper.locator(
+            'form[action="' + reverse("pam-stop", args=[connection_id]) + '"]'
+        )
+        with stopper.expect_navigation(wait_until="domcontentloaded", timeout=15000):
+            stop.locator("button").click()
+        self.assertTrue(self.target_owner.wait("lost", timeout=10))
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not sockets[0]["closed"]:
+            page.wait_for_timeout(100)
+        self.assertTrue(sockets[0]["closed"])
+        self.visible(page, "Relais fermé")
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if self.db(lambda: RelayConnection.objects.get(pk=connection_id).ended_at is not None):
+                break
+            page.wait_for_timeout(100)
+        else:
+            self.fail("native_SSH_end_not_recorded")
+
+        def verify_recording():
+            item = RelayConnection.objects.get(pk=connection_id)
+            self.assertEqual(item.end_reason, "stop_requested")
+            self.assertEqual(item.status, "ended")
+            self.assertIsNotNone(item.stop_requested_at)
+            self.assertIsNotNone(item.ended_at)
+            self.assertEqual(item.ticket_hash, "")
+            self.assertFalse(item.recording_complete)
+            self.assertGreater(item.recording_bytes, 0)
+            self.assertGreater(item.recording_chunks, 0)
+            self.assertTrue(verify_chain(self.org))
+            with recent_authentication(self.operator, self.org, time.time()):
+                grant = issue_recording_grant(item, self.operator, session_key)
+            sequence, previous, total = 0, "", 0
+            while True:
+                payloads, sequence, previous = recording_page(
+                    item.pk, self.org, session_key, grant, sequence, previous
+                )
+                for payload in payloads:
+                    self.assertNotIn(fixture.TARGET_PASSWORD.encode(), payload)
+                    self.assertNotIn(b"PRIVATE KEY", payload)
+                    self.assertNotIn(b"4.argv", payload)
+                    total += len(payload)
+                if not payloads:
+                    break
+            self.assertEqual(total, item.recording_bytes)
+            self.assertEqual(sequence, item.recording_chunks)
+
+        self.db(verify_recording)
+        self.assertFalse(sockets[0]["leak"])
+        FACTS["native_PAM_transport_observed"] = True
+        FACTS["browser_native_stop_and_recording_verified"] = True
+        FACTS["observed_UI_phases"].append("browser_WSS_SSH_roundtrip_stop_capture")
