@@ -117,3 +117,19 @@ login smoke test must run against isolated PostgreSQL (or file-backed SQLite).
 Local in-memory SQLite runs explicitly skip that one lifecycle test while still
 running the transport, TLS and cleanup guards. The adapter does not yet prove
 an approved browser WSS session, native SSH exchange or recording.
+
+## Fourth fixture step
+
+`ThreadedSyntheticSSHPeer` lets a synchronous Django/browser case own the
+existing disposable AsyncSSH listener. It pre-binds loopback, exposes only the
+assigned port and host key during the context, mirrors target lifecycle events
+into thread-safe waits, closes active SSH connections on exit and checks that
+the listener thread has stopped. Seven target tests cover normal authentication,
+host-key denial, private-key mode, browser-style password round-trip, startup
+failure, teardown with an active session and a concurrent event waiter. All
+credentials are synthetic.
+
+The fixture treats a stuck `create_server()` or a task ignoring cancellation as
+an error. A daemon thread can still survive an arbitrary Python/AsyncSSH hang;
+this is not a hard process-containment guarantee. The actual browser-to-WSS-to-
+SSH case and its isolated CI sidecar remain to be implemented and observed.
