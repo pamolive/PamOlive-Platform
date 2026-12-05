@@ -85,6 +85,27 @@ paquet Debian Trixie de référence, puis examiner les protocoles bruts et les
 autopkgtests. Le rapport fixe toujours `qualification=false` et n'est pas
 une décision de publication.
 
+Après la fin du run, lire via l'API GitHub authentifiée son ID, sa tête exacte,
+l'ID de l'artefact et son digest SHA-256. Télécharger le **ZIP brut** de cet
+artefact et exécuter sur Linux le contrôle indépendant des 22 `.deb`, de leurs
+champs `dpkg-deb`, des SHA-256 et des métadonnées `.changes`/`.buildinfo` :
+
+```text
+python -m qualification.gcc_102010.verify_candidate_artifact \
+  <ZIP brut de l'artefact GitHub> \
+  --expected-revision <SHA exact de la branche laboratoire> \
+  --expected-archive-sha256 <digest sha256:... lu séparément dans l'API> \
+  --output gcc-candidate-recheck.json
+```
+
+Le vérificateur compare le ZIP à ce digest externe, n'extrait que les fichiers
+requis dans un répertoire privé borné, puis contrôle leurs octets exacts. Le
+digest fourni doit provenir du run et de l'ID d'artefact attendus ; une valeur
+recopiée depuis le ZIP lui-même ne prouve aucune authenticité. Son champ
+`installable_closure_verified` reste faux : une installation APT des 22
+paquets dans Trixie isolé et un contrôle de toutes les versions installées
+sont encore requis. Il ne valide pas les suites GCC ni l'image produit.
+
 `package_build_completed=true` signifie seulement que les 22 paquets ont passé
 les contrôles de structure et d'empreinte du laboratoire. Le workflow peut être
 vert dans cet état, mais `binary_build_candidate` reste toujours faux. Les champs
