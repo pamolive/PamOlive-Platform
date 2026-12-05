@@ -47,7 +47,7 @@ def fixture():
     signed = b"-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n" + release + (
         b"-----BEGIN PGP SIGNATURE-----\nSYNTHETIC-NOT-A-SIGNATURE\n"
     )
-    status = b"[GNUPG:] VALIDSIG " + b"A" * 40 + b" 0 0 0\n"
+    status = b"[GNUPG:] VALIDSIG " + gate.SECURITY_SIGNER.encode() + b" 0 0 0\n"
     materials = {"InRelease": signed, "Release": release, "Packages.xz": index,
                  "gpgv.status": status, "debian-archive-keyring.gpg": b"synthetic-keyring"}
     packages = gate.select_packages(index)
@@ -159,6 +159,14 @@ class OfficialU2Tests(TestCase):
         with self.assertRaisesRegex(gate.OfficialError, "signature_status"):
             gate.verify_chain(self.proof, bad)
         self.assertFalse(self.provenance["build_attestation"])
+
+    def test_self_signed_image_keyring_cannot_replace_debian_security_signer(self):
+        false_signer = b"[GNUPG:] VALIDSIG " + b"A" * 40 + b" 0 0 0\n"
+        forged = copy.deepcopy(self.provenance)
+        (self.proof / "gpgv.status").write_bytes(false_signer)
+        forged["materials"]["gpgv.status"] = gate.digest(false_signer)
+        with self.assertRaisesRegex(gate.OfficialError, "signature_status"):
+            gate.verify_chain(self.proof, forged)
 
     def install_synthetic_runtime(self, version=gate.VERSION):
         status = []

@@ -384,9 +384,10 @@ jobs:
               with (target / name).open("xb") as output:
                   output.write(data)
           PY
-          gpgv --keyring "$proof/krb5-evidence/debian-archive-keyring.gpg" --output "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/InRelease"
+          gpgv --status-fd 1 --keyring "$proof/krb5-evidence/debian-archive-keyring.gpg" --output "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/InRelease" > "$proof/krb5-evidence/reverified-status"
+          python -c 'from pathlib import Path; import sys; from deploy.krb5_official import signature_status; signature_status(Path(sys.argv[1]).read_bytes())' "$proof/krb5-evidence/reverified-status"
           cmp --silent "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/Release"
-          rm "$proof/krb5-evidence/reverified-Release"
+          rm "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/reverified-status"
           python -m deploy.krb5_official_sbom --manifest "$proof/krb5-manifest.json" --report "$proof/krb5-report.json" --image-digest-kind image_config --image-digest "$config_id" --output "$proof/krb5-official.cdx.json"
           python -m pip_audit --strict --no-deps --disable-pip -r requirements.lock -f cyclonedx-json -o "$proof/application.cdx.json"
           # Same qualified archive/image; Expat evidence never suppresses the existing scans.

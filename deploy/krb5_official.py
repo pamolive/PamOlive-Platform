@@ -27,6 +27,7 @@ SCHEMA = "pamolive.krb5-official-provenance.v1"
 INVENTORY_SCHEMA = "pamolive.krb5-official-inventory.v1"
 REPORT_SCHEMA = "pamolive.krb5-official-report.v1"
 VERSION = "1.21.3-5+deb13u2"
+SECURITY_SIGNER = "5E04A1E3223A19A20706E20F9904613D4CCE68C6"
 PREFIX = "/usr/share/pamolive/krb5-official"
 MANIFEST_PATH = PREFIX + "/inventory.json"
 BASE = "https://security.debian.org/debian-security/"
@@ -166,6 +167,16 @@ def verify_chain(proof, provenance):
     return verify_chain_materials(materials, provenance)
 
 
+def signature_status(raw):
+    status = raw.decode("ascii")
+    lines = [line.split() for line in status.splitlines() if line.startswith("[GNUPG:] ")]
+    valid = [row for row in lines if len(row) >= 3 and row[1] == "VALIDSIG"]
+    need(len(valid) == 1 and valid[0][2] == SECURITY_SIGNER and not any(
+        len(row) < 2 or row[1] in {"BADSIG", "ERRSIG", "EXPSIG", "EXPKEYSIG",
+        "REVKEYSIG", "NO_PUBKEY", "FAILURE"} for row in lines), "signature_status")
+    return SECURITY_SIGNER
+
+
 def verify_chain_materials(materials, provenance):
     need(provenance.get("schema") == SCHEMA and provenance.get("version") == VERSION and
          set(provenance.get("packages", {})) == set(ALL) and
@@ -178,11 +189,7 @@ def verify_chain_materials(materials, provenance):
     need(materials["InRelease"].startswith(b"-----BEGIN PGP SIGNED MESSAGE-----") and
          legacy.cleartext(materials["InRelease"]).encode() == materials["Release"],
          "release_binding")
-    status = materials["gpgv.status"].decode("ascii")
-    lines = [line.split() for line in status.splitlines() if line.startswith("[GNUPG:] ")]
-    need(any(len(row) >= 3 and row[1] == "VALIDSIG" for row in lines) and not any(
-        len(row) < 2 or row[1] in {"BADSIG", "ERRSIG", "EXPSIG", "EXPKEYSIG",
-        "REVKEYSIG", "NO_PUBKEY", "FAILURE"} for row in lines), "signature_status")
+    signature_status(materials["gpgv.status"])
     # A sealed historical image remains verifiable after the signed index's
     # acquisition window closes. Freshness is required at acquisition time.
     release = release_fields(materials["Release"])
@@ -210,6 +217,7 @@ def acquire(proof, package_dir):
     )
     need(result.returncode == 0 and len(result.stdout) <= 16384 and
          len(result.stderr) <= 16384, "gpgv_refused")
+    signature_status(result.stdout)
     (proof / "gpgv.status").write_bytes(result.stdout)
     release = release_fields((proof / "Release").read_bytes(), datetime.now(UTC))
     index = index_identity(release)

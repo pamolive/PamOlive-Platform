@@ -10,6 +10,11 @@ récupérer u1 par snapshot, ni réappliquer le patch local sur u2.
 
 Le stage `krb5-official` acquiert une `InRelease` fraîche de
 `trixie-security`, la vérifie avec `gpgv` et le trousseau Debian du builder,
+et exige l'empreinte `5E04 A1E3 223A 19A2 0706 E20F 9904 613D 4CCE 68C6`
+de la [clé de signature Debian 13 security](https://ftp-master.debian.org/keys.html).
+Le contrôle `gpgv` hors image en CI vérifie aussi cette empreinte : un
+trousseau fourni par l'image ne suffit pas à se déclarer autorité Debian.
+Le stage
 sélectionne l'index `main/binary-amd64/Packages.xz` par son SHA-256 signé,
 puis accepte exactement dix paquets `krb5` amd64 de version
 `1.21.3-5+deb13u2`. Chaque fichier `.deb` doit correspondre aux taille et
