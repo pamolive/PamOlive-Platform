@@ -49,7 +49,7 @@ class P1GBrowserSCIM(P1GBrowser):
         network.enable()
         self.addCleanup(network.disable)
         with organization_context(self.org):
-            for key in ("connectors", "governance", "recertification"):
+            for key in ("connectors", "governance", "recertification", "intelligence"):
                 ModuleActivation.objects.get_or_create(
                     organization=self.org,
                     module_key=key,
