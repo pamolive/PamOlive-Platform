@@ -12,14 +12,15 @@ The CI job builds the sealed production image at the same commit, runs its
 guacd binary as a constrained sidecar, and retains only typed public JSON.
 
 The browser stop case succeeded in disposable PostgreSQL CI on PR #114, run
-`47555780355`: one native browser test, no failure or skip. The new
-endpoint-disable case requires its own CI result before it can be counted. The
+`47555780355`. The subsequent endpoint-disable case also succeeded in run
+`47560178491`: two native browser tests, no failure or skip. The person-link
+revocation case requires its own CI result before it can be counted. The
 sidecar uses Docker host networking so that its loopback listener is reachable
 by the test broker. Its configuration binds guacd to 127.0.0.1 and the endpoint
 allowlist names only the prebound synthetic SSH port. Host networking is not an
 egress firewall; this test must not be described as isolated from all
 non-fixture destinations. These SSH cases do not qualify browser RDP,
-real-clock lease expiry, live identity-binding revocation, or full P1-G.
+real-clock lease expiry, or full P1-G.
 
 The present test is one increment, not a substitute for full P1-G. It has two
 separate subjects: a browser-created PAM intention with two genuine UI votes;
@@ -27,9 +28,12 @@ and a seeded Observe demonstration plus a new, independently reviewed local
 fixture grant revoked through the existing UI. It never claims those are one
 end-to-end intention or that the in-memory provider is a real target.
 
-The next native case can reuse P1GBrowser.login/enroll/request/votes and override
+The three native cases reuse P1GBrowser.login/enroll/request/votes and override
 only after_approval and install_websocket_policy plus the server/endpoint
 fixture. No product authentication or synthetic assertion generator is needed.
+
+The numbered steps below record the original fixture design. Their completion
+is determined by the CI evidence above and the remaining qualifications below.
 
 1. Reuse the owned native environment from tests/test_pam_relay_e2e.py:
    RelayHarness.setUp owns guacd, Uvicorn and their termination; exercise creates
@@ -126,7 +130,8 @@ are discovered by the repository's default Django suite from `tests/`; they
 never open a PAM session. The original non-session browser case still runs its
 WSGI server and refuses all sockets. The native browser class uses this ASGI
 fixture and proved browser-created WSS, SSH exchange, stop and recording in CI.
-Its endpoint-disable variant must establish its own result.
+Its endpoint-disable variant also established a clean CI result. The
+person-link revocation variant is pending independent browser evidence.
 
 ## Third fixture step
 
@@ -154,4 +159,5 @@ The fixture treats a stuck `create_server()` or a task ignoring cancellation as
 an error. A daemon thread can still survive an arbitrary Python/AsyncSSH hang;
 this is not a hard process-containment guarantee. The browser-to-WSS-to-SSH
 case and its CI sidecar have been observed; the endpoint-disable browser case
-is the next independent closure claim to verify.
+also passed. The person-link revocation browser case is the next independent
+closure claim to verify.

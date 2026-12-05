@@ -6,13 +6,15 @@ import time
 from pathlib import Path
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.test import override_settings
 from django.urls import reverse
 
 from platform_core.audit import verify_chain
 from platform_core.authorization import recent_authentication
-from platform_core.models import AuditEvent
-from platform_modules.pam.models import RelayConnection, SessionEndpoint
+from platform_core.models import AuditEvent, OrganizationMembership
+from platform_modules.identity.models import ExternalAccount, LoginIdentityBinding
+from platform_modules.pam.models import RelayConnection, SessionEndpoint, SessionLease
 from platform_modules.pam.recordings import issue_recording_grant, recording_page
 from platform_modules.pam.sessions import browser_hash
 from qualification.p1g_headless import lab_support as support
@@ -20,6 +22,17 @@ from qualification.p1g_headless.asgi_fixture import ASGILiveServerTestCase
 from qualification.p1g_headless.browser_case import FACTS, TLS, P1GBrowser
 from tests import test_identity_pam_journey as fixture
 from tests.fixtures.synthetic_ssh_peer import ThreadedSyntheticSSHPeer
+
+ENDPOINT_STABILITY_FIELDS = (
+    "encrypted_secret",
+    "credential_seal",
+    "revision",
+    "enabled",
+    "destination_epoch",
+    "hostname",
+    "port",
+    "ssh_host_key",
+)
 
 
 def unexpected_socket_pattern(port):
@@ -37,9 +50,7 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
     def setUpClass(cls):
         cls.cert, cls.key = TLS["server_certificate"], TLS["server_key"]
         ca_der = Path(cls.cert).with_name("ca.der").read_bytes()
-        cls.trust_context = ssl.create_default_context(
-            cadata=ssl.DER_cert_to_PEM_cert(ca_der)
-        )
+        cls.trust_context = ssl.create_default_context(cadata=ssl.DER_cert_to_PEM_cert(ca_der))
         super().setUpClass()
 
     def setUp(self):
@@ -184,6 +195,7 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
 
         self.assertFalse(sockets[0]["closed"])
         self.assertFalse(self.target.lost.is_set())
+        reader, reader_session_key = self.operator, session_key
         if self.termination_mode == "operator_stop":
             # A second tab stops the still-open session; pagehide must not cause it.
             stopper = page.context.new_page()
@@ -193,8 +205,7 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
             )
             with stopper.expect_navigation(wait_until="domcontentloaded", timeout=15000):
                 stop.locator("button").click()
-        else:
-            self.assertEqual(self.termination_mode, "endpoint_disable")
+        elif self.termination_mode == "endpoint_disable":
             # A distinct administrator uses the shipped browser form while the
             # operator's WSS and native SSH connection are still active.
             _, admin_page = self.login(browser, self.admin, self.org)
@@ -210,16 +221,91 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
 
             def verify_disable():
                 self.assertFalse(SessionEndpoint.objects.get(pk=self.endpoint.pk).enabled)
-                event = AuditEvent.objects.filter(
-                    organization=self.org,
-                    action="pam.endpoint.activation.v1",
-                    object_id=str(self.endpoint.pk),
-                ).order_by("-id").first()
+                event = (
+                    AuditEvent.objects.filter(
+                        organization=self.org,
+                        action="pam.endpoint.activation.v1",
+                        object_id=str(self.endpoint.pk),
+                    )
+                    .order_by("-id")
+                    .first()
+                )
                 self.assertIsNotNone(event)
                 self.assertEqual(event.actor_id, self.admin.pk)
                 self.assertEqual(event.summary, "Cible active : False")
 
             self.db(verify_disable)
+        elif self.termination_mode == "binding_revoke":
+            endpoint_before = self.db(
+                lambda: SessionEndpoint.objects.values_list(*ENDPOINT_STABILITY_FIELDS).get(
+                    pk=self.endpoint.pk
+                )
+            )
+            binding_id = self.db(
+                lambda: LoginIdentityBinding.objects.get(
+                    login_account=self.operator,
+                    identity=self.person,
+                    revoked_at__isnull=True,
+                ).pk
+            )
+            _, admin_page = self.login(browser, self.admin, self.org)
+            self.goto(admin_page, "identity-login-bindings")
+            revoke = admin_page.locator(
+                'form[action="' + reverse("identity-binding-revoke", args=[binding_id]) + '"]'
+            )
+            reason = "Synthetic live PAM person-link revocation"
+            revoke.locator('[name="reason"]').fill(reason)
+            with admin_page.expect_navigation(wait_until="domcontentloaded", timeout=15000):
+                revoke.locator("button").click()
+            self.visible(admin_page, "Lien révoqué.")
+            admin_keys = [
+                cookie["value"]
+                for cookie in admin_page.context.cookies(self.origin)
+                if cookie["name"] == settings.SESSION_COOKIE_NAME
+            ]
+            self.assertEqual(len(admin_keys), 1)
+            reader, reader_session_key = self.admin, admin_keys[0]
+
+            def verify_binding_revoke():
+                binding = LoginIdentityBinding.objects.get(pk=binding_id)
+                self.assertIsNotNone(binding.revoked_at)
+                self.assertEqual(binding.revoked_by_id, self.admin.pk)
+                self.assertEqual(binding.revocation_reason, reason)
+                intent.refresh_from_db()
+                self.assertEqual(intent.status, "revoked")
+                self.assertEqual(intent.decisions.count(), 2)
+                self.assertEqual(SessionLease.objects.get(intent=intent).status, "revoked")
+                account = ExternalAccount.objects.get(pk=self.account.pk)
+                self.assertTrue(account.active)
+                self.assertEqual(account.identity_id, self.owner.pk)
+                self.assertEqual(account.username, "fixture")
+                self.operator.refresh_from_db()
+                self.assertTrue(self.operator.is_active)
+                self.assertTrue(
+                    OrganizationMembership.objects.filter(
+                        organization=self.org,
+                        account=self.operator,
+                        active=True,
+                        role="operator",
+                    ).exists()
+                )
+                endpoint = SessionEndpoint.objects.get(pk=self.endpoint.pk)
+                self.assertTrue(
+                    endpoint_before
+                    == tuple(getattr(endpoint, field) for field in ENDPOINT_STABILITY_FIELDS),
+                    "synthetic_target_or_credential_changed_during_binding_revocation",
+                )
+                event = AuditEvent.objects.get(
+                    organization=self.org,
+                    action="identity.login_binding.revoked.v1",
+                    object_id=str(binding_id),
+                )
+                self.assertEqual(event.actor_id, self.admin.pk)
+                self.assertIs(event.metadata["global_login_account_disabled"], False)
+
+            self.db(verify_binding_revoke)
+        else:
+            self.fail("unsupported_native_browser_termination_mode")
         self.assertTrue(self.target_owner.wait("lost", timeout=10))
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and not sockets[0]["closed"]:
@@ -238,9 +324,7 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
             item = RelayConnection.objects.get(pk=connection_id)
             self.assertEqual(
                 item.end_reason,
-                "stop_requested"
-                if self.termination_mode == "operator_stop"
-                else "authority_lost",
+                "stop_requested" if self.termination_mode == "operator_stop" else "authority_lost",
             )
             self.assertEqual(
                 item.status, "ended" if self.termination_mode == "operator_stop" else "failed"
@@ -255,12 +339,18 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
             self.assertGreater(item.recording_bytes, 0)
             self.assertGreater(item.recording_chunks, 0)
             self.assertTrue(verify_chain(self.org))
-            with recent_authentication(self.operator, self.org, time.time()):
-                grant = issue_recording_grant(item, self.operator, session_key)
+            if self.termination_mode == "binding_revoke":
+                with (
+                    recent_authentication(self.operator, self.org, time.time()),
+                    self.assertRaises(PermissionDenied),
+                ):
+                    issue_recording_grant(item, self.operator, session_key)
+            with recent_authentication(reader, self.org, time.time()):
+                grant = issue_recording_grant(item, reader, reader_session_key)
             sequence, previous, total = 0, "", 0
             while True:
                 payloads, sequence, previous = recording_page(
-                    item.pk, self.org, session_key, grant, sequence, previous
+                    item.pk, self.org, reader_session_key, grant, sequence, previous
                 )
                 for payload in payloads:
                     self.assertNotIn(fixture.TARGET_PASSWORD.encode(), payload)
@@ -278,10 +368,13 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
         if self.termination_mode == "operator_stop":
             FACTS["browser_native_stop_and_recording_verified"] = True
             FACTS["observed_UI_phases"].append("browser_WSS_SSH_roundtrip_stop_capture")
-        else:
+        elif self.termination_mode == "endpoint_disable":
             FACTS["browser_native_endpoint_disable_verified"] = True
+            FACTS["observed_UI_phases"].append("browser_admin_endpoint_disable_cuts_live_WSS_SSH")
+        else:
+            FACTS["browser_native_binding_revoke_verified"] = True
             FACTS["observed_UI_phases"].append(
-                "browser_admin_endpoint_disable_cuts_live_WSS_SSH"
+                "browser_admin_person_binding_revoke_cuts_live_WSS_SSH"
             )
 
 
@@ -289,3 +382,9 @@ class NativeP1GBrowserEndpointDisable(NativeP1GBrowser):
     """A different browser administrator revokes an active native SSH target."""
 
     termination_mode = "endpoint_disable"
+
+
+class NativeP1GBrowserBindingRevoke(NativeP1GBrowser):
+    """A different browser administrator revokes the live requester's IAM link."""
+
+    termination_mode = "binding_revoke"
