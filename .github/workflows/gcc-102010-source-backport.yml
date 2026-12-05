@@ -1,0 +1,52 @@
+name: GCC 14 CVE-2026-102010 Debian source backport
+on:
+  push:
+    branches: [agent/gcc14-102010-repro]
+permissions:
+  contents: read
+jobs:
+  verify-source-amd64:
+    if: github.repository == 'pamolive/PamOlive-Platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - name: Check isolated VM build script syntax
+        run: |
+          bash -n qualification/gcc_102010/build-binary.sh
+          bash -n qualification/gcc_102010/test_build_binary.sh
+          bash qualification/gcc_102010/test_build_binary.sh
+      - name: Verify signed-index source and prepare versioned source package
+        shell: bash
+        run: |
+          set -euo pipefail
+          context="$RUNNER_TEMP/pamolive-gcc-source-$GITHUB_RUN_ID"
+          mkdir -m 700 "$context"
+          git archive "$GITHUB_SHA" \
+            qualification/gcc_102010/source-backport.Dockerfile \
+            qualification/gcc_102010/source_backport.py \
+            qualification/gcc_102010/debian-source.sha256 \
+            qualification/gcc_102010/debian-pbds-erase-if.diff \
+            | tar --extract --file - --directory "$context" --no-same-owner
+          test -z "$(find "$context" ! -type d ! -type f -print -quit)"
+          test "$(find "$context" -type f | wc -l)" -eq 4
+          output="$RUNNER_TEMP/pamolive-gcc-source-export-$GITHUB_RUN_ID"
+          mkdir -m 700 "$output"
+          docker build --platform linux/amd64 --no-cache --progress=plain \
+            --target source-export --output "type=local,dest=$output" \
+            --file "$context/qualification/gcc_102010/source-backport.Dockerfile" "$context"
+          cd "$output"
+          printf '%s  %s\n' \
+            caef4e6b6db89cfe1cb45b037f0d9846440523a71845439a724a37e8998ce98c \
+            gcc-14_14.2.0-19+pamolive1.dsc \
+            5d2c1368d2c232279e68d4264b13606eb1eb60d7be2d3d2acb46bd2e0f3e438d \
+            gcc-14_14.2.0-19+pamolive1.debian.tar.xz | sha256sum --check --strict
+          test "$(find "$output" -type f | wc -l)" -eq 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gcc14-102010-source-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pamolive-gcc-source-export-${{ github.run_id }}/*
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,31 @@
+name: GCC 14 candidate artifact recheck tests
+on:
+  push:
+    branches: [agent/gcc14-102010-repro]
+    paths:
+      - .github/workflows/gcc-102010-artifact-recheck.yml
+      - qualification/gcc_102010/verify_candidate_artifact.py
+      - qualification/gcc_102010/test_verify_candidate_artifact.py
+      - qualification/gcc_102010/install-closure.Dockerfile
+      - qualification/gcc_102010/verify_installed_closure.py
+      - qualification/gcc_102010/test_verify_installed_closure.py
+      - qualification/gcc_102010/verify_isolated_apt_closure.py
+      - qualification/gcc_102010/test_verify_isolated_apt_closure.py
+      - qualification/gcc_102010/standard_runner_candidate.py
+permissions:
+  contents: read
+jobs:
+  recheck-tests:
+    if: github.repository == 'pamolive/PamOlive-Platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - name: Verify artifact and installed-package parsers with synthetic Debian controls
+        run: >-
+          python3 -m unittest
+          qualification.gcc_102010.test_verify_candidate_artifact
+          qualification.gcc_102010.test_verify_installed_closure
+          qualification.gcc_102010.test_verify_isolated_apt_closure
