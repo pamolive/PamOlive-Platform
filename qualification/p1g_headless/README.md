@@ -15,6 +15,9 @@ this candidate must be refreshed and rerun if that window expires before CI.
 The locked Playwright 1.65.2 Linux wheel contains a 150,348,872-byte Node
 executable. The lab pins that extracted file's SHA-256 and exact size before
 launch; the former 128 MiB tool budget was smaller than the authentic file.
+If the synthetic UI test fails, its public receipt contains only a closed
+exception-type hint and source line numbers. The hint is diagnostic and may
+be ambiguous; traceback, message, DOM, credential and TOTP remain private.
 The next runner reached native authentication and local installation, then
 refused the writable `/opt` ancestry. [ADR-035](../../docs/adr-035-secure-ci-browser-prefix.md)
 records the proposed fresh, root-owned bundle prefix. The pure candidate

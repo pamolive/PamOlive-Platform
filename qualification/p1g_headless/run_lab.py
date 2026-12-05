@@ -116,6 +116,9 @@ def worker(private):
                 for line in re.findall(r'browser_case\.py["\x27], line ([0-9]{1,5})', text)
             }
         )
+        value["test_error_type_hints"] = sorted(
+            {support.closed_test_error_type(text) for _, text in result.failures + result.errors}
+        )
         after = database_state()
         value["fresh_test_database_absent_after_runner"] = after[2] is None
         value["base_database_OID_preserved"] = before[1] == after[1]

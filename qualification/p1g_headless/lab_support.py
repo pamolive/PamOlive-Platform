@@ -20,6 +20,21 @@ BOUNDED_SHA = "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a"
 SDK_VERSION = "1.65.2"
 SDK_NODE_BYTES = 150_348_872
 SDK_NODE_SHA256 = "d931c649850ffa7155b8ceffb400dc916ef325866e509cc52ae36e33e8fbb9a9"
+TEST_ERROR_TYPES = frozenset(
+    {"AssertionError", "DatabaseError", "DoesNotExist", "IntegrityError", "OperationalError",
+     "ProgrammingError", "TimeoutError", "ValueError"}
+)
+
+
+def closed_test_error_type(traceback_text):
+    """Export only a fixed exception category, never its message or traceback."""
+    if not isinstance(traceback_text, str):
+        return "other"
+    lines = traceback_text[-1024:].splitlines()
+    if not lines:
+        return "other"
+    name = lines[-1].partition(":")[0].strip().rsplit(".", 1)[-1]
+    return name if name in TEST_ERROR_TYPES else "other"
 
 
 def need(value, code):

@@ -29,6 +29,22 @@ def environment():
 
 
 class Contracts(unittest.TestCase):
+    def test_test_error_hint_is_closed_and_never_exports_message(self):
+        for raw, expected in (
+            (
+                "Traceback\nplatform_core.models.AccountSecurity.DoesNotExist: SYNTHETIC_PRIVATE",
+                "DoesNotExist",
+            ),
+            ("Traceback\nValueError: SYNTHETIC_PRIVATE", "ValueError"),
+            ("Traceback\nPrivateError: SYNTHETIC_PRIVATE", "other"),
+            ("Traceback\nValueError: first\n::error::SYNTHETIC_PRIVATE", "other"),
+            (None, "other"),
+        ):
+            with self.subTest(expected=expected):
+                result = lab.closed_test_error_type(raw)
+                self.assertEqual(result, expected)
+                self.assertNotIn("PRIVATE", result)
+
     def test_chrome_refusal_codes_are_exact_closed_and_phase_exclusive(self):
         class PrivateValueError(ValueError):
             def __str__(self):
