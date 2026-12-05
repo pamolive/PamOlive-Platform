@@ -1,6 +1,7 @@
 """Fast loopback proof for the target reused by the native PAM browser case."""
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
@@ -12,6 +13,15 @@ SYNTHETIC_PHRASE = "local-disposable"
 
 
 class SyntheticSSHPeerTests(IsolatedAsyncioTestCase):
+    async def test_thread_event_wait_fails_after_listener_teardown(self):
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            with ThreadedSyntheticSSHPeer(password=SYNTHETIC_PHRASE) as owner:
+                pending = executor.submit(owner.wait, "echoed", timeout=2)
+                await asyncio.sleep(0.05)
+            with self.assertRaisesRegex(RuntimeError, "listener_closed"):
+                pending.result(timeout=3)
+        self.assertFalse(owner._thread.is_alive())
+
     async def test_thread_owned_target_fails_closed_after_listener_start_error(self):
         owner = ThreadedSyntheticSSHPeer(password=SYNTHETIC_PHRASE)
         with patch(

@@ -124,9 +124,10 @@ an approved browser WSS session, native SSH exchange or recording.
 existing disposable AsyncSSH listener. It pre-binds loopback, exposes only the
 assigned port and host key during the context, mirrors target lifecycle events
 into thread-safe waits, closes active SSH connections on exit and checks that
-the listener thread has stopped. Six target tests cover normal authentication,
+the listener thread has stopped. Seven target tests cover normal authentication,
 host-key denial, private-key mode, browser-style password round-trip, startup
-failure and teardown with an active session. All credentials are synthetic.
+failure, teardown with an active session and a concurrent event waiter. All
+credentials are synthetic.
 
 The fixture treats a stuck `create_server()` or a task ignoring cancellation as
 an error. A daemon thread can still survive an arbitrary Python/AsyncSSH hang;
