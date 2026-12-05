@@ -774,7 +774,8 @@ jobs:
          github.head_ref == 'agent/p1g-evidence-navigation-main' ||
          github.head_ref == 'agent/p1fg-convergence-main' ||
          github.head_ref == 'agent/p1g-native-browser-flow' ||
-         github.head_ref == 'agent/p1g-native-browser-rdp') &&
+         github.head_ref == 'agent/p1g-native-browser-rdp' ||
+         github.head_ref == 'agent/p1g-browser-scim-journey') &&
         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -825,7 +826,7 @@ jobs:
           PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          P1G_CHROME_PINS_SHA: b6bf97a77aa142c1f8434a874891ccd38f29772fdc58a7d3b8088e6eb9df2d88
+          P1G_CHROME_PINS_SHA: 7476e083018f4863197dc7bf5a8372ebaade1d999cc21f54e0272ca39de24acb
         shell: bash
         run: |
           set -euo pipefail
@@ -1124,7 +1125,7 @@ jobs:
               assert len(raw) == row.st_size and len(raw) <= cap
               return raw
           name = "qualification/p1g_headless/chrome-bootstrap-pins.json"
-          expected = "b6bf97a77aa142c1f8434a874891ccd38f29772fdc58a7d3b8088e6eb9df2d88"
+          expected = "7476e083018f4863197dc7bf5a8372ebaade1d999cc21f54e0272ca39de24acb"
           raw = read(root / name, 131072)
           assert len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == expected
           receipt = json.loads(read(receipt_path, 4 * 1024**2))
@@ -1140,7 +1141,7 @@ jobs:
               assert hashlib.sha256(raw).hexdigest() == expected == receipt["files"][name]
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
-          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha b6bf97a77aa142c1f8434a874891ccd38f29772fdc58a7d3b8088e6eb9df2d88 --native-scope-preflight-required
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha 7476e083018f4863197dc7bf5a8372ebaade1d999cc21f54e0272ca39de24acb --native-scope-preflight-required
       - name: Classify fixed Chrome parent metadata after refusal
         if: failure()
         shell: bash
@@ -1170,7 +1171,30 @@ jobs:
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
         run: '"$RUNNER_TEMP/p1g-venv/bin/python" -I -B "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/run_lab.py"'
+      - name: Exercise one synthetic browser SCIM add and remove journey
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.head_ref == 'agent/p1g-browser-scim-journey' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 15
+        env:
+          DATABASE_URL: postgresql://p1g:p1g-synthetic-disposable-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pamolive_p1g
+          PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser_scim
+          PAMOLIVE_P1G_DISPOSABLE: '1'
+          P1G_SCIM_DISPOSABLE: '1'
+          P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/p1g-source"
+          "$RUNNER_TEMP/p1g-venv/bin/python" -B -m unittest \
+            qualification.p1g_headless.test_scim_lab_wiring
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B \
+            "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/run_lab.py" --scim
       - name: Build the sealed production image for the disposable native SSH sidecar
+        if: >-
+          github.event_name != 'pull_request' ||
+          github.head_ref != 'agent/p1g-browser-scim-journey'
         timeout-minutes: 25
         shell: bash
         run: |
@@ -1199,6 +1223,9 @@ jobs:
             --tmpfs /tmp:size=64m,mode=1777 --entrypoint python pamolive-platform:ci \
             -m deploy.check_guacd
       - name: Exercise browser to WSS to a disposable SSH target
+        if: >-
+          github.event_name != 'pull_request' ||
+          github.head_ref != 'agent/p1g-browser-scim-journey'
         timeout-minutes: 13
         shell: bash
         env:
@@ -1400,6 +1427,7 @@ jobs:
             ${{ runner.temp }}/p1g-headless-${{ github.run_id }}-${{ github.run_attempt }}/*.json
             ${{ runner.temp }}/p1g-headless-native-${{ github.run_id }}-${{ github.run_attempt }}/*.json
             ${{ runner.temp }}/p1g-headless-rdp-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/p1g-headless-scim-${{ github.run_id }}-${{ github.run_attempt }}/*.json
             ${{ runner.temp }}/p1g-headless-${{ github.run_id }}-${{ github.run_attempt }}-chrome/**/*.json
             ${{ runner.temp }}/p1g-headless-${{ github.run_id }}-${{ github.run_attempt }}-chrome/frontend/TEST-fixture-public/certificate-before.pgp
             ${{ runner.temp }}/p1g-headless-${{ github.run_id }}-${{ github.run_attempt }}-chrome/frontend/TEST-fixture-public/certificate-revoked.pgp
