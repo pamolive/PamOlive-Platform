@@ -83,6 +83,7 @@ class SyntheticScimJoinerPeer(SyntheticScimPeer):
         super().__init__()
         self._users = {}
         self._post_count = 0
+        self._post_attempts = 0
         self._lose_post_response = False
 
     def created_user(self):
@@ -93,6 +94,11 @@ class SyntheticScimJoinerPeer(SyntheticScimPeer):
     def post_count(self):
         with self._lock:
             return self._post_count
+
+    def post_attempt_count(self):
+        """All parsed HTTP POSTs, including unauthorized and malformed requests."""
+        with self._lock:
+            return self._post_attempts
 
     def user_active(self):
         with self._lock:
@@ -246,6 +252,8 @@ class SyntheticScimJoinerPeer(SyntheticScimPeer):
                 self._record("GET", 200)
 
             def do_POST(self):
+                with peer._lock:
+                    peer._post_attempts += 1
                 if not self._authorize("POST"):
                     return
                 payload = self._payload()

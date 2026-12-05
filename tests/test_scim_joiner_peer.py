@@ -87,6 +87,7 @@ class ScimJoinerPeerTests(unittest.TestCase):
         self.assertEqual(observed["remote_id"], CREATED_ID)
         self.assertIs(self.peer.user_active(), False)
         self.assertEqual(self.peer.post_count(), 1)
+        self.assertEqual(self.peer.post_attempt_count(), 1)
         self.assertEqual(self.peer.members(), frozenset())
         self.adapter.membership(CREATED_ID, "group-1", present=True)
         self.assertEqual(self.peer.members(), {CREATED_ID})
@@ -109,6 +110,7 @@ class ScimJoinerPeerTests(unittest.TestCase):
             self.adapter.create_inactive_user("joiner1", EXTERNAL_ID)
         self.assertEqual(result.exception.code, "scim_creation_preexisting_user")
         self.assertEqual(self.peer.post_count(), 0)
+        self.assertEqual(self.peer.post_attempt_count(), 0)
         self.assertIsNone(self.peer.created_user())
 
     def test_lost_post_response_is_readable_without_second_post(self):
@@ -117,6 +119,7 @@ class ScimJoinerPeerTests(unittest.TestCase):
             self.adapter.create_inactive_user("joiner1", EXTERNAL_ID)
         self.assertEqual(result.exception.code, "network_error")
         self.assertEqual(self.peer.post_count(), 1)
+        self.assertEqual(self.peer.post_attempt_count(), 1)
         self.assertIs(self.peer.user_active(), False)
         reread = self.adapter.read_created_user("joiner1", EXTERNAL_ID)
         self.assertEqual(reread["remote_id"], CREATED_ID)
@@ -152,6 +155,7 @@ class ScimJoinerPeerTests(unittest.TestCase):
         )
         self.assertEqual(self.call("POST", BASE_PATH + "/Users", b"x" * (MAX_BODY + 1)), 413)
         self.assertEqual(self.peer.post_count(), 0)
+        self.assertEqual(self.peer.post_attempt_count(), 5)
         self.assertIsNone(self.peer.created_user())
 
     def test_normal_shutdown_closes_socket_and_scrubs_token_reference(self):

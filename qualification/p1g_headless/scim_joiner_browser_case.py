@@ -30,6 +30,7 @@ class P1GBrowserScimJoiner(P1GBrowserSCIM):
     prebind_account = False
 
     def assert_post_requests(self, expected):
+        self.assertEqual(self.peer.post_attempt_count(), len(expected))
         self.assertEqual(tuple(row for row in self.peer.requests() if row[0] == "POST"), expected)
 
     def setUp(self):
