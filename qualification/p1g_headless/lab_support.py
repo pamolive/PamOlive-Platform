@@ -22,7 +22,7 @@ SDK_NODE_BYTES = 150_348_872
 SDK_NODE_SHA256 = "d931c649850ffa7155b8ceffb400dc916ef325866e509cc52ae36e33e8fbb9a9"
 TEST_ERROR_TYPES = frozenset(
     {"AssertionError", "DatabaseError", "DoesNotExist", "IntegrityError", "OperationalError",
-     "ProgrammingError", "TimeoutError", "ValueError"}
+     "ProgrammingError", "SynchronousOnlyOperation", "TimeoutError", "ValueError"}
 )
 
 

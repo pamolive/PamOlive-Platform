@@ -36,6 +36,10 @@ class Contracts(unittest.TestCase):
                 "DoesNotExist",
             ),
             ("Traceback\nValueError: SYNTHETIC_PRIVATE", "ValueError"),
+            (
+                "Traceback\ndjango.core.exceptions.SynchronousOnlyOperation: SYNTHETIC_PRIVATE",
+                "SynchronousOnlyOperation",
+            ),
             ("Traceback\nPrivateError: SYNTHETIC_PRIVATE", "other"),
             ("Traceback\nValueError: first\n::error::SYNTHETIC_PRIVATE", "other"),
             (None, "other"),
