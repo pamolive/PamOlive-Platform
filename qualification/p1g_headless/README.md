@@ -12,6 +12,9 @@ its detached signature, the Release-bound Packages index, and the exact
 `158.0.8127.107-1` amd64 package. The existing Google public key and selected
 signer are unchanged. The seven-day Release freshness check remains mandatory;
 this candidate must be refreshed and rerun if that window expires before CI.
+The locked Playwright 1.65.2 Linux wheel contains a 150,348,872-byte Node
+executable. The lab pins that extracted file's SHA-256 and exact size before
+launch; the former 128 MiB tool budget was smaller than the authentic file.
 The next runner reached native authentication and local installation, then
 refused the writable `/opt` ancestry. [ADR-035](../../docs/adr-035-secure-ci-browser-prefix.md)
 records the proposed fresh, root-owned bundle prefix. The pure candidate

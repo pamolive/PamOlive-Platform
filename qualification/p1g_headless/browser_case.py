@@ -420,7 +420,12 @@ class P1GBrowser(StaticLiveServerTestCase):
         node = Path(
             importlib.metadata.distribution("playwright").locate_file("playwright/driver/node")
         )
-        node_before = support.tool_pin(node, root_owner=False, cap=128 * 1024**2)
+        node_before = support.tool_pin(node, root_owner=False, cap=support.SDK_NODE_BYTES)
+        support.need(
+            node_before["bytes"] == support.SDK_NODE_BYTES
+            and node_before["sha256"] == support.SDK_NODE_SHA256,
+            "SDK_Node_package_bytes",
+        )
         FACTS["SDK_Node_tool"] = node_before
         binary = support.SECURE_TARGET
         before = support.tool_pin(binary)
@@ -479,7 +484,8 @@ class P1GBrowser(StaticLiveServerTestCase):
             try:
                 playwright.stop()
                 self.assertEqual(
-                    support.tool_pin(node, root_owner=False, cap=128 * 1024**2), node_before
+                    support.tool_pin(node, root_owner=False, cap=support.SDK_NODE_BYTES),
+                    node_before,
                 )
             except Exception:
                 cleanup_errors.append("driver_stop_unknown")
