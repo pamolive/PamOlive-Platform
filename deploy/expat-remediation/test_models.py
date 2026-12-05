@@ -501,6 +501,24 @@ class DataTests(unittest.TestCase):
                 request, None, 302, "", {}, "https://release-assets.githubusercontent.com/y"
             )
 
+    def test_debian_snapshot_source_identity_and_redirect_refusal(self):
+        expected = {
+            "expat-2.10.0-1.dsc": "f84b5bb7927827cd7457b0432193305554145eeb",
+            "expat_2.10.0.orig.tar.gz": "ba89468a7ff378547e4449f01f4ed9c9e5aed813",
+            "expat_2.10.0-1.debian.tar.xz": "87d0bdefa71f11924c139dedeb45f2f35baf1b86",
+        }
+        rows = {row["name"]: row for row in common.material_rows()}
+        for name, snapshot_hash in expected.items():
+            with self.subTest(name=name):
+                row = rows[name]
+                self.assertEqual(row["URL"], f"https://snapshot.debian.org/file/{snapshot_hash}")
+                self.assertGreater(row["bytes"], 0)
+                request = download.urllib.request.Request(row["URL"])
+                with self.assertRaises(ValueError):
+                    download.Redirect().redirect_request(
+                        request, None, 302, "", {}, "https://attacker.example/file"
+                    )
+
     def test_instrument_actual_counter_not_proxy(self):
         fixed = (
             b"size_t attIndex = 0;\nsize_t nPrefixes = 0;\nif (attIndex > INT_MAX) return error;"
