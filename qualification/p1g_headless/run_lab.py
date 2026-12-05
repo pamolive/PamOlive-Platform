@@ -52,7 +52,7 @@ def worker(private):
         value["phase"] = "resource_preflight"
         value["resources_before_browser"] = support.resources(private)
         value["phase"] = "chrome_tool_preflight"
-        chrome_preflight = support.tool_pin(Path("/opt/google/chrome/chrome"))
+        chrome_preflight = support.tool_pin(support.SECURE_TARGET)
         value["phase"] = "TLS_setup"
         tls = support.prepare_tls(private, REPO)
         tls["browser_binary_pin"] = chrome_preflight

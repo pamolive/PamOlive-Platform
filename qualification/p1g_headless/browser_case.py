@@ -422,7 +422,7 @@ class P1GBrowser(StaticLiveServerTestCase):
         )
         node_before = support.tool_pin(node, root_owner=False, cap=128 * 1024**2)
         FACTS["SDK_Node_tool"] = node_before
-        binary = Path("/opt/google/chrome/chrome")
+        binary = support.SECURE_TARGET
         before = support.tool_pin(binary)
         self.assertEqual(before, TLS["browser_binary_pin"])
         clean_env = {

@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 HOST = "pam.example.test"
 BRANCH = "agent/p1-g-headless"
 EVIDENCE_REVIEW_BRANCH = "agent/p1g-evidence-navigation-main"
+SECURE_PREFIX = Path("/usr/lib/pamolive-ci-browser")
+SECURE_TARGET = SECURE_PREFIX / "opt/google/chrome/chrome"
 BOUNDED_SHA = "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a"
 SDK_VERSION = "1.65.2"
 
@@ -236,7 +238,7 @@ def chrome_tool_diagnostic(error, *, phase):
         "size_bytes": None,
         "alias": None,
     }
-    path = Path("/opt/google/chrome/chrome")
+    path = SECURE_TARGET
     try:
         info = path.lstat()
         fields = (

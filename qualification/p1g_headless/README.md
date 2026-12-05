@@ -12,6 +12,11 @@ its detached signature, the Release-bound Packages index, and the exact
 `158.0.8127.107-1` amd64 package. The existing Google public key and selected
 signer are unchanged. The seven-day Release freshness check remains mandatory;
 this candidate must be refreshed and rerun if that window expires before CI.
+The next runner reached native authentication and local installation, then
+refused the writable `/opt` ancestry. [ADR-035](../../docs/adr-035-secure-ci-browser-prefix.md)
+records the proposed fresh, root-owned bundle prefix. The pure candidate
+rejects links, aliases, noncanonical paths and unexpected permissions; actual
+Linux extraction, Chrome sandbox and UI behavior are still unqualified.
 This branch depends on the reviewed bounded helper already in the Expat branch;
 it does not qualify that branch's future product image. The test-tool lock also
 has an explicit vulnerability audit in the security job.

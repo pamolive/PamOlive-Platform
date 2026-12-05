@@ -68,7 +68,7 @@ class Contracts(unittest.TestCase):
 
     def test_chrome_leaf_projection_has_fixed_path_closed_types_and_no_target(self):
         row = SimpleNamespace(st_mode=0o100755, st_uid=0, st_gid=1, st_nlink=2, st_size=1234)
-        fixed = Path("/opt/google/chrome/chrome")
+        fixed = lab.SECURE_TARGET
         with (
             mock.patch.object(Path, "lstat", return_value=row) as read,
             mock.patch.object(Path, "resolve", return_value=Path("/synthetic/target")),
@@ -116,9 +116,8 @@ class Contracts(unittest.TestCase):
             for n in ast.walk(function)
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "Path"
         ]
-        self.assertEqual(
-            [ast.literal_eval(n.args[0]) for n in paths], [str(fixed).replace("\\", "/")]
-        )
+        self.assertEqual(paths, [])
+        self.assertIn("path = SECURE_TARGET", ast.unparse(function))
 
     def test_chrome_leaf_absent_or_bad_numeric_metadata_remains_unknown(self):
         original = dict(st_mode=0o100755, st_uid=0, st_gid=0, st_nlink=1, st_size=8)
