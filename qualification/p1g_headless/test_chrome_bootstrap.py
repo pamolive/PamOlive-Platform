@@ -9,7 +9,7 @@ import stat
 import tarfile
 import tempfile
 import unittest
-from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -20,7 +20,14 @@ from qualification.p1g_headless import lab_support
 
 HERE = Path(__file__).resolve().parent
 PINS = json.loads((HERE / "chrome-bootstrap-pins.json").read_bytes())
-NOW = int(datetime(2026, 11, 16, 12, tzinfo=UTC).timestamp())
+NOW = (
+    int(
+        parsedate_to_datetime(
+            boot.fields((HERE / "chrome_materials/Release").read_bytes())["Date"]
+        ).timestamp()
+    )
+    + 3600
+)
 
 
 class PublicJournalTests(unittest.TestCase):
@@ -1803,12 +1810,12 @@ class RootAptCacheTests(unittest.TestCase):
                         if failure == "simulation":
                             raise ValueError("command_UNKNOWN")
                         return (
-                            b"Inst google-chrome-stable (157.0.8103.78-1)\n"
-                            b"Conf google-chrome-stable (157.0.8103.78-1)\n"
+                            b"Inst google-chrome-stable (158.0.8127.107-1)\n"
+                            b"Conf google-chrome-stable (158.0.8127.107-1)\n"
                         )
                     return b""
                 events.append("query")
-                return b"google-chrome-stable\n157.0.8103.78-1\namd64\ninstall ok installed\n"
+                return b"google-chrome-stable\n158.0.8127.107-1\namd64\ninstall ok installed\n"
 
         def copy(private, source, expected):
             events.append("copy")

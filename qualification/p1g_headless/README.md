@@ -7,6 +7,11 @@ all existing Platform gates remain in place. It accepts only the exact
 `agent/p1-g-headless` push or same-repository PRs from that branch and
 `agent/p1g-evidence-navigation-main`. The latter runs the browser lab against
 the access-evidence UI candidate; it does not qualify a production image.
+The December 5, 2026 Chrome metadata refresh pins the vendor-signed Release,
+its detached signature, the Release-bound Packages index, and the exact
+`158.0.8127.107-1` amd64 package. The existing Google public key and selected
+signer are unchanged. The seven-day Release freshness check remains mandatory;
+this candidate must be refreshed and rerun if that window expires before CI.
 This branch depends on the reviewed bounded helper already in the Expat branch;
 it does not qualify that branch's future product image. The test-tool lock also
 has an explicit vulnerability audit in the security job.
