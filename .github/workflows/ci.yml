@@ -1297,14 +1297,22 @@ jobs:
                 docker stop --time 5 "$name" >/dev/null 2>&1 || true
                 docker rm -f "$name" >/dev/null || status=1
               fi
-              if docker inspect "$name" >/dev/null 2>&1; then status=1; fi
+              if ! remaining=$(docker ps -a --filter "name=^/${name}$" --format '{{.Names}}'); then
+                status=1
+              elif [ -n "$remaining" ]; then
+                status=1
+              fi
             fi
             if [ "$engine_started" = 1 ]; then
               if docker inspect "$engine" >/dev/null 2>&1; then
                 docker stop --time 5 "$engine" >/dev/null 2>&1 || true
                 docker rm -f "$engine" >/dev/null || status=1
               fi
-              if docker inspect "$engine" >/dev/null 2>&1; then status=1; fi
+              if ! remaining=$(docker ps -a --filter "name=^/${engine}$" --format '{{.Names}}'); then
+                status=1
+              elif [ -n "$remaining" ]; then
+                status=1
+              fi
             fi
             if [ "$owned" = 1 ]; then
               if [ -L "$socket" ]; then
