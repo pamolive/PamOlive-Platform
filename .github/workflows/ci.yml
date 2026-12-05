@@ -1133,6 +1133,27 @@ jobs:
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
           "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha 55e283b5e91fa0a893ab7e01f2b82d3b7ca0ba1ba7d21c75c56cd61884f71aab --native-scope-preflight-required
+      - name: Classify fixed Chrome parent metadata after refusal
+        if: failure()
+        shell: bash
+        run: |
+          /usr/bin/python3.12 -I -B -S - <<'PY'
+          import json, os, stat
+          paths = ("/", "/opt", "/opt/google", "/opt/google/chrome")
+          rows = []
+          for index, path in enumerate(paths):
+              try:
+                  row = os.lstat(path)
+              except OSError:
+                  rows.append({"parent": index, "present": False})
+              else:
+                  rows.append({"parent": index, "present": True,
+                               "directory": stat.S_ISDIR(row.st_mode),
+                               "uid": row.st_uid, "mode": stat.S_IMODE(row.st_mode)})
+          print(json.dumps({"schema": "pamolive.chrome-fixed-parents-observation/1",
+                            "diagnostic_only": True, "operational_GO": False,
+                            "parents": rows}, sort_keys=True))
+          PY
       - name: Exercise the synthetic P1-G JavaScript increment
         timeout-minutes: 12
         env:
