@@ -773,10 +773,11 @@ jobs:
         (github.head_ref == 'agent/p1-g-headless' ||
          github.head_ref == 'agent/p1g-evidence-navigation-main' ||
          github.head_ref == 'agent/p1fg-convergence-main' ||
-         github.head_ref == 'agent/p1g-native-browser-flow') &&
+         github.head_ref == 'agent/p1g-native-browser-flow' ||
+         github.head_ref == 'agent/p1g-native-browser-rdp') &&
         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 90
     permissions:
       contents: read
     services:
@@ -824,7 +825,7 @@ jobs:
           PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          P1G_CHROME_PINS_SHA: e1cddc8cab056c8e4ce84f559f2c3c4b3992d3a0c7606906c60c1ceb4b43a12a
+          P1G_CHROME_PINS_SHA: b6bf97a77aa142c1f8434a874891ccd38f29772fdc58a7d3b8088e6eb9df2d88
         shell: bash
         run: |
           set -euo pipefail
@@ -1123,7 +1124,7 @@ jobs:
               assert len(raw) == row.st_size and len(raw) <= cap
               return raw
           name = "qualification/p1g_headless/chrome-bootstrap-pins.json"
-          expected = "e1cddc8cab056c8e4ce84f559f2c3c4b3992d3a0c7606906c60c1ceb4b43a12a"
+          expected = "b6bf97a77aa142c1f8434a874891ccd38f29772fdc58a7d3b8088e6eb9df2d88"
           raw = read(root / name, 131072)
           assert len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == expected
           receipt = json.loads(read(receipt_path, 4 * 1024**2))
@@ -1139,7 +1140,7 @@ jobs:
               assert hashlib.sha256(raw).hexdigest() == expected == receipt["files"][name]
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
-          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha e1cddc8cab056c8e4ce84f559f2c3c4b3992d3a0c7606906c60c1ceb4b43a12a --native-scope-preflight-required
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha b6bf97a77aa142c1f8434a874891ccd38f29772fdc58a7d3b8088e6eb9df2d88 --native-scope-preflight-required
       - name: Classify fixed Chrome parent metadata after refusal
         if: failure()
         shell: bash
@@ -1240,6 +1241,155 @@ jobs:
           test "$ready" = 1 || { echo 'guacd_sidecar_not_ready' >&2; exit 1; }
           "$RUNNER_TEMP/p1g-venv/bin/python" -I -B \
             "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/run_lab.py" --native
+      - name: Build and verify the sealed test-only RDP image
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.head_ref == 'agent/p1g-native-browser-rdp' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m deploy.build_context --revision "$GITHUB_SHA" \
+            --sealed-archive "$RUNNER_TEMP/p1g-native-context-input/context.tar" \
+            --sealed-receipt "$RUNNER_TEMP/p1g-native-context-input/receipt.json" \
+            --source-manifest "$RUNNER_TEMP/p1g-native-context.json" \
+            --probe-receipt "$RUNNER_TEMP/p1g-native-context-input/probe.json" \
+            --build-target native-test
+          docker run --rm --user "$(id -u):$(id -g)" --network none \
+            --cap-drop ALL --security-opt no-new-privileges --read-only \
+            --tmpfs /tmp:size=64m,mode=1777 --entrypoint python \
+            pamolive-platform:native-test -c \
+            'from pathlib import Path; p = Path("/opt/pamolive-test/rdp-fixture"); assert p.is_file() and p.stat().st_mode & 0o111'
+          docker run --rm --user "$(id -u):$(id -g)" --network none \
+            --dns 127.0.0.1 --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:size=64m,mode=1777 --entrypoint python \
+            pamolive-platform:native-test -m deploy.check_native_rdp
+      - name: Exercise browser to WSS to a disposable RDP target
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.head_ref == 'agent/p1g-native-browser-rdp' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 18
+        shell: bash
+        env:
+          DATABASE_URL: postgresql://p1g:p1g-synthetic-disposable-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pamolive_p1g
+          PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser_rdp
+          PAMOLIVE_P1G_DISPOSABLE: '1'
+          P1G_NATIVE_DISPOSABLE: '1'
+          P1G_RDP_DISPOSABLE: '1'
+          P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          umask 077
+          name="p1g-rdp-peer-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          engine="p1g-rdp-guacd-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          socket_dir="$RUNNER_TEMP/p1g-rdp-peer-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          socket="$socket_dir/peer.sock"
+          owned=0
+          started=0
+          engine_started=0
+          cleanup() {
+            status=$?
+            trap - EXIT
+            if [ "$started" = 1 ]; then
+              if docker inspect "$name" >/dev/null 2>&1; then
+                docker stop --time 5 "$name" >/dev/null 2>&1 || true
+                docker rm -f "$name" >/dev/null || status=1
+              fi
+              if ! remaining=$(docker ps -a --filter "name=^/${name}$" --format '{{.Names}}'); then
+                status=1
+              elif [ -n "$remaining" ]; then
+                status=1
+              fi
+            fi
+            if [ "$engine_started" = 1 ]; then
+              if docker inspect "$engine" >/dev/null 2>&1; then
+                docker stop --time 5 "$engine" >/dev/null 2>&1 || true
+                docker rm -f "$engine" >/dev/null || status=1
+              fi
+              if ! remaining=$(docker ps -a --filter "name=^/${engine}$" --format '{{.Names}}'); then
+                status=1
+              elif [ -n "$remaining" ]; then
+                status=1
+              fi
+            fi
+            if [ "$owned" = 1 ]; then
+              if [ -L "$socket" ]; then
+                status=1
+              elif [ -S "$socket" ]; then
+                rm -- "$socket" || status=1
+              elif [ -e "$socket" ]; then
+                status=1
+              fi
+              rmdir -- "$socket_dir" || status=1
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          test ! -e "$socket_dir" && test ! -L "$socket_dir"
+          if docker inspect "$name" >/dev/null 2>&1; then
+            echo 'Reserved RDP sidecar name is already in use' >&2
+            exit 1
+          fi
+          if docker inspect "$engine" >/dev/null 2>&1; then
+            echo 'Reserved RDP guacd name is already in use' >&2
+            exit 1
+          fi
+          if (echo >/dev/tcp/127.0.0.1/4822) >/dev/null 2>&1; then
+            echo 'Reserved native fixture port is already in use' >&2
+            exit 1
+          fi
+          mkdir -m 700 -- "$socket_dir"
+          owned=1
+          test "$(stat -c %a "$socket_dir")" = 700
+          test "$(stat -c %u "$socket_dir")" = "$(id -u)"
+          # Only disposable fixtures use host networking: guacd, ASGI and the
+          # RDP peer exchange traffic on this runner's loopback interface.
+          # The worker receives a private Unix socket, never the Docker socket.
+          engine_started=1
+          docker run --detach --name "$engine" --init --user 1001:1001 \
+            --network host --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:size=64m,mode=1777 \
+            --pids-limit 64 --memory 256m --memory-swap 256m --cpus 1 \
+            --log-opt max-size=1m --log-opt max-file=2 \
+            --entrypoint python pamolive-platform:ci /app/deploy/native_runtime.py
+          engine_ready=0
+          for attempt in $(seq 1 50); do
+            if (echo >/dev/tcp/127.0.0.1/4822) >/dev/null 2>&1; then
+              engine_ready=1
+              break
+            fi
+            test "$(docker inspect -f '{{.State.Running}}' "$engine")" = true || break
+            sleep 0.2
+          done
+          test "$engine_ready" = 1 || { echo 'rdp_guacd_not_ready' >&2; exit 1; }
+          started=1
+          docker run --detach --name "$name" --init \
+            --user "$(id -u):$(id -g)" --network host --dns 127.0.0.1 \
+            --cap-drop ALL --security-opt no-new-privileges --read-only \
+            --tmpfs /tmp:size=64m,mode=1777 --pids-limit 64 \
+            --memory 512m --memory-swap 512m --cpus 1 \
+            --log-opt max-size=1m --log-opt max-file=2 \
+            --mount "type=bind,src=$socket_dir,dst=$socket_dir" \
+            --entrypoint python pamolive-platform:native-test \
+            -m tests.fixtures.rdp_sidecar --server "$socket"
+          ready=0
+          for attempt in $(seq 1 50); do
+            if [ -S "$socket" ] && [ ! -L "$socket" ] && \
+               [ "$(stat -c %u "$socket")" = "$(id -u)" ] && \
+               [ "$(stat -c %a "$socket")" = 600 ]; then
+              ready=1
+              break
+            fi
+            test "$(docker inspect -f '{{.State.Running}}' "$name")" = true || break
+            sleep 0.2
+          done
+          test "$ready" = 1 || { echo 'rdp_sidecar_not_ready' >&2; exit 1; }
+          test "$(docker inspect -f '{{.State.Running}}' "$name")" = true
+          test "$(docker inspect -f '{{.State.Running}}' "$engine")" = true
+          P1G_RDP_SOCKET="$socket" "$RUNNER_TEMP/p1g-venv/bin/python" -I -B \
+            "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/run_lab.py" --rdp
       - name: Retain only typed synthetic public evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -1249,6 +1399,7 @@ jobs:
             ${{ runner.temp }}/p1g-apt-cache-probe-${{ github.run_id }}-${{ github.run_attempt }}.json
             ${{ runner.temp }}/p1g-headless-${{ github.run_id }}-${{ github.run_attempt }}/*.json
             ${{ runner.temp }}/p1g-headless-native-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            ${{ runner.temp }}/p1g-headless-rdp-${{ github.run_id }}-${{ github.run_attempt }}/*.json
             ${{ runner.temp }}/p1g-headless-${{ github.run_id }}-${{ github.run_attempt }}-chrome/**/*.json
             ${{ runner.temp }}/p1g-headless-${{ github.run_id }}-${{ github.run_attempt }}-chrome/frontend/TEST-fixture-public/certificate-before.pgp
             ${{ runner.temp }}/p1g-headless-${{ github.run_id }}-${{ github.run_attempt }}-chrome/frontend/TEST-fixture-public/certificate-revoked.pgp

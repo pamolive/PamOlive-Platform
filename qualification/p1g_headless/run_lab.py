@@ -16,17 +16,33 @@ sys.path.insert(0, str(REPO))
 from qualification.p1g_headless import lab_support as support  # noqa: E402
 
 
-def paths(*, native=False):
+def worker_schema(*, native=False, rdp=False):
+    if rdp:
+        return "pamolive.p1g-rdp-browser-worker/1"
+    return "pamolive.p1g-native-browser-worker/4" if native else "pamolive.p1g-browser-worker/1"
+
+
+def success_state(*, native=False, rdp=False):
+    if rdp:
+        return "OBSERVED_SYNTHETIC_NATIVE_RDP"
+    return (
+        "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
+        if native
+        else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
+    )
+
+
+def paths(*, native=False, rdp=False):
     root = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     name = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
-    suffix = "-native" if native else ""
+    suffix = "-rdp" if rdp else "-native" if native else ""
     return (
         root / ("p1g-private" + suffix + "-" + name),
         root / ("p1g-headless" + suffix + "-" + name),
     )
 
 
-def worker(private, *, native=False):
+def worker(private, *, native=False, rdp=False):
     need = support.need
     row = private.lstat()
     need(
@@ -37,9 +53,7 @@ def worker(private, *, native=False):
         "private_worker_directory",
     )
     value = {
-        "schema": (
-            "pamolive.p1g-native-browser-worker/4" if native else "pamolive.p1g-browser-worker/1"
-        ),
+        "schema": worker_schema(native=native, rdp=rdp),
         "state": "FAILED_OR_UNKNOWN",
         "phase": "TLS_setup",
         "tests": 0,
@@ -72,7 +86,11 @@ def worker(private, *, native=False):
         from qualification.p1g_headless import browser_case
 
         browser_case.TLS.update(tls)
-        if native:
+        if rdp:
+            from qualification.p1g_headless.rdp_browser_case import NativeP1GBrowserRDP
+
+            cases = (NativeP1GBrowserRDP,)
+        elif native:
             from qualification.p1g_headless.native_browser_case import (
                 NativeP1GBrowser,
                 NativeP1GBrowserBindingRevoke,
@@ -98,7 +116,8 @@ def worker(private, *, native=False):
                 cursor.execute("SELECT oid FROM pg_database WHERE datname = %s", ["pamolive_p1g"])
                 original = cursor.fetchone()
                 cursor.execute(
-                    "SELECT oid FROM pg_database WHERE datname = %s", ["test_pamolive_p1g_browser"]
+                    "SELECT oid FROM pg_database WHERE datname = %s",
+                    ["test_pamolive_p1g_browser_rdp" if rdp else "test_pamolive_p1g_browser"],
                 )
                 exists = cursor.fetchone()
             return version, original, exists
@@ -122,7 +141,9 @@ def worker(private, *, native=False):
 
         runner = DiscoverRunner(verbosity=0, interactive=False, keepdb=False)
         runner.test_runner = PrivateRunner
-        value["phase"] = "browser_native_SSH" if native else "browser_increment"
+        value["phase"] = (
+            "browser_native_RDP" if rdp else "browser_native_SSH" if native else "browser_increment"
+        )
         failed = runner.run_tests([f"{case.__module__}.{case.__name__}" for case in cases])
         value.update(browser_case.FACTS)
         value["tests"], value["failures"], value["errors"], value["skips"] = (
@@ -136,7 +157,7 @@ def worker(private, *, native=False):
                 int(line)
                 for _, text in result.failures + result.errors
                 for line in re.findall(
-                    r'(?:native_)?browser_case\.py["\x27], line ([0-9]{1,5})', text
+                    r'(?:native_|rdp_)?browser_case\.py["\x27], line ([0-9]{1,5})', text
                 )
             }
         )
@@ -166,16 +187,19 @@ def worker(private, *, native=False):
                     and value["browser_native_real_clock_lease_expiry_verified"] is True
                 )
             )
+            and (
+                not rdp
+                or (
+                    value["native_RDP_transport_observed"] is True
+                    and value["browser_native_RDP_stop_recording_verified"] is True
+                )
+            )
             and value["live_server_thread_closed"] is True
             and value["fresh_test_database_absent_after_runner"] is True
             and value["base_database_OID_preserved"] is True,
             "increment_not_complete",
         )
-        value["state"] = (
-            "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
-            if native
-            else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
-        )
+        value["state"] = success_state(native=native, rdp=rdp)
     except BaseException as error:
         value["error_class"] = type(error).__name__
         diagnostic = support.chrome_tool_diagnostic(error, phase=value["phase"])
@@ -186,11 +210,7 @@ def worker(private, *, native=False):
         if existing is not None and existing.FACTS["phase"] != "not_started":
             value.update(existing.FACTS)
     support.fresh_write(private / "worker-report.json", json.dumps(value, indent=2).encode())
-    expected_state = (
-        "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
-        if native
-        else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
-    )
+    expected_state = success_state(native=native, rdp=rdp)
     return 0 if value["state"] == expected_state else 42
 
 
@@ -198,18 +218,45 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker", action="store_true")
     parser.add_argument("--native", action="store_true")
+    parser.add_argument("--rdp", action="store_true")
     args = parser.parse_args()
+    support.need(not (args.native and args.rdp), "one_browser_transport_required")
     support.guard(os.environ)
-    if args.native:
+    if args.native or args.rdp:
         support.need(os.environ.get("P1G_NATIVE_DISPOSABLE") == "1", "native_disposable_required")
+    if args.rdp:
+        support.need(os.environ.get("P1G_RDP_DISPOSABLE") == "1", "rdp_disposable_required")
+        expected = (
+            Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+            / (
+                "p1g-rdp-peer-"
+                + os.environ["GITHUB_RUN_ID"]
+                + "-"
+                + os.environ["GITHUB_RUN_ATTEMPT"]
+            )
+            / "peer.sock"
+        )
+        actual = Path(os.environ.get("P1G_RDP_SOCKET", ""))
+        parent = expected.parent.lstat()
+        socket_row = expected.lstat()
+        support.need(
+            actual == expected
+            and stat.S_ISDIR(parent.st_mode)
+            and stat.S_IMODE(parent.st_mode) == 0o700
+            and parent.st_uid == os.getuid()
+            and stat.S_ISSOCK(socket_row.st_mode)
+            and stat.S_IMODE(socket_row.st_mode) == 0o600
+            and socket_row.st_uid == os.getuid(),
+            "private_rdp_socket_required",
+        )
     os.umask(0o077)
-    private, public = paths(native=args.native)
+    private, public = paths(native=args.native, rdp=args.rdp)
     support.need(
         REPO == Path(os.environ["RUNNER_TEMP"]).resolve(strict=True) / "p1g-source",
         "committed_source_directory_required",
     )
     if args.worker:
-        return worker(private, native=args.native)
+        return worker(private, native=args.native, rdp=args.rdp)
     private.mkdir(mode=0o700)
     public.mkdir(mode=0o700)
     worker_home = private / "worker-home"
@@ -227,6 +274,8 @@ def main():
         "P1G_HEAD_REPOSITORY",
         "PAMOLIVE_P1G_DISPOSABLE",
         "P1G_NATIVE_DISPOSABLE",
+        "P1G_RDP_DISPOSABLE",
+        "P1G_RDP_SOCKET",
         "PAMOLIVE_TEST_DATABASE_NAME",
         "DATABASE_URL",
         "RUNNER_TEMP",
@@ -249,7 +298,9 @@ def main():
                 "work_seconds": 600,
                 "cleanup_reserve_seconds": 60,
                 "scope": (
-                    "four_synthetic_browser_WSS_SSH_cases_not_full_P1G"
+                    "one_synthetic_browser_WSS_RDP_case_not_full_P1G"
+                    if args.rdp
+                    else "four_synthetic_browser_WSS_SSH_cases_not_full_P1G"
                     if args.native
                     else "one_synthetic_UI_increment_not_full_P1G"
                 ),
@@ -265,6 +316,7 @@ def main():
                 str(Path(__file__).resolve()),
                 "--worker",
                 *(["--native"] if args.native else []),
+                *(["--rdp"] if args.rdp else []),
             ],
             env=env,
             cwd=str(REPO),
@@ -288,19 +340,9 @@ def main():
             raw = io_helper.read_regular(worker_path, 65536)
             packet = json.loads(raw)
             support.need(
-                packet.get("schema")
-                == (
-                    "pamolive.p1g-native-browser-worker/4"
-                    if args.native
-                    else "pamolive.p1g-browser-worker/1"
-                )
+                packet.get("schema") == worker_schema(native=args.native, rdp=args.rdp)
                 and packet.get("state")
-                in {
-                    "FAILED_OR_UNKNOWN",
-                    "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
-                    if args.native
-                    else "OBSERVED_SYNTHETIC_INCREMENT_ONLY",
-                },
+                in {"FAILED_OR_UNKNOWN", success_state(native=args.native, rdp=args.rdp)},
                 "worker_diagnostic_shape",
             )
             support.fresh_write(public / "worker-data.json", raw)
@@ -315,18 +357,8 @@ def main():
         raw = io_helper.read_regular(private / "worker-report.json", 65536)
         report = json.loads(raw)
         support.need(
-            report.get("schema")
-            == (
-                "pamolive.p1g-native-browser-worker/4"
-                if args.native
-                else "pamolive.p1g-browser-worker/1"
-            )
-            and report.get("state")
-            == (
-                "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
-                if args.native
-                else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
-            )
+            report.get("schema") == worker_schema(native=args.native, rdp=args.rdp)
+            and report.get("state") == success_state(native=args.native, rdp=args.rdp)
             and report.get("tests") == (4 if args.native else 1)
             and report.get("full_P1G_qualified") is False,
             "worker_packet_refused",

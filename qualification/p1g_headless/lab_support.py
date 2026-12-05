@@ -16,6 +16,7 @@ BRANCH = "agent/p1-g-headless"
 EVIDENCE_REVIEW_BRANCH = "agent/p1g-evidence-navigation-main"
 CONVERGENCE_REVIEW_BRANCH = "agent/p1fg-convergence-main"
 NATIVE_FLOW_BRANCH = "agent/p1g-native-browser-flow"
+NATIVE_RDP_BRANCH = "agent/p1g-native-browser-rdp"
 SECURE_PREFIX = Path("/usr/lib/pamolive-ci-browser")
 SECURE_TARGET = SECURE_PREFIX / "opt/google/chrome/chrome"
 BOUNDED_SHA = "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a"
@@ -58,7 +59,8 @@ def guard(env, *, platform=sys.platform, uid=None):
     allowed |= (
         event == "pull_request"
         and env.get("GITHUB_HEAD_REF") in {
-            BRANCH, EVIDENCE_REVIEW_BRANCH, CONVERGENCE_REVIEW_BRANCH, NATIVE_FLOW_BRANCH
+            BRANCH, EVIDENCE_REVIEW_BRANCH, CONVERGENCE_REVIEW_BRANCH,
+            NATIVE_FLOW_BRANCH, NATIVE_RDP_BRANCH,
         }
         and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
     )
@@ -86,8 +88,18 @@ def guard(env, *, platform=sys.platform, uid=None):
         and not url.fragment,
         "loopback_disposable_database_required",
     )
+    rdp_disposable = env.get("P1G_RDP_DISPOSABLE") == "1"
     need(
-        env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser",
+        (
+            rdp_disposable
+            and event == "pull_request"
+            and env.get("GITHUB_HEAD_REF") == NATIVE_RDP_BRANCH
+            and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser_rdp"
+        )
+        or (
+            not rdp_disposable
+            and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser"
+        ),
         "fresh_test_database_required",
     )
 
