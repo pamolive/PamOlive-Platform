@@ -140,7 +140,7 @@ class ASGITLSFixtureTests(SimpleTestCase):
                 self.assertEqual(
                     body,
                     (
-                        Path(__file__).resolve().parents[2]
+                        Path(__file__).resolve().parents[1]
                         / "platform_core/static/platform_core/pam-trust.js"
                     ).read_bytes(),
                 )
