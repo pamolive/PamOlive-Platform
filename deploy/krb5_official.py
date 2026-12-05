@@ -8,11 +8,13 @@ does not claim to attest the builder or independently rerun Debian's tests.
 
 import argparse
 import hashlib
+import io
 import json
 import lzma
 import re
 import shutil
 import subprocess
+import tarfile
 import urllib.request
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -30,6 +32,7 @@ VERSION = "1.21.3-5+deb13u2"
 SECURITY_SIGNER = "5E04A1E3223A19A20706E20F9904613D4CCE68C6"
 PREFIX = "/usr/share/pamolive/krb5-official"
 MANIFEST_PATH = PREFIX + "/inventory.json"
+PACKAGE_PREFIX = PREFIX + "/packages"
 BASE = "https://security.debian.org/debian-security/"
 INDEX_NAME = "main/binary-amd64/Packages.xz"
 KEYRING = Path("/usr/share/keyrings/debian-archive-keyring.gpg")
@@ -201,7 +204,89 @@ def verify_chain_materials(materials, provenance):
     return materials
 
 
-def acquire(proof, package_dir):
+def package_path(name):
+    need(name in RUNTIME, "runtime_package_name")
+    return PACKAGE_PREFIX + "/" + name + "_" + VERSION + "_amd64.deb"
+
+
+def soname_path(name):
+    need(name in RUNTIME, "runtime_package_name")
+    return "/usr/lib/x86_64-linux-gnu/" + legacy.LIBRARIES[name][1]
+
+
+def package_elf(name, raw):
+    """Read one expected ELF from a bounded, authenticated Debian ar archive."""
+    need(name in RUNTIME and 0 < len(raw) <= 2 * 1024**2 and
+         raw.startswith(b"!<arch>\n"), "deb_archive")
+    members = {}
+    cursor = 8
+    while cursor < len(raw):
+        need(cursor + 60 <= len(raw), "deb_header")
+        header = raw[cursor:cursor + 60]
+        need(header[58:] == b"`\n", "deb_header")
+        try:
+            member_name = header[:16].decode("ascii").strip().rstrip("/")
+            size_text = header[48:58].decode("ascii").strip()
+        except UnicodeError as exc:
+            raise OfficialError("deb_header") from exc
+        need(size_text.isdigit() and member_name in
+             {"debian-binary", "control.tar.xz", "data.tar.xz"} and
+             member_name not in members, "deb_member")
+        size = int(size_text)
+        start, end = cursor + 60, cursor + 60 + size
+        need(0 < size <= 2 * 1024**2 and end <= len(raw), "deb_member_size")
+        members[member_name] = raw[start:end]
+        cursor = end + size % 2
+        need(cursor <= len(raw) and (size % 2 == 0 or raw[end:cursor] == b"\n"),
+             "deb_padding")
+    need(set(members) == {"debian-binary", "control.tar.xz", "data.tar.xz"} and
+         members["debian-binary"] == b"2.0\n", "deb_members")
+    filename, soname = legacy.LIBRARIES[name]
+    expected = "./usr/lib/x86_64-linux-gnu/" + filename
+    expected_link = "./usr/lib/x86_64-linux-gnu/" + soname
+    selected = None
+    selected_link = False
+    total = 0
+    count = 0
+    try:
+        with tarfile.open(fileobj=io.BytesIO(members["data.tar.xz"]), mode="r|xz") as stream:
+            for item in stream:
+                count += 1
+                total += item.size
+                need(count <= 512 and total <= 16 * 1024**2 and
+                     0 <= item.size <= 16 * 1024**2, "deb_tar_budget")
+                if item.name == expected_link:
+                    need(not selected_link and item.issym() and item.linkname == filename,
+                         "deb_soname_link")
+                    selected_link = True
+                if item.name != expected:
+                    continue
+                need(selected is None and item.isfile() and
+                     64 <= item.size <= 8 * 1024**2, "deb_elf_member")
+                source = stream.extractfile(item)
+                need(source is not None, "deb_elf_member")
+                selected = source.read(item.size + 1)
+                need(len(selected) == item.size, "deb_elf_member")
+    except (tarfile.TarError, EOFError, lzma.LZMAError, OSError) as exc:
+        raise OfficialError("deb_tar") from exc
+    need(selected is not None and selected_link, "deb_elf_missing")
+    return selected
+
+
+def package_elves(package_bytes, signed_packages):
+    need(set(package_bytes) == set(RUNTIME), "deb_package_set")
+    result = {}
+    for name in RUNTIME:
+        raw = package_bytes[name]
+        record = signed_packages[name]
+        need(len(raw) == record["bytes"] and digest(raw) == record["sha256"],
+             "deb_signed_hash")
+        result[name] = package_elf(name, raw)
+    return result
+
+
+def acquire(proof, package_dir, clock=None):
+    clock = clock or (lambda: datetime.now(UTC))
     need(not proof.exists() and not package_dir.exists(), "fresh_output")
     proof.mkdir(parents=True, mode=0o700)
     package_dir.mkdir(parents=True, mode=0o700)
@@ -219,12 +304,13 @@ def acquire(proof, package_dir):
          len(result.stderr) <= 16384, "gpgv_refused")
     signature_status(result.stdout)
     (proof / "gpgv.status").write_bytes(result.stdout)
-    release = release_fields((proof / "Release").read_bytes(), datetime.now(UTC))
+    release = release_fields((proof / "Release").read_bytes(), clock())
     index = index_identity(release)
     url = BASE + "dists/trixie-security/main/binary-amd64/by-hash/SHA256/" + index["sha256"]
     raw = get(url, index["size"])
     need(len(raw) == index["size"] and digest(raw) == index["sha256"], "index_hash")
     (proof / "Packages.xz").write_bytes(raw)
+    release_fields((proof / "Release").read_bytes(), clock())
     packages = select_packages(raw)
     for name, row in packages.items():
         data = get(BASE + row["filename"], row["bytes"])
@@ -238,6 +324,7 @@ def acquire(proof, package_dir):
                                  "debian-archive-keyring.gpg")},
                   "authentication": "gpgv-live-trixie-security", "build_attestation": False}
     verify_chain(proof, provenance)
+    release_fields((proof / "Release").read_bytes(), clock())
     (proof / "provenance.json").write_text(canonical(provenance) + "\n")
     for path in (*proof.iterdir(), *(package_dir / "runtime").iterdir(),
                  *(package_dir / "sdk").iterdir()):
@@ -275,6 +362,15 @@ def installed(root):
     return packages, libraries
 
 
+def runtime_links(root):
+    directory = legacy.local(root, "/usr/lib/x86_64-linux-gnu")
+    for name in RUNTIME:
+        filename, soname = legacy.LIBRARIES[name]
+        link = directory / soname
+        need(link.is_symlink() and link.readlink().as_posix() == filename,
+             "runtime_soname_link")
+
+
 def validate_manifest(value):
     need(isinstance(value, dict) and set(value) == {
         "schema", "version", "packages", "libraries", "provenance_sha256"
@@ -297,7 +393,8 @@ def validate_manifest(value):
     return value
 
 
-def verify_archive_bytes(manifest, provenance_raw, materials, status_raw, elf_bytes):
+def verify_archive_bytes(manifest, provenance_raw, materials, package_bytes,
+                         status_raw, elf_bytes, link_targets):
     """Recheck an archive's current bytes; no image-provided code is executed."""
     validate_manifest(manifest)
     need(digest(provenance_raw) == manifest["provenance_sha256"], "archive_provenance")
@@ -306,6 +403,7 @@ def verify_archive_bytes(manifest, provenance_raw, materials, status_raw, elf_by
     except (ValueError, UnicodeError) as exc:
         raise OfficialError("archive_provenance") from exc
     verify_chain_materials(materials, provenance)
+    expected_elf = package_elves(package_bytes, provenance["packages"])
     versions = {}
     for row in paragraphs(status_raw):
         name = row.get("Package")
@@ -316,11 +414,16 @@ def verify_archive_bytes(manifest, provenance_raw, materials, status_raw, elf_by
     need(versions == manifest["packages"] == dict.fromkeys(RUNTIME, VERSION),
          "archive_versions")
     need(set(elf_bytes) == {row["path"] for row in manifest["libraries"]}, "archive_elf_set")
+    need(set(link_targets) == {soname_path(name) for name in RUNTIME},
+         "archive_link_set")
     for row in manifest["libraries"]:
         raw = elf_bytes[row["path"]]
         abi = legacy.elf_abi(raw)
         need(digest(raw) == row["sha256"] and all(row[name] == value for name, value in
             abi.items()), "archive_elf")
+        need(raw == expected_elf[row["package"]], "archive_deb_binding")
+        need(link_targets[soname_path(row["package"])] ==
+             legacy.LIBRARIES[row["package"]][0], "archive_soname_link")
     return {"schema": "pamolive.krb5-official-archive.v1", "verified": True,
             "version": VERSION, "libraries": len(RUNTIME), "build_attestation_verified": False}
 
@@ -329,7 +432,15 @@ def inventory(root=Path("/")):
     proof = root / PREFIX.lstrip("/")
     provenance = json.loads(legacy.read_file(root, PREFIX + "/provenance.json", 2 * 1024**2))
     verify_chain(proof, provenance)
+    expected_elf = package_elves({
+        name: legacy.read_file(root, package_path(name), 2 * 1024**2)
+        for name in RUNTIME
+    }, provenance["packages"])
     packages, libraries = installed(root)
+    for row in libraries:
+        need(legacy.read_file(root, row["path"]) == expected_elf[row["package"]],
+             "runtime_deb_binding")
+    runtime_links(root)
     return validate_manifest({
         "schema": INVENTORY_SCHEMA, "version": VERSION, "packages": packages,
         "libraries": libraries,

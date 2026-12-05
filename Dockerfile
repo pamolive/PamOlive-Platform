@@ -32,6 +32,7 @@ FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194
 COPY --from=krb5-official /packages/runtime /tmp/pamolive-krb5-runtime
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends /tmp/pamolive-krb5-runtime/*.deb && rm -r /tmp/pamolive-krb5-runtime && rm -rf /var/lib/apt/lists/*
 COPY --from=krb5-official /usr/share/pamolive/krb5-official /usr/share/pamolive/krb5-official
+COPY --from=krb5-official /packages/runtime/ /usr/share/pamolive/krb5-official/packages/
 COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
 RUN python /tmp/krb5_official.py capture --output /usr/share/pamolive/krb5-official/inventory.json && chmod 0444 /usr/share/pamolive/krb5-official/inventory.json && python /tmp/krb5_official.py verify --output /tmp/krb5-u2-verification.json && chmod 0555 /usr/share/pamolive/krb5-official && rm /tmp/krb5-u2-verification.json /tmp/krb5_official.py /tmp/krb5_inventory.py
 

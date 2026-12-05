@@ -5,6 +5,8 @@ import hashlib
 import io
 import json
 import lzma
+import os
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -22,10 +24,36 @@ from deploy import qualify_image_scan as scan
 from tests.test_krb5_inventory import synthetic_elf
 
 
+def synthetic_deb(name):
+    filename, soname = gate.legacy.LIBRARIES[name]
+    body = io.BytesIO()
+    with tarfile.open(fileobj=body, mode="w:xz") as stream:
+        raw = synthetic_elf(soname, tail=name.encode())
+        member = tarfile.TarInfo("./usr/lib/x86_64-linux-gnu/" + filename)
+        member.size = len(raw)
+        stream.addfile(member, io.BytesIO(raw))
+        link = tarfile.TarInfo("./usr/lib/x86_64-linux-gnu/" + soname)
+        link.type = tarfile.SYMTYPE
+        link.linkname = filename
+        stream.addfile(link)
+
+    def ar_member(member_name, raw):
+        header = (f"{member_name:<16}{0:<12}{0:<6}{0:<6}{100644:<8}"
+                  f"{len(raw):<10}`\n").encode("ascii")
+        assert len(header) == 60
+        return header + raw + (b"\n" if len(raw) % 2 else b"")
+
+    return (b"!<arch>\n" + ar_member("debian-binary", b"2.0\n") +
+            ar_member("control.tar.xz", lzma.compress(b"control")) +
+            ar_member("data.tar.xz", body.getvalue()))
+
+
 def fixture():
     now = datetime.now(UTC).replace(microsecond=0)
+    debs = {name: synthetic_deb(name) for name in gate.RUNTIME}
     rows = []
     for name in gate.ALL:
+        raw = debs.get(name, name.encode())
         rows.append(
             "Package: " + name + "\n"
             "Version: " + gate.VERSION + "\n"
@@ -33,8 +61,8 @@ def fixture():
             "Architecture: amd64\n"
             "Filename: pool/updates/main/k/krb5/" + name + "_" + gate.VERSION
             + "_amd64.deb\n"
-            "Size: 12345\n"
-            "SHA256: " + gate.digest(name.encode()) + "\n"
+            "Size: " + str(len(raw)) + "\n"
+            "SHA256: " + gate.digest(raw) + "\n"
         )
     index = lzma.compress(("\n".join(rows)).encode())
     release = (
@@ -55,16 +83,18 @@ def fixture():
                   "packages": packages,
                   "materials": {name: gate.digest(raw) for name, raw in materials.items()},
                   "authentication": "gpgv-live-trixie-security", "build_attestation": False}
-    return now, materials, provenance
+    return now, materials, provenance, debs
 
 
 def synthetic_image_files():
     """Complete synthetic image bytes for the real read-only archive verifier."""
-    _, materials, provenance = fixture()
+    _, materials, provenance, debs = fixture()
     provenance_raw = (gate.canonical(provenance) + "\n").encode()
     prefix = gate.PREFIX.lstrip("/")
     files = {prefix + "/" + name: raw for name, raw in materials.items()}
     files[prefix + "/provenance.json"] = provenance_raw
+    files.update({gate.package_path(name).lstrip("/"): raw
+                  for name, raw in debs.items()})
     rows = []
     status = []
     for name, (filename, soname) in sorted(gate.legacy.LIBRARIES.items()):
@@ -85,6 +115,11 @@ def synthetic_image_files():
     return files
 
 
+def synthetic_image_links():
+    return {gate.soname_path(name).lstrip("/"): gate.legacy.LIBRARIES[name][0]
+            for name in gate.RUNTIME}
+
+
 class OfficialU2Tests(TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="pamolive-krb5-official-")
@@ -92,10 +127,22 @@ class OfficialU2Tests(TestCase):
         self.root = Path(self.temp.name).resolve()
         self.proof = self.root / gate.PREFIX.lstrip("/")
         self.proof.mkdir(parents=True)
-        self.now, self.materials, self.provenance = fixture()
+        self.now, self.materials, self.provenance, self.debs = fixture()
+        self.links = {"/" + name: target for name, target in
+                      synthetic_image_links().items()}
+        if os.name == "nt":
+            # Windows test runners cannot create Unix symlinks without privilege.
+            # The synthetic Docker archive still tests the exact link target.
+            patcher = patch.object(gate, "runtime_links")
+            patcher.start()
+            self.addCleanup(patcher.stop)
         for name, raw in self.materials.items():
             (self.proof / name).write_bytes(raw)
         (self.proof / "provenance.json").write_text(gate.canonical(self.provenance) + "\n")
+        for name, raw in self.debs.items():
+            target = self.root / gate.package_path(name).lstrip("/")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
 
     def test_signed_index_and_ten_exact_packages_are_required(self):
         self.assertEqual(len(gate.verify_chain(self.proof, self.provenance)), 5)
@@ -131,6 +178,37 @@ class OfficialU2Tests(TestCase):
         with self.assertRaisesRegex(gate.OfficialError, "release_freshness"):
             gate.release_fields(self.materials["Release"], self.now + timedelta(days=2))
         self.assertEqual(len(gate.verify_chain(self.proof, self.provenance)), 5)
+
+    def test_acquisition_expiry_after_index_or_packages_does_not_publish_provenance(self):
+        keyring = self.root / "synthetic-keyring.gpg"
+        keyring.write_bytes(b"synthetic-keyring")
+        package_urls = {gate.BASE + row["filename"]: self.debs.get(name, name.encode())
+                        for name, row in self.provenance["packages"].items()}
+
+        def fake_get(url, _cap):
+            if url.endswith("/InRelease"):
+                return self.materials["InRelease"]
+            if "/by-hash/SHA256/" in url:
+                return self.materials["Packages.xz"]
+            return package_urls[url]
+
+        def fake_gpgv(argv, **_kwargs):
+            Path(argv[argv.index("--output") + 1]).write_bytes(self.materials["Release"])
+            return subprocess.CompletedProcess(argv, 0, self.materials["gpgv.status"], b"")
+
+        late = self.now + timedelta(days=2)
+        for label, timeline in (("index", (self.now, late)),
+                                ("packages", (self.now, self.now, late))):
+            with self.subTest(label=label):
+                proof = self.root / label / "proof"
+                packages = self.root / label / "packages"
+                times = iter(timeline)
+                with patch.object(gate, "KEYRING", keyring), \
+                     patch.object(gate, "get", side_effect=fake_get), \
+                     patch.object(gate.subprocess, "run", side_effect=fake_gpgv):
+                    with self.assertRaisesRegex(gate.OfficialError, "release_freshness"):
+                        gate.acquire(proof, packages, clock=lambda: next(times))
+                self.assertFalse((proof / "provenance.json").exists())
 
     def test_changed_signed_index_or_package_record_is_refused(self):
         index = self.proof / "Packages.xz"
@@ -174,6 +252,8 @@ class OfficialU2Tests(TestCase):
             path = self.root / "usr/lib/x86_64-linux-gnu" / filename
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(synthetic_elf(soname, tail=name.encode()))
+            if os.name != "nt":
+                (path.parent / soname).symlink_to(filename)
             status.append("Package: " + name + "\nStatus: install ok installed\n"
                           "Architecture: amd64\nVersion: " + version + "\n")
         dpkg = self.root / "var/lib/dpkg/status"
@@ -188,8 +268,29 @@ class OfficialU2Tests(TestCase):
         self.assertTrue(gate.verify(self.root)["verified"])
         path = self.root / actual["libraries"][0]["path"].lstrip("/")
         path.write_bytes(path.read_bytes() + b"altered")
-        with self.assertRaisesRegex(gate.OfficialError, "inventory_changed"):
+        with self.assertRaisesRegex(gate.OfficialError, "runtime_deb_binding"):
             gate.verify(self.root)
+
+    def test_signed_deb_hash_and_original_elf_survive_manifest_recapture(self):
+        self.install_synthetic_runtime()
+        original = gate.inventory(self.root)
+        name = original["libraries"][0]["package"]
+        path = self.root / original["libraries"][0]["path"].lstrip("/")
+        replacement = synthetic_elf(gate.legacy.LIBRARIES[name][1], tail=b"attacker")
+        path.write_bytes(replacement)
+        with self.assertRaisesRegex(gate.OfficialError, "runtime_deb_binding"):
+            gate.inventory(self.root)
+        # A malicious builder can recapture an internally consistent manifest.
+        # The signed Debian package still authenticates the original ELF bytes.
+        _, rewritten = gate.installed(self.root)
+        forged = {**original, "libraries": rewritten}
+        (self.proof / "inventory.json").write_text(gate.canonical(forged) + "\n")
+        with self.assertRaisesRegex(gate.OfficialError, "archive_deb_binding"):
+            scan.verify_archive_official_krb5(self.archive())
+        altered_deb = {name: raw for name, raw in self.debs.items()}
+        altered_deb[name] += b"replacement"
+        with self.assertRaisesRegex(gate.OfficialError, "deb_signed_hash"):
+            gate.package_elves(altered_deb, self.provenance["packages"])
 
     def test_u1_runtime_refused_even_when_provenance_claims_u2(self):
         self.install_synthetic_runtime("1.21.3-5+deb13u1")
@@ -209,17 +310,19 @@ class OfficialU2Tests(TestCase):
         status = (self.root / "var/lib/dpkg/status").read_bytes()
         elfs = {row["path"]: (self.root / row["path"].lstrip("/")).read_bytes()
                 for row in manifest["libraries"]}
-        result = gate.verify_archive_bytes(manifest, provenance, self.materials, status, elfs)
+        result = gate.verify_archive_bytes(manifest, provenance, self.materials,
+                                           self.debs, status, elfs, self.links)
         self.assertTrue(result["verified"])
         self.assertFalse(result["build_attestation_verified"])
         with self.assertRaisesRegex(gate.OfficialError, "archive_versions"):
-            gate.verify_archive_bytes(manifest, provenance, self.materials,
+            gate.verify_archive_bytes(manifest, provenance, self.materials, self.debs,
                                       status.replace(gate.VERSION.encode(), b"1.21.3-5+deb13u1"),
-                                      elfs)
+                                      elfs, self.links)
         bad = dict(elfs)
         bad[manifest["libraries"][0]["path"]] += b"altered"
         with self.assertRaisesRegex(gate.OfficialError, "archive_elf"):
-            gate.verify_archive_bytes(manifest, provenance, self.materials, status, bad)
+            gate.verify_archive_bytes(manifest, provenance, self.materials,
+                                      self.debs, status, bad, self.links)
 
     def test_sbom_names_official_debian_source_not_local_backport(self):
         self.install_synthetic_runtime()
@@ -237,18 +340,24 @@ class OfficialU2Tests(TestCase):
         self.assertNotIn("pedigree", source)
         self.assertIn("deb13u2", source["purl"])
 
-    def archive(self, *, change=None, remove=()):
+    def archive(self, *, change=None, remove=(), link_change=None):
         files = {str(path.relative_to(self.root)).replace("\\", "/"): path.read_bytes()
-                 for path in self.root.rglob("*") if path.is_file()}
+                 for path in self.root.rglob("*") if path.is_file() and not path.is_symlink()}
         for name in remove:
             files.pop(name, None)
         files.update(change or {})
+        links = {**synthetic_image_links(), **(link_change or {})}
         layer = io.BytesIO()
         with tarfile.open(fileobj=layer, mode="w") as stream:
             for name, raw in sorted(files.items()):
                 item = tarfile.TarInfo(name)
                 item.size = len(raw)
                 stream.addfile(item, io.BytesIO(raw))
+            for name, target in sorted(links.items()):
+                item = tarfile.TarInfo(name)
+                item.type = tarfile.SYMTYPE
+                item.linkname = target
+                stream.addfile(item)
         layer_raw = layer.getvalue()
         config = json.dumps({"os": "linux", "architecture": "amd64",
                              "rootfs": {"type": "layers", "diff_ids": [
@@ -270,6 +379,16 @@ class OfficialU2Tests(TestCase):
         (self.proof / "inventory.json").write_text(gate.canonical(manifest) + "\n")
         report = scan.verify_archive_official_krb5(self.archive())
         self.assertTrue(report["verified"])
+        name = gate.RUNTIME[0]
+        with self.assertRaisesRegex(gate.OfficialError, "archive_soname_link"):
+            scan.verify_archive_official_krb5(self.archive(link_change={
+                gate.soname_path(name).lstrip("/"): "attacker.so"}))
+        package = gate.package_path(name).lstrip("/")
+        with self.assertRaisesRegex(scan.ScanPolicyError, "krb5_official_archive_changed"):
+            scan.verify_archive_official_krb5(self.archive(remove={package}))
+        with self.assertRaisesRegex(gate.OfficialError, "deb_signed_hash"):
+            scan.verify_archive_official_krb5(self.archive(change={
+                package: self.debs[name] + b"tampered"}))
         with self.assertRaisesRegex(scan.ScanPolicyError, "krb5_official_manifest_missing"):
             scan.verify_archive_official_krb5(self.archive(remove={
                 gate.MANIFEST_PATH.lstrip("/")}))

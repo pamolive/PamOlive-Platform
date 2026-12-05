@@ -632,16 +632,27 @@ def verify_archive_official_krb5(archive):
     names = {krb5_official.MANIFEST_PATH, prefix + "provenance.json",
              "/var/lib/dpkg/status"}
     names.update(prefix + name for name in material_names)
+    names.update(krb5_official.package_path(name) for name in krb5_official.RUNTIME)
     names.update(item["path"] for item in manifest["libraries"])
     facts = archive_facts(archive, [], read_paths=sorted(names))
     require(names == set(facts.captured) and
             facts.captured[krb5_official.MANIFEST_PATH] == raw_manifest and
             hash_file(archive) == before, "krb5_official_archive_changed")
+    links = {}
+    for package in krb5_official.RUNTIME:
+        path = krb5_official.soname_path(package)
+        entry = (facts.entries or {}).get(path)
+        require(entry is not None and entry.get("type") == "symlink",
+                "krb5_official_soname_link")
+        links[path] = entry.get("target")
     proof = krb5_official.verify_archive_bytes(
         manifest, facts.captured[prefix + "provenance.json"],
         {name: facts.captured[prefix + name] for name in material_names},
+        {name: facts.captured[krb5_official.package_path(name)]
+         for name in krb5_official.RUNTIME},
         facts.captured["/var/lib/dpkg/status"],
         {item["path"]: facts.captured[item["path"]] for item in manifest["libraries"]},
+        links,
     )
     return {**proof, "archive_sha256": before,
             "manifest_sha256": hashlib.sha256(raw_manifest).hexdigest(),

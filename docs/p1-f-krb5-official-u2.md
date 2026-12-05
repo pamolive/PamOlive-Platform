@@ -22,6 +22,14 @@ SHA-256 de cet index. Quatre paquets sont installés dans le runtime ; six
 paquets supplémentaires de la même version composent le SDK du builder
 FreeRDP. Les dépendances restent installées par APT authentifié.
 
+Les quatre archives `.deb` runtime exactes (583 300 octets pour la version
+contrôlée) sont conservées dans l'image. Le vérificateur borne leur taille,
+recalcule leur SHA-256 contre l'index signé, lit leur `data.tar.xz` sans
+extraction sur disque et compare **les octets** des quatre ELF versionnés à
+ceux réellement présents dans l'image. Il contrôle aussi les liens SONAME
+finaux, qui doivent viser les fichiers versionnés contenus dans les paquets.
+Une modification d'ELF suivie d'un nouveau manifeste reste ainsi refusée.
+
 L'inventaire `pamolive.krb5-official-inventory.v1` consigne les versions
 `dpkg`, les quatre ELF actifs, leurs SONAME, symboles exportés et empreintes.
 Le vérificateur de l'archive qualifiée relit les octets du manifeste, de
@@ -29,8 +37,9 @@ l'index signé, du statut `dpkg` et des quatre ELF. La CI revérifie aussi la
 signature `InRelease` avec `gpgv` hors de l'image. Le SBOM v2 nomme la source
 et les binaires **officiels Debian**, sans pedigree de backport local.
 
-La fraîcheur `Date <= maintenant < Valid-Until` est exigée pendant
-l'acquisition. Une image historique reste vérifiable après cette fenêtre :
+La fraîcheur `Date <= maintenant < Valid-Until` est exigée après la signature,
+après l'index et juste avant la publication du reçu de provenance. Une image
+historique reste vérifiable après cette fenêtre :
 sa chaîne d'empreintes et sa signature ne changent pas. Une nouvelle version
 ou un changement de dépôt exige une nouvelle revue ; aucun fallback u1 ou
 version flottante n'est prévu.
