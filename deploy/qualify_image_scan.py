@@ -20,10 +20,11 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 try:
-    from deploy import build_recipe, krb5_inventory, qualified_image
+    from deploy import build_recipe, krb5_inventory, krb5_official, qualified_image
 except ModuleNotFoundError:
     import build_recipe
     import krb5_inventory
+    import krb5_official
     import qualified_image
 
 SCHEMA = "pamolive.image-scan-policy.v1"
@@ -618,6 +619,54 @@ def source_coverage(recipe, facts):
             "generated_assets": dict(recipe["generated_assets"])}
 
 
+def verify_archive_official_krb5(archive):
+    """Mandatory read-only proof for the current official Debian u2 image."""
+    before = hash_file(archive)
+    first = archive_facts(archive, [], read_paths=[krb5_official.MANIFEST_PATH])
+    require(krb5_official.MANIFEST_PATH in first.captured, "krb5_official_manifest_missing")
+    raw_manifest = first.captured[krb5_official.MANIFEST_PATH]
+    manifest = krb5_official.validate_manifest(json_bytes(raw_manifest))
+    prefix = krb5_official.PREFIX + "/"
+    material_names = {"InRelease", "Release", "Packages.xz", "gpgv.status",
+                      "debian-archive-keyring.gpg"}
+    names = {krb5_official.MANIFEST_PATH, prefix + "provenance.json",
+             "/var/lib/dpkg/status"}
+    names.update(prefix + name for name in material_names)
+    names.update(krb5_official.package_path(name) for name in krb5_official.RUNTIME)
+    names.update(item["path"] for item in manifest["libraries"])
+    facts = archive_facts(archive, [], read_paths=sorted(names))
+    require(names == set(facts.captured) and
+            facts.captured[krb5_official.MANIFEST_PATH] == raw_manifest and
+            hash_file(archive) == before, "krb5_official_archive_changed")
+    links = {}
+    for package in krb5_official.RUNTIME:
+        path = krb5_official.soname_path(package)
+        entry = (facts.entries or {}).get(path)
+        require(entry is not None and entry.get("type") == "symlink",
+                "krb5_official_soname_link")
+        links[path] = entry.get("target")
+    proof = krb5_official.verify_archive_bytes(
+        manifest, facts.captured[prefix + "provenance.json"],
+        {name: facts.captured[prefix + name] for name in material_names},
+        {name: facts.captured[krb5_official.package_path(name)]
+         for name in krb5_official.RUNTIME},
+        facts.captured["/var/lib/dpkg/status"],
+        {item["path"]: facts.captured[item["path"]] for item in manifest["libraries"]},
+        links,
+    )
+    return {**proof, "archive_sha256": before,
+            "manifest_sha256": hashlib.sha256(raw_manifest).hexdigest(),
+            "layer_diff_ids": facts.layer_digests}
+
+
+def require_official_krb5_policy(policy):
+    # Historical v1 backport decisions remain readable by the pure evaluator,
+    # but cannot authorize a finding on the new official-u2 product image.
+    require(not any(entry.get("disposition") == "fixed_by_backport"
+                    for entry in policy.get("findings", [])),
+            "obsolete_krb5_exception")
+
+
 def verify_archive_backport(archive, recipe, repo):
     """Read current proof bytes as data; never execute an image-provided tool."""
     build_recipe.verify(recipe, repo)
@@ -1016,6 +1065,8 @@ def main(argv=None):
                       if entry.get("disposition") in DISPOSITIONS - {"untriaged"}
                       for condition in entry.get("conditions", [])]
         facts = archive_facts(archive, conditions)
+        official_krb5 = verify_archive_official_krb5(archive)
+        require_official_krb5_policy(policy)
         os_report, compiled, positive, sbom = (read_json(path) for path in (
             args.os_report, args.compiled_report, args.positive_report, args.compiled_sbom))
         compiled_target = compiled["source"]["target"]
@@ -1027,6 +1078,7 @@ def main(argv=None):
         result = qualify(os_report, compiled, positive, sbom, policy,
                          config_id=metadata["image_id"], config_bytes=config, facts=facts,
                          repo=repo, archive=archive)
+        result["krb5_official"] = official_krb5
         require(hash_file(archive) == metadata["archive_sha256"], "archive_changed_during_scan")
         result["input_sha256"] = {name: hash_file(path) for name, path in (
             ("qualified_image", bundle / qualified_image.METADATA), ("archive", archive),
