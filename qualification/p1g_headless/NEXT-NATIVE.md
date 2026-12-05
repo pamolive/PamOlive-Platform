@@ -84,3 +84,23 @@ without guacd or a product image. This is a prerequisite for the browser case,
 not evidence of browser-to-native transport. The existing native relay tests
 remain mandatory in the exact qualified image; when that image is unavailable,
 their skip is reported rather than counted as a pass.
+
+## Second fixture step
+
+`qualification/p1g_headless/asgi_fixture.py` now owns a test-only Uvicorn
+server on one pre-bound `127.0.0.1:0` socket. It wraps the shipped
+`config.asgi.application` with Django's ASGI static-file handler, uses the
+caller's short-lived synthetic TLS leaf, fixes the HTTPS/WSS origin and disables
+proxy-header authority for the direct loopback path. Its context manager
+requires a hostname-verifying trust context, checks a real HTTPS response
+before yielding, enforces TLS 1.2 minimum, and refuses to count forced shutdown
+as clean closure.
+
+`test_asgi_fixture.py` verifies the actual static JavaScript bytes over TLS
+with the expected `pam.example.test` hostname, refuses an untrusted CA and a
+wrong hostname, and exercises WSS handshake denial for an invalid path, wrong
+origin and wrong subprotocol. Four fixture tests use no database or browser and
+never open a PAM session. The current browser case still runs its WSGI server
+and refuses all sockets. A later case must replace that class-level server
+lifetime with this ASGI fixture, then prove a successful browser-created WSS,
+SSH target exchange, stop and recording in the admitted native image.
