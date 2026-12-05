@@ -1,6 +1,8 @@
 """Adversarial committed-context tests; no daemon or real credentials."""
 
+import hashlib
 import io
+import json
 import subprocess
 import tarfile
 import tempfile
@@ -33,6 +35,29 @@ def bundle(extra=()):
 
 
 class BuildContextTests(TestCase):
+    def test_committed_tree_matches_control_and_product_pins(self):
+        root = Path(__file__).resolve().parents[1]
+        if not (root / ".git").exists():
+            self.skipTest("requires the source Git checkout")
+        command = ["git", "-c", "safe.directory=" + root.as_posix(), "-C", str(root)]
+        archive = subprocess.run(
+            [*command, "archive", "--format=tar", "HEAD"],
+            capture_output=True,
+            check=True,
+            timeout=30,
+        ).stdout
+        files = gate.checked_members(archive)
+        committed = {name: raw for name, raw, _ in files}
+        self.assertEqual(hashlib.sha256(committed["Dockerfile"]).hexdigest(), gate.DOCKERFILE_SHA)
+        self.assertEqual(
+            hashlib.sha256(committed[".dockerignore"]).hexdigest(), gate.DOCKERIGNORE_SHA
+        )
+        gate.selection(files)
+        pins = json.loads((root / "deploy/jansson-ci-product-pins.json").read_bytes())
+        for name, expected in pins.items():
+            with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256(committed[name]).hexdigest(), expected)
+
     def test_real_recipe_from_dirty_checkout_cannot_describe_previous_context(self):
         from deploy import build_recipe
         from tests.test_build_recipe import RecipeFixture

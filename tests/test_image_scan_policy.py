@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 from deploy import qualify_image_scan as gate
 from tests import test_krb5_inventory as krbtest
+from tests.test_krb5_official import synthetic_image_files, synthetic_image_links
 
 
 class ImageScanPolicyTests(TestCase):
@@ -392,8 +393,16 @@ class ImageScanPolicyTests(TestCase):
             "org.opencontainers.image.revision": revision,
             "io.pamolive.source.license": "AGPL-3.0-or-later"}}}
         layer = io.BytesIO()
-        with tarfile.open(fileobj=layer, mode="w"):
-            pass
+        with tarfile.open(fileobj=layer, mode="w") as stream:
+            for name, raw in sorted(synthetic_image_files().items()):
+                member = tarfile.TarInfo(name)
+                member.size = len(raw)
+                stream.addfile(member, io.BytesIO(raw))
+            for name, target in sorted(synthetic_image_links().items()):
+                member = tarfile.TarInfo(name)
+                member.type = tarfile.SYMTYPE
+                member.linkname = target
+                stream.addfile(member)
         config["rootfs"] = {"type": "layers", "diff_ids": [
             "sha256:" + hashlib.sha256(layer.getvalue()).hexdigest()]}
         self.config = gate.canonical(config).encode()
