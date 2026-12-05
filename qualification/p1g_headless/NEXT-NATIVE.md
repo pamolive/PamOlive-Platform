@@ -73,3 +73,14 @@ No such case, image allocation, native process, browser, SQL or artifact was run
 in this preparation. The next prerequisite is the explicit execution-context/
 sandbox decision above, followed by this narrow fixture-lifetime extraction;
 there is no new product route or new service/ADR required to invent authority.
+
+## First fixture step
+
+The loopback AsyncSSH target now has a test-only lifetime in
+`tests/fixtures/synthetic_ssh_peer.py`. The existing native relay test uses the
+same target, and `tests/test_synthetic_ssh_peer.py` exercises its real password
+authentication, pinned host key, fixed terminal sentinel and owned shutdown
+without guacd or a product image. This is a prerequisite for the browser case,
+not evidence of browser-to-native transport. The existing native relay tests
+remain mandatory in the exact qualified image; when that image is unavailable,
+their skip is reported rather than counted as a pass.
