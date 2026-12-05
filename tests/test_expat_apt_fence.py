@@ -253,6 +253,11 @@ class FenceTests(unittest.TestCase):
         )
         with (
             patch.object(f.sys, "argv", args),
+            patch.object(
+                f.sys, "flags",
+                change.get("flags", SimpleNamespace(isolated=1, no_site=1)),
+            ),
+            patch.object(f.sys, "dont_write_bytecode", change.get("bytecode", True)),
             patch.dict(vars(f), {"CAPTURED_HELPER_SHA": helper}),
             patch.object(f, "captured_file", side_effect=capture),
             patch.object(f.os, "stat", return_value=py_row),
@@ -285,7 +290,14 @@ class FenceTests(unittest.TestCase):
         self.assertIn(("close", 3), events)
 
     def test_69_main_refuses_mutated_config_noFDexec_and_postpath_swap(self):
-        for changed in ({"config": b"PRIVATE"}, {"noFD": True}, {"postrow": row(999)}):
+        for changed in (
+            {"config": b"PRIVATE"},
+            {"noFD": True},
+            {"postrow": row(999)},
+            {"flags": SimpleNamespace(isolated=0, no_site=1)},
+            {"flags": SimpleNamespace(isolated=1, no_site=0)},
+            {"bytecode": False},
+        ):
             events, written = self.main_model(changed)
             self.assertFalse(any(isinstance(e, tuple) and e[0] == "execFD" for e in events))
             self.assertEqual(written, [])
