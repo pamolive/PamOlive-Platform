@@ -15,6 +15,7 @@ import stat
 import subprocess
 import tempfile
 import zipfile
+from contextlib import contextmanager
 from email.parser import Parser
 from pathlib import Path, PurePosixPath
 
@@ -23,6 +24,7 @@ from qualification.gcc_102010.standard_runner_candidate import (
     PACKAGES,
     SOURCE_HASHES,
     VERSION,
+    valid_source_field,
 )
 
 MAX_REPORT = 4 * 1024 * 1024
@@ -280,7 +282,7 @@ def verify(root: Path, expected_revision: str) -> dict:
         require(
             fields == item.get("fields")
             and fields[:3] == [name, VERSION, "amd64"]
-            and fields[3] in {"gcc-14", f"gcc-14 ({VERSION})"},
+            and valid_source_field(name, fields[3]),
             f"package_control:{name}",
         )
         packages.append({"name": name, "sha256": checksum, "size": size, "depends": fields[4]})
@@ -298,7 +300,8 @@ def verify(root: Path, expected_revision: str) -> dict:
     }
 
 
-def verify_archive(archive: Path, expected_sha256: str, expected_revision: str) -> dict:
+@contextmanager
+def verified_extract(archive: Path, expected_sha256: str, expected_revision: str):
     with tempfile.TemporaryDirectory(prefix="pamolive-gcc-recheck-") as temporary:
         private = Path(temporary)
         copy_archive(archive, private / "candidate.zip", expected_sha256)
@@ -306,8 +309,13 @@ def verify_archive(archive: Path, expected_sha256: str, expected_revision: str) 
         extracted.mkdir(mode=0o700)
         extract_required(private / "candidate.zip", extracted)
         result = verify(extracted, expected_revision)
-    result["github_archive_sha256"] = expected_sha256
-    return result
+        result["github_archive_sha256"] = expected_sha256
+        yield extracted, result
+
+
+def verify_archive(archive: Path, expected_sha256: str, expected_revision: str) -> dict:
+    with verified_extract(archive, expected_sha256, expected_revision) as (_, result):
+        return result
 
 
 def main() -> None:

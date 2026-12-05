@@ -56,6 +56,13 @@ PACKAGES = (
     "libubsan1",
 )
 VERSION = "14.2.0-19+pamolive1"
+
+
+def valid_source_field(package: str, source: str) -> bool:
+    # Debian omits Source when a binary package shares its source package name.
+    return source in {"gcc-14", f"gcc-14 ({VERSION})"} or (package == "gcc-14" and source == "")
+
+
 GIB = 1024**3
 MAX_LOG = GIB
 MAX_TEST_ARCHIVE = 512 * 1024 * 1024
@@ -460,7 +467,7 @@ def collect(work: Path, evidence: Path, build: dict) -> dict:
         and all(
             len(p["fields"]) == 5
             and p["fields"][:3] == [p["name"], VERSION, "amd64"]
-            and p["fields"][3] in {"gcc-14", f"gcc-14 ({VERSION})"}
+            and valid_source_field(p["name"], p["fields"][3])
             for p in packages
         )
     )

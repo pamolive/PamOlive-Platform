@@ -31,7 +31,13 @@ class CandidateArtifactTests(unittest.TestCase):
             path.write_bytes(f"synthetic:{name}".encode("ascii"))
             sha = hashlib.sha256(path.read_bytes()).hexdigest()
             size = path.stat().st_size
-            fields = [name, verifier.VERSION, "amd64", "gcc-14", "gcc-14-base"]
+            fields = [
+                name,
+                verifier.VERSION,
+                "amd64",
+                "" if name == "gcc-14" else "gcc-14",
+                "gcc-14-base",
+            ]
             packages.append(
                 {"name": name, "path": path.name, "sha256": sha, "size": size, "fields": fields}
             )
@@ -89,7 +95,7 @@ class CandidateArtifactTests(unittest.TestCase):
             "Package": package,
             "Version": verifier.VERSION,
             "Architecture": "amd64",
-            "Source": "gcc-14",
+            "Source": "" if package == "gcc-14" else "gcc-14",
             "Depends": "gcc-14-base",
         }[name]
 

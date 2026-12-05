@@ -62,7 +62,13 @@ estimée depuis l'index Trixie amd64. Le total conservé est plafonné à 128 Mi
 Il vérifie leur version,
 l'architecture, la source, les dépendances déclarées, les `.buildinfo` et les
 `.changes`. Cette vérification ne prouve pas encore la fermeture installable
-des dépendances : `dependency_closure_verified` reste faux. Seul le répertoire
+des dépendances : `dependency_closure_verified` reste faux.
+Le champ `Source` peut être absent dans le contrôle du binaire `gcc-14`, car il
+porte le même nom que son paquet source Debian ; cette seule omission est
+acceptée. Elle ne modifie aucun contrôle de version, d'architecture ou de
+SHA-256 et n'est pas acceptée pour les autres binaires.
+
+Seul le répertoire
 de preuves, non monté dans le conteneur, est publié ; les résultats bruts du
 build ne sont jamais repris par des globs d'upload. Le rapport et
 les journaux restent disponibles même après échec.
@@ -105,6 +111,32 @@ recopiée depuis le ZIP lui-même ne prouve aucune authenticité. Son champ
 `installable_closure_verified` reste faux : une installation APT des 22
 paquets dans Trixie isolé et un contrôle de toutes les versions installées
 sont encore requis. Il ne valide pas les suites GCC ni l'image produit.
+
+Le laboratoire dispose également d'une étape APT isolée, déclenchée uniquement
+par l'ajout d'un `qualification/gcc_102010/closure-request.json` contenant les
+trois champs `run_id`, `artifact_id` et `head_sha` du run **achevé avec succès**.
+Le workflow `gcc-102010-isolated-apt-closure.yml` lit ces identifiants depuis
+l'API GitHub, vérifie le dépôt, la branche, le SHA, le résultat, l'identité de
+l'artefact et son digest, puis télécharge le ZIP brut. Le vérificateur conserve
+une copie privée de ce ZIP, contrôle les 22 paquets et leurs empreintes contre
+`.changes`/`.buildinfo`, puis transmet exactement ces fichiers au build Docker.
+Le jeton GitHub n'est présent que dans l'étape de téléchargement.
+
+La première étape Docker télécharge les dépendances depuis l'index APT signé de
+Trixie sans installer les paquets candidats. La seconde étape installe ces
+paquets avec `RUN --network=none`, `--no-download` et `--no-remove`, puis
+exécute `dpkg --audit` et `apt-get check`. L'état brut `dpkg` est ensuite lu
+depuis l'image arrêtée et vérifié par le code de l'hôte, hors de portée des
+scripts `postinst`. Le reçu final lie le digest GitHub, le SHA du run, les empreintes des
+22 paquets, le SHA de l'état `dpkg`, l'ID de l'image isolée et les empreintes du
+Dockerfile et du vérificateur. Il établit uniquement que la fermeture de
+dépendances est installable dans ce conteneur éphémère. Les scripts Debian des
+paquets s'exécutent comme root dans ce conteneur sans réseau ; le noyau et le
+daemon Docker du runner restent dans la frontière de confiance du laboratoire.
+L'index APT signé est celui disponible au moment de ce test, non un snapshot
+immuable. Les tests GCC, l'ABI, les consommateurs natifs, le scan de l'image
+PamOlive et l'autorité de publication restent tous faux. Le résultat ne permet
+pas à lui seul de résoudre le blocage de la PR #104.
 
 `package_build_completed=true` signifie seulement que les 22 paquets ont passé
 les contrôles de structure et d'empreinte du laboratoire. Le workflow peut être

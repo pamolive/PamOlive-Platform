@@ -141,6 +141,24 @@ class CandidateEvidenceTests(unittest.TestCase):
         }
         return values[args[3]]
 
+    def test_debian_source_omission_is_allowed_only_for_source_named_binary(self):
+        self.assertTrue(candidate.valid_source_field("gcc-14", ""))
+        self.assertFalse(candidate.valid_source_field("libatomic1", ""))
+        self.assertFalse(candidate.valid_source_field("gcc-14", "other"))
+        original = self.fields
+
+        def omitted_source(args, **kwargs):
+            if Path(args[2]).name.startswith("gcc-14_") and args[3] == "Source":
+                return ""
+            return original(args, **kwargs)
+
+        self.collect_count += 1
+        self.evidence = Path(self.temporary.name) / f"evidence-{self.collect_count}"
+        self.evidence.mkdir()
+        with patch.object(candidate, "run", side_effect=omitted_source):
+            result = candidate.collect(self.work, self.evidence, self.build)
+        self.assertTrue(result["package_build_completed"], result)
+
     def collect(self):
         self.collect_count += 1
         self.evidence = Path(self.temporary.name) / f"evidence-{self.collect_count}"
