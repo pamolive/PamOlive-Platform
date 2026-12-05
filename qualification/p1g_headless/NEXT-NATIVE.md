@@ -1,6 +1,6 @@
 # Concrete next raccord — full P1-G remains the objective
 
-## Browser to native SSH candidate (not yet qualified)
+## Observed browser to native SSH increment (full P1-G remains open)
 
 `NativeP1GBrowser` now reuses the real login, WebAuthn, request and two-vote
 browser path, creates an endpoint pinned to a disposable loopback SSH server,
@@ -11,14 +11,15 @@ credential and generated host key exist only in the synthetic test fixture.
 The CI job builds the sealed production image at the same commit, runs its
 guacd binary as a constrained sidecar, and retains only typed public JSON.
 
-The sidecar currently uses Docker host networking so that its loopback listener
-is reachable by the test broker. Its configuration binds guacd to 127.0.0.1 and
-the endpoint allowlist names only the prebound synthetic SSH port. Host
-networking is not an egress firewall; this candidate must not be described as
-network-isolated from all non-fixture destinations. A clean CI browser result
-is required before claiming that the native path works. This single SSH case
-does not qualify RDP, lease expiry, live identity revocation, or the full P1-G
-demonstrator.
+The browser stop case succeeded in disposable PostgreSQL CI on PR #114, run
+`47555780355`: one native browser test, no failure or skip. The new
+endpoint-disable case requires its own CI result before it can be counted. The
+sidecar uses Docker host networking so that its loopback listener is reachable
+by the test broker. Its configuration binds guacd to 127.0.0.1 and the endpoint
+allowlist names only the prebound synthetic SSH port. Host networking is not an
+egress firewall; this test must not be described as isolated from all
+non-fixture destinations. These SSH cases do not qualify browser RDP,
+real-clock lease expiry, live identity-binding revocation, or full P1-G.
 
 The present test is one increment, not a substitute for full P1-G. It has two
 separate subjects: a browser-created PAM intention with two genuine UI votes;
@@ -122,10 +123,10 @@ with the expected `pam.example.test` hostname, refuses an untrusted CA and a
 wrong hostname, and exercises WSS handshake denial for an invalid path, wrong
 origin and wrong subprotocol. Six fixture tests use no database or browser and
 are discovered by the repository's default Django suite from `tests/`; they
-never open a PAM session. The current browser case still runs its WSGI server
-and refuses all sockets. A later case must replace that class-level server
-lifetime with this ASGI fixture, then prove a successful browser-created WSS,
-SSH target exchange, stop and recording in the admitted native image.
+never open a PAM session. The original non-session browser case still runs its
+WSGI server and refuses all sockets. The native browser class uses this ASGI
+fixture and proved browser-created WSS, SSH exchange, stop and recording in CI.
+Its endpoint-disable variant must establish its own result.
 
 ## Third fixture step
 
@@ -135,8 +136,8 @@ count even if shutdown fails. The ASGI handler runs ORM work in executor threads
 so this adapter refuses borrowed SQLite in-memory connections; its database-backed
 login smoke test must run against isolated PostgreSQL (or file-backed SQLite).
 Local in-memory SQLite runs explicitly skip that one lifecycle test while still
-running the transport, TLS and cleanup guards. The adapter does not yet prove
-an approved browser WSS session, native SSH exchange or recording.
+running the transport, TLS and cleanup guards. The later browser case supplied
+approved WSS, SSH and recording evidence on PostgreSQL.
 
 ## Fourth fixture step
 
@@ -151,5 +152,6 @@ credentials are synthetic.
 
 The fixture treats a stuck `create_server()` or a task ignoring cancellation as
 an error. A daemon thread can still survive an arbitrary Python/AsyncSSH hang;
-this is not a hard process-containment guarantee. The actual browser-to-WSS-to-
-SSH case and its isolated CI sidecar remain to be implemented and observed.
+this is not a hard process-containment guarantee. The browser-to-WSS-to-SSH
+case and its CI sidecar have been observed; the endpoint-disable browser case
+is the next independent closure claim to verify.

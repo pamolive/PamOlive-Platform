@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from platform_core.audit import verify_chain
 from platform_core.authorization import recent_authentication
+from platform_core.models import AuditEvent
 from platform_modules.pam.models import RelayConnection, SessionEndpoint
 from platform_modules.pam.recordings import issue_recording_grant, recording_page
 from platform_modules.pam.sessions import browser_hash
@@ -29,6 +30,8 @@ def unexpected_socket_pattern(port):
 
 class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
     """Keep the existing UI ceremonies; replace only target and transport."""
+
+    termination_mode = "operator_stop"
 
     @classmethod
     def setUpClass(cls):
@@ -179,14 +182,44 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
             self.fail("native_SSH_echo_not_observed_in_browser_capture")
         self.assertFalse(sockets[0]["leak"])
 
-        # A second tab stops the still-open session; pagehide must not cause it.
-        stopper = page.context.new_page()
-        self.goto(stopper, "pam-connection", connection_id)
-        stop = stopper.locator(
-            'form[action="' + reverse("pam-stop", args=[connection_id]) + '"]'
-        )
-        with stopper.expect_navigation(wait_until="domcontentloaded", timeout=15000):
-            stop.locator("button").click()
+        self.assertFalse(sockets[0]["closed"])
+        self.assertFalse(self.target.lost.is_set())
+        if self.termination_mode == "operator_stop":
+            # A second tab stops the still-open session; pagehide must not cause it.
+            stopper = page.context.new_page()
+            self.goto(stopper, "pam-connection", connection_id)
+            stop = stopper.locator(
+                'form[action="' + reverse("pam-stop", args=[connection_id]) + '"]'
+            )
+            with stopper.expect_navigation(wait_until="domcontentloaded", timeout=15000):
+                stop.locator("button").click()
+        else:
+            self.assertEqual(self.termination_mode, "endpoint_disable")
+            # A distinct administrator uses the shipped browser form while the
+            # operator's WSS and native SSH connection are still active.
+            _, admin_page = self.login(browser, self.admin, self.org)
+            self.goto(admin_page, "pam-endpoint-edit", self.endpoint.pk)
+            disable = admin_page.locator(
+                'form[action="'
+                + reverse("pam-endpoint-action", args=[self.endpoint.pk, "disable"])
+                + '"]'
+            )
+            with admin_page.expect_navigation(wait_until="domcontentloaded", timeout=15000):
+                disable.locator("button").click()
+            self.visible(admin_page, "État de la cible mis à jour.")
+
+            def verify_disable():
+                self.assertFalse(SessionEndpoint.objects.get(pk=self.endpoint.pk).enabled)
+                event = AuditEvent.objects.filter(
+                    organization=self.org,
+                    action="pam.endpoint.activation.v1",
+                    object_id=str(self.endpoint.pk),
+                ).order_by("-id").first()
+                self.assertIsNotNone(event)
+                self.assertEqual(event.actor_id, self.admin.pk)
+                self.assertEqual(event.summary, "Cible active : False")
+
+            self.db(verify_disable)
         self.assertTrue(self.target_owner.wait("lost", timeout=10))
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline and not sockets[0]["closed"]:
@@ -203,9 +236,19 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
 
         def verify_recording():
             item = RelayConnection.objects.get(pk=connection_id)
-            self.assertEqual(item.end_reason, "stop_requested")
-            self.assertEqual(item.status, "ended")
-            self.assertIsNotNone(item.stop_requested_at)
+            self.assertEqual(
+                item.end_reason,
+                "stop_requested"
+                if self.termination_mode == "operator_stop"
+                else "authority_lost",
+            )
+            self.assertEqual(
+                item.status, "ended" if self.termination_mode == "operator_stop" else "failed"
+            )
+            if self.termination_mode == "operator_stop":
+                self.assertIsNotNone(item.stop_requested_at)
+            else:
+                self.assertIsNone(item.stop_requested_at)
             self.assertIsNotNone(item.ended_at)
             self.assertEqual(item.ticket_hash, "")
             self.assertFalse(item.recording_complete)
@@ -232,5 +275,17 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
         self.db(verify_recording)
         self.assertFalse(sockets[0]["leak"])
         FACTS["native_PAM_transport_observed"] = True
-        FACTS["browser_native_stop_and_recording_verified"] = True
-        FACTS["observed_UI_phases"].append("browser_WSS_SSH_roundtrip_stop_capture")
+        if self.termination_mode == "operator_stop":
+            FACTS["browser_native_stop_and_recording_verified"] = True
+            FACTS["observed_UI_phases"].append("browser_WSS_SSH_roundtrip_stop_capture")
+        else:
+            FACTS["browser_native_endpoint_disable_verified"] = True
+            FACTS["observed_UI_phases"].append(
+                "browser_admin_endpoint_disable_cuts_live_WSS_SSH"
+            )
+
+
+class NativeP1GBrowserEndpointDisable(NativeP1GBrowser):
+    """A different browser administrator revokes an active native SSH target."""
+
+    termination_mode = "endpoint_disable"

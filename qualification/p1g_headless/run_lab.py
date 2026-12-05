@@ -38,7 +38,7 @@ def worker(private, *, native=False):
     )
     value = {
         "schema": (
-            "pamolive.p1g-native-browser-worker/1"
+            "pamolive.p1g-native-browser-worker/2"
             if native
             else "pamolive.p1g-browser-worker/1"
         ),
@@ -75,11 +75,14 @@ def worker(private, *, native=False):
 
         browser_case.TLS.update(tls)
         if native:
-            from qualification.p1g_headless.native_browser_case import NativeP1GBrowser
+            from qualification.p1g_headless.native_browser_case import (
+                NativeP1GBrowser,
+                NativeP1GBrowserEndpointDisable,
+            )
 
-            case = NativeP1GBrowser
+            cases = (NativeP1GBrowser, NativeP1GBrowserEndpointDisable)
         else:
-            case = browser_case.P1GBrowser
+            cases = (browser_case.P1GBrowser,)
         value["phase"] = "fresh_PostgreSQL_precondition"
         connection = connections["default"]
 
@@ -115,7 +118,7 @@ def worker(private, *, native=False):
         runner = DiscoverRunner(verbosity=0, interactive=False, keepdb=False)
         runner.test_runner = PrivateRunner
         value["phase"] = "browser_native_SSH" if native else "browser_increment"
-        failed = runner.run_tests([f"{case.__module__}.{case.__name__}"])
+        failed = runner.run_tests([f"{case.__module__}.{case.__name__}" for case in cases])
         value.update(browser_case.FACTS)
         value["tests"], value["failures"], value["errors"], value["skips"] = (
             result.testsRun,
@@ -139,10 +142,12 @@ def worker(private, *, native=False):
         value["fresh_test_database_absent_after_runner"] = after[2] is None
         value["base_database_OID_preserved"] = before[1] == after[1]
         value["TLS"] = {"CA_DER_SHA256": tls["CA_DER_SHA256"], "NSS_commands": tls["NSS_commands"]}
-        value["live_server_thread_closed"] = not case.server_thread.is_alive()
+        value["live_server_thread_closed"] = all(
+            not case.server_thread.is_alive() for case in cases
+        )
         need(
             failed == 0
-            and value["tests"] == 1
+            and value["tests"] == len(cases)
             and not value["skips"]
             and value["SDK_cleanup_completed"] is True
             and value["browser_E2E_executed"] is True
@@ -151,6 +156,7 @@ def worker(private, *, native=False):
                 or (
                     value["native_PAM_transport_observed"] is True
                     and value["browser_native_stop_and_recording_verified"] is True
+                    and value["browser_native_endpoint_disable_verified"] is True
                 )
             )
             and value["live_server_thread_closed"] is True
@@ -159,7 +165,9 @@ def worker(private, *, native=False):
             "increment_not_complete",
         )
         value["state"] = (
-            "OBSERVED_SYNTHETIC_NATIVE_SSH" if native else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
+            "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATION"
+            if native
+            else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
         )
     except BaseException as error:
         value["error_class"] = type(error).__name__
@@ -172,7 +180,9 @@ def worker(private, *, native=False):
             value.update(existing.FACTS)
     support.fresh_write(private / "worker-report.json", json.dumps(value, indent=2).encode())
     expected_state = (
-        "OBSERVED_SYNTHETIC_NATIVE_SSH" if native else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
+        "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATION"
+        if native
+        else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
     )
     return 0 if value["state"] == expected_state else 42
 
@@ -232,7 +242,7 @@ def main():
                 "work_seconds": 600,
                 "cleanup_reserve_seconds": 60,
                 "scope": (
-                    "one_synthetic_browser_WSS_SSH_increment_not_full_P1G"
+                    "two_synthetic_browser_WSS_SSH_cases_not_full_P1G"
                     if args.native
                     else "one_synthetic_UI_increment_not_full_P1G"
                 ),
@@ -272,14 +282,14 @@ def main():
             packet = json.loads(raw)
             support.need(
                 packet.get("schema") == (
-                    "pamolive.p1g-native-browser-worker/1"
+                    "pamolive.p1g-native-browser-worker/2"
                     if args.native
                     else "pamolive.p1g-browser-worker/1"
                 )
                 and packet.get("state")
                 in {
                     "FAILED_OR_UNKNOWN",
-                    "OBSERVED_SYNTHETIC_NATIVE_SSH"
+                    "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATION"
                     if args.native
                     else "OBSERVED_SYNTHETIC_INCREMENT_ONLY",
                 },
@@ -298,16 +308,16 @@ def main():
         report = json.loads(raw)
         support.need(
             report.get("schema") == (
-                "pamolive.p1g-native-browser-worker/1"
+                "pamolive.p1g-native-browser-worker/2"
                 if args.native
                 else "pamolive.p1g-browser-worker/1"
             )
             and report.get("state") == (
-                "OBSERVED_SYNTHETIC_NATIVE_SSH"
+                "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATION"
                 if args.native
                 else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
             )
-            and report.get("tests") == 1
+            and report.get("tests") == (2 if args.native else 1)
             and report.get("full_P1G_qualified") is False,
             "worker_packet_refused",
         )
