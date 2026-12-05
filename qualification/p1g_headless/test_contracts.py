@@ -426,6 +426,7 @@ class Contracts(unittest.TestCase):
         self.assertNotIn("--no-sandbox", body)
         self.assertNotIn("ignore_https_errors=True", body)
         self.assertNotIn("force_login", body)
+        self.assertNotIn("DJANGO_ALLOW_ASYNC_UNSAFE", body)
         self.assertNotIn("storage_state=", body)
         self.assertNotIn('session["mfa_verified_at"]', body)
         self.assertIn("WebAuthn.addVirtualAuthenticator", body)
