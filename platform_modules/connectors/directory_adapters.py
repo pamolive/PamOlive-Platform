@@ -323,7 +323,7 @@ def _graph_next_target(destination, page, *, path, select):
         if (
             new.scheme != origin.scheme
             or new.hostname != origin.hostname
-            or (new.port or 443) != origin.port
+            or (new.port if new.port is not None else 443) != origin.port
             or new.path != path
             or new.fragment
             or new.username is not None
