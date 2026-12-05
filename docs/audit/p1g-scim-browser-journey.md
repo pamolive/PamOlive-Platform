@@ -46,10 +46,44 @@ une requête HTTPS normale, un corps HTTP volontairement incomplet, une poignée
 TLS inachevée et un handler suspendu après la réponse. Le test du client lent
 exige une fermeture effective : un simple délai d'attente ne suffit pas.
 
-Le scénario ne prouve ni un fournisseur SCIM réel, ni la création ou la
+Le premier scénario ne prouve ni un fournisseur SCIM réel, ni la création ou la
 désactivation d'un compte, ni une personne humaine ou un MFA matériel. Il ne
 qualifie pas P1-G dans son ensemble, l'image Docker, le NAS ou la production.
 La préparation des politiques et correspondances utilise le client HTTP Django
 de la fixture, sans geste Chromium ; cette limite doit rester visible dans le
 rapport du run. Les résultats exacts sont ceux de la CI du SHA de code, à
 consigner seulement après exécution.
+
+## Incrément suivant : arrivée et départ d'un compte absent
+
+Le second cas repart d'un compte **absent** du pair HTTPS et sans
+`AccountBinding` préparé. La demande et les deux votes passent par le
+navigateur. Un administrateur avec MFA récente ouvre ensuite la page de
+création SCIM, prévisualise la destination, confirme le périmètre et suit le
+travail dans la page de détail. Une signature de prévisualisation modifiée
+est refusée avant tout POST. Le worker réserve un seul POST, crée le compte
+désactivé, le relit par nom, référence externe et identifiant distant, puis
+scelle les preuves de demande, réservation et confirmation inactive.
+
+Le test arrête le worker entre chaque effet : le groupe est confirmé pendant
+que le compte reste désactivé ; une activation séparée n'est acceptée
+qu'ensuite. Le départ est déclenché depuis la page de l'identité. Le compte
+reste observable comme actif sur le pair avant le worker de retrait, puis la
+désactivation et la suppression du groupe sont confirmées par relecture.
+Le compteur POST reste à un. Une observation V8 distincte atteste seulement
+la réception des faits déclarés par le collecteur synthétique.
+
+La fixture de création est distincte de celle du compte préexistant. Elle
+limite les routes, les corps, les connexions et le nombre de requêtes ; les
+filtres de recherche sont masqués dans les diagnostics. Les tests de socket
+couvrent notamment le refus d'un homonyme, la réponse POST perdue sans
+second POST et un PATCH ignoré. Le reçu de laboratoire passe en version 2
+pour exiger les deux parcours SCIM. Les tests navigateur ne remplacent pas
+les tests PostgreSQL de concurrence, de changement de destination ni les
+scénarios de réponse incertaine déjà présents dans la suite produit.
+
+Le compte local et la configuration du connecteur sont préparés par la
+fixture administrative avant le navigateur. Ce cas ne prouve ni une
+création d'identité locale entièrement pilotée par l'interface, ni la
+compatibilité d'un fournisseur SCIM réel, ni un accès effectif à une
+application tierce.

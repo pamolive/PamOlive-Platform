@@ -18,7 +18,7 @@ from qualification.p1g_headless import lab_support as support  # noqa: E402
 
 def worker_schema(*, native=False, rdp=False, scim=False):
     if scim:
-        return "pamolive.p1g-scim-browser-worker/1"
+        return "pamolive.p1g-scim-browser-worker/2"
     if rdp:
         return "pamolive.p1g-rdp-browser-worker/1"
     return "pamolive.p1g-native-browser-worker/4" if native else "pamolive.p1g-browser-worker/1"
@@ -26,7 +26,7 @@ def worker_schema(*, native=False, rdp=False, scim=False):
 
 def success_state(*, native=False, rdp=False, scim=False):
     if scim:
-        return "OBSERVED_SYNTHETIC_SCIM_BROWSER_JOURNEY"
+        return "OBSERVED_SYNTHETIC_SCIM_BROWSER_JOURNEYS"
     if rdp:
         return "OBSERVED_SYNTHETIC_NATIVE_RDP"
     return (
@@ -40,6 +40,21 @@ def scim_facts_complete(value):
     return (
         value.get("single_intent_end_to_end") is True
         and value.get("synthetic_SCIM_add_remove_confirmed") is True
+        and value.get("synthetic_SCIM_joiner_leaver_confirmed") is True
+    )
+
+
+def expected_tests(*, native=False, rdp=False, scim=False):
+    return 4 if native else 2 if scim else 1
+
+
+def admitted_report(report, *, native=False, rdp=False, scim=False):
+    return (
+        isinstance(report, dict)
+        and report.get("schema") == worker_schema(native=native, rdp=rdp, scim=scim)
+        and report.get("state") == success_state(native=native, rdp=rdp, scim=scim)
+        and report.get("tests") == expected_tests(native=native, rdp=rdp, scim=scim)
+        and report.get("full_P1G_qualified") is False
     )
 
 
@@ -99,8 +114,9 @@ def worker(private, *, native=False, rdp=False, scim=False):
         browser_case.TLS.update(tls)
         if scim:
             from qualification.p1g_headless.scim_browser_case import P1GBrowserSCIM
+            from qualification.p1g_headless.scim_joiner_browser_case import P1GBrowserScimJoiner
 
-            cases = (P1GBrowserSCIM,)
+            cases = (P1GBrowserSCIM, P1GBrowserScimJoiner)
         elif rdp:
             from qualification.p1g_headless.rdp_browser_case import NativeP1GBrowserRDP
 
@@ -184,7 +200,9 @@ def worker(private, *, native=False, rdp=False, scim=False):
                 int(line)
                 for _, text in result.failures + result.errors
                 for line in re.findall(
-                    r'(?:native_|rdp_|scim_)?browser_case\.py["\x27], line ([0-9]{1,5})', text
+                    r"(?:native_|rdp_|scim_joiner_|scim_)?"
+                    r'browser_case\.py["\x27], line ([0-9]{1,5})',
+                    text,
                 )
             }
         )
@@ -200,7 +218,7 @@ def worker(private, *, native=False, rdp=False, scim=False):
         )
         need(
             failed == 0
-            and value["tests"] == len(cases)
+            and value["tests"] == len(cases) == expected_tests(native=native, rdp=rdp, scim=scim)
             and not value["skips"]
             and value["SDK_cleanup_completed"] is True
             and value["browser_E2E_executed"] is True
@@ -396,12 +414,7 @@ def main():
         raw = io_helper.read_regular(private / "worker-report.json", 65536)
         report = json.loads(raw)
         support.need(
-            report.get("schema")
-            == worker_schema(native=args.native, rdp=args.rdp, scim=args.scim)
-            and report.get("state")
-            == success_state(native=args.native, rdp=args.rdp, scim=args.scim)
-            and report.get("tests") == (4 if args.native else 1)
-            and report.get("full_P1G_qualified") is False,
+            admitted_report(report, native=args.native, rdp=args.rdp, scim=args.scim),
             "worker_packet_refused",
         )
         support.fresh_write(public / "report.json", raw)

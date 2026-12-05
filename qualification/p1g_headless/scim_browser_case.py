@@ -37,9 +37,12 @@ class P1GBrowserSCIM(P1GBrowser):
     synthetic local HTTPS target; its state is never a production assertion.
     """
 
+    peer_type = SyntheticScimPeer
+    prebind_account = True
+
     def setUp(self):
         super().setUp()
-        self.peer = SyntheticScimPeer().__enter__()
+        self.peer = self.peer_type().__enter__()
         self.addCleanup(self.peer.close)
         network = override_settings(
             CONNECTOR_ALLOWED_HOSTS={f"127.0.0.1:{self.peer.port}"},
@@ -106,8 +109,7 @@ class P1GBrowserSCIM(P1GBrowser):
         self.assertEqual(enabled.status_code, 302)
         self.connector.refresh_from_db()
         self.assertTrue(self.connector.enabled)
-        for route, fields in (
-            ("account-bind", {"account": str(self.scim_account.pk), "remote_identifier": "user-1"}),
+        bindings = [
             (
                 "group-bind",
                 {
@@ -115,8 +117,17 @@ class P1GBrowserSCIM(P1GBrowser):
                     "entitlement": "reader",
                     "remote_identifier": "group-1",
                 },
-            ),
-        ):
+            )
+        ]
+        if self.prebind_account:
+            bindings.insert(
+                0,
+                (
+                    "account-bind",
+                    {"account": str(self.scim_account.pk), "remote_identifier": "user-1"},
+                ),
+            )
+        for route, fields in bindings:
             response = self._post(
                 self.admin_browser,
                 reverse(route),
@@ -124,7 +135,10 @@ class P1GBrowserSCIM(P1GBrowser):
             )
             self.assertEqual(response.status_code, 302)
             self.assertNotIn(self.peer.token.encode(), response.content)
-        self.assertEqual(AccountBinding.objects.filter(connector=self.connector).count(), 1)
+        self.assertEqual(
+            AccountBinding.objects.filter(connector=self.connector).count(),
+            1 if self.prebind_account else 0,
+        )
         self.assertEqual(GroupBinding.objects.filter(connector=self.connector).count(), 1)
         page = self._get(self.admin_browser, reverse("provisioning-home"))
         self.assertNotIn(self.peer.token.encode(), page.content)
@@ -141,7 +155,8 @@ class P1GBrowserSCIM(P1GBrowser):
             self._switch(self.admin_browser, self.org)
         self.assertEqual(self.peer.members(), frozenset())
         self.assertEqual(self.peer.effects(), 0)
-        FACTS["synthetic_SCIM_add_remove_confirmed"] = False
+        if self.prebind_account:
+            FACTS["synthetic_SCIM_add_remove_confirmed"] = False
 
     def request(self, page):
         self.phase("SCIM_Identity360_request_UI")
@@ -387,6 +402,4 @@ class P1GBrowserSCIM(P1GBrowser):
         self.visible(page, "remove_membership")
         FACTS["single_intent_end_to_end"] = True
         FACTS["synthetic_SCIM_add_remove_confirmed"] = True
-        FACTS["observed_UI_phases"].append(
-            "SCIM_withdrawal_confirmed"
-        )
+        FACTS["observed_UI_phases"].append("SCIM_withdrawal_confirmed")
