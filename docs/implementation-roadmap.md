@@ -1,5 +1,17 @@
 # Roadmap d’implémentation et qualification
 
+## Prochaine livraison P1-G — 5 décembre 2026
+
+Le candidat de convergence [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111)
+a passé le parcours UI synthétique et 1 786 tests PostgreSQL, dont 42 ignorés.
+Le build, les tests natifs d'image, HA, restauration, migration et Compose
+passent ; le scan final de l'image bloque sa publication sur 26 groupes High
+non triés. Le [rapport de reprise](audit/execution-state.md) distingue les
+preuves exactes et les travaux restants. La suite fonctionnelle prioritaire
+est le parcours navigateur → WSS → SSH synthétique avec preuve d'ouverture,
+d'arrêt et d'enregistrement, puis le même chemin RDP. Les tests d'interface
+actuels ne démontrent pas ce transport de bout en bout.
+
 ## Lecture Graph des appartenances directes
 
 Une source Graph de laboratoire peut activer explicitement la collecte des groupes

@@ -1,5 +1,20 @@
 # P1-F/G — réunion locale du 5 décembre 2026
 
+## Verdict de la CI intégrée
+
+La [PR #111, run 47537526051](https://github.com/pamolive/PamOlive-Platform/actions/runs/47537526051)
+sur la tête `8585a2fdc2ee16550f46e3d0804fbb1b6f18ad79` a réussi les jobs
+sécurité, contrats source, bibliothèques installées et navigateur P1-G. Le
+checkout de PR est le merge synthétique `8b956911b7c0d1cb52544e9b3947b13624d3869a`.
+PostgreSQL a exécuté 1 786 tests, dont 42 ignorés, sans échec ; les 139 tests
+d'annuaire passent. Le parcours navigateur synthétique a zéro échec, erreur
+ou skip, mais ne couvre pas encore une session PAM native déclenchée par le
+navigateur. Build image, SSH/RDP synthétiques, HA, restauration, migration,
+Compose et SBOM passent. Le scan final refuse 26 groupes High non triés,
+exactement les mêmes couples paquet/CVE que la PR #110. L'image n'est pas
+qualifiée ni publiée ; la PR reste en brouillon. Voir le
+[rapport de reprise](audit/execution-state.md).
+
 Cette réunion, commencée au commit local `baf9672`, regroupe les têtes exactes des PR [#107](https://github.com/pamolive/PamOlive-Platform/pull/107), [#108](https://github.com/pamolive/PamOlive-Platform/pull/108), [#109](https://github.com/pamolive/PamOlive-Platform/pull/109) et [#110](https://github.com/pamolive/PamOlive-Platform/pull/110). Elle n'est pas fusionnée dans `main` (`35322327567f141c07fce29c1059bf019605ba48`). Aucun système réel ou NAS n'a été contacté.
 
 ## Contrôles sur ce commit local
