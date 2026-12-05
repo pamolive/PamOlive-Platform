@@ -14,6 +14,7 @@ from django.test import SimpleTestCase, override_settings
 
 from platform_modules.connectors.directory_adapters import (
     DirectoryFailure,
+    _graph_next_target,
     _GraphReader,
     _ldap_rows,
     normalize_destination,
@@ -24,6 +25,22 @@ from tests.fixtures.directory import GraphPeer
 
 
 class DestinationTests(SimpleTestCase):
+    def test_graph_next_link_with_explicit_port_zero_is_not_the_https_origin(self):
+        destination = {"endpoint": "https://graph.invalid:443/v1.0/users"}
+        page = {
+            "@odata.nextLink": (
+                "https://graph.invalid:0/v1.0/users?"
+                "$select=id,userPrincipalName,accountEnabled&$top=100&$skiptoken=next"
+            )
+        }
+        with self.assertRaisesMessage(DirectoryFailure, "directory_next_link_invalid"):
+            _graph_next_target(
+                destination,
+                page,
+                path="/v1.0/users",
+                select="id,userPrincipalName,accountEnabled",
+            )
+
     def test_normalization_is_offline_and_binds_scope_principal_and_pin(self):
         with patch("socket.getaddrinfo", side_effect=AssertionError("No DNS in normalizer")):
             one = normalize_destination(
