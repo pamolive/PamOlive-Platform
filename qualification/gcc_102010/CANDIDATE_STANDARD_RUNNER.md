@@ -30,22 +30,36 @@ a signalé `No space left on device` sous `/tmp` au lien LTO de `cc1` :
 l'ancien `/tmp` en tmpfs était limité à 1 Gio, malgré plus de 60 Gio libres
 sur le disque du runner. Le rapport ne mesure pas directement les inodes ou
 l'occupation du tmpfs au moment de l'échec. Les fichiers temporaires
-du nouvel essai utilisent la réserve disque surveillée, sans quota individuel.
+du second essai utilisent la réserve disque surveillée, sans quota individuel.
 Le préflight enregistre l'espace et les inodes des montages temporaires.
 Le contrôleur vérifie l'espace toutes les 5 secondes et arrête **ce seul
 conteneur** sous 12 Gio de réserve. Le build
-est arrêté après 300 minutes, dans un job de 350 minutes. Les journaux de
+est arrêté après 330 minutes, après une préparation bornée à 10 minutes,
+dans un job de 355 minutes qui réserve au moins 15 minutes pour la collecte
+et le téléversement. Les journaux de
 préparation et de compilation sont bornés à 1 Gio chacun pendant leur écriture.
 Ces limites ne garantissent pas l'achèvement
 d'un build GCC complet.
 
+Le [second essai](https://github.com/pamolive/PamOlive-Platform/actions/runs/47461373546)
+a atteint sa limite de 18 031 secondes sans OOM, avec environ 42 Gio libres.
+Le build amd64 a franchi `stamps/05-build-stamp` après environ 4 h 01, puis
+a compilé JIT, HPPA64, NVPTX et GCN ; il s'est arrêté pendant GCN. Aucun
+paquet ni résultat complet de tests GCC n'a été publié. Le nouvel essai
+emploie uniquement les options Debian documentées
+`nojit nonvptx nogcn nohppa64` pour omettre ces cibles sans rapport avec
+l'image amd64. Leur retrait change la couverture JIT/offload : elle devra
+être signalée, et les suites natives ainsi que la régression PBDS vérifiées.
+
 La commande `dpkg-buildpackage -B -j2 -us -uc -rfakeroot` conserve les tests
-Debian, sans `nocheck`. Certaines recettes GCC masquent des échecs de tests :
+Debian natifs, sans `nocheck`. Certaines recettes GCC masquent des échecs de tests :
 le contrôleur conserve les protocoles et les résultats DejaGNU présents, mais
 ne sait pas prouver la complétude de toutes les suites attendues. La couverture
 des tests reste explicitement non vérifiée. Il conserve aussi
 `installed-testlogs.tar` lorsqu'il est présent et exige le paquet
-`gcc-14-test-results` parmi les sept paquets attendus. Il vérifie leur version,
+`gcc-14-test-results` parmi les 22 paquets attendus, soit la fermeture C/C++
+estimée depuis l'index Trixie amd64. Le total conservé est plafonné à 128 Mio.
+Il vérifie leur version,
 l'architecture, la source, les dépendances déclarées, les `.buildinfo` et les
 `.changes`. Cette vérification ne prouve pas encore la fermeture installable
 des dépendances : `dependency_closure_verified` reste faux. Seul le répertoire
@@ -71,7 +85,7 @@ paquet Debian Trixie de référence, puis examiner les protocoles bruts et les
 autopkgtests. Le rapport fixe toujours `qualification=false` et n'est pas
 une décision de publication.
 
-`package_build_completed=true` signifie seulement que les sept paquets ont passé
+`package_build_completed=true` signifie seulement que les 22 paquets ont passé
 les contrôles de structure et d'empreinte du laboratoire. Le workflow peut être
 vert dans cet état, mais `binary_build_candidate` reste toujours faux. Les champs
 `authority`, `abi_qualified`,

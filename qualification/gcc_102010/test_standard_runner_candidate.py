@@ -153,7 +153,9 @@ class CandidateEvidenceTests(unittest.TestCase):
         self.assertTrue(result["package_build_completed"], result)
         self.assertFalse(result["binary_build_candidate"])
         self.assertFalse(result["tests"]["coverage_verified"])
-        self.assertEqual(len(list((self.evidence / "binaries").glob("*.deb"))), 7)
+        self.assertEqual(
+            len(list((self.evidence / "binaries").glob("*.deb"))), len(candidate.PACKAGES)
+        )
         self.assertTrue((self.evidence / "test-protocols" / "installed-testlogs.tar").is_file())
 
     def test_masked_dejagnu_failure_refuses_candidate(self):
@@ -173,6 +175,14 @@ class CandidateEvidenceTests(unittest.TestCase):
     def test_missing_test_results_package_refuses_package_set(self):
         (self.work / f"gcc-14-test-results_{candidate.VERSION}_amd64.deb").unlink()
         self.assertFalse(self.collect()["package_build_completed"])
+
+    def test_missing_compiler_closure_refuses_package_set(self):
+        (self.work / f"cpp-14_{candidate.VERSION}_amd64.deb").unlink()
+        self.assertFalse(self.collect()["package_build_completed"])
+
+    def test_package_set_over_artifact_budget_is_refused(self):
+        with patch.object(candidate, "MAX_PACKAGE_SET", 1):
+            self.assertFalse(self.collect()["package_build_completed"])
 
     def test_modified_metadata_or_docker_client_failure_refuses_packages(self):
         self.build["client_rc"] = 1

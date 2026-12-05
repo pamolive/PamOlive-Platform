@@ -26,6 +26,11 @@ cd /work
 dpkg-source --extract /source/gcc-14_14.2.0-19+pamolive1.dsc gcc-14-source
 cd gcc-14-source
 dpkg-checkbuilddeps -B debian/control
-test -z "${DEB_BUILD_OPTIONS:-}" && test -z "${DEB_BUILD_PROFILES:-}"
+test -z "${DEB_BUILD_OPTIONS:-}" && test -z "${DEB_BUILD_PROFILES:-}" && test -z "${WITHOUT_CHECK:-}" && test -z "${WITHOUT_LANG:-}"
+# Only amd64 native packages are candidates for the PamOlive image. Debian's
+# supported switches omit unrelated JIT, offload and HPPA64 builds; nocheck is
+# intentionally absent so the native GCC/libstdc++ suites still run.
+export DEB_BUILD_OPTIONS='nojit nonvptx nogcn nohppa64'
+printf 'PAMOLIVE_GCC_BUILD_OPTIONS=%s\n' "$DEB_BUILD_OPTIONS"
 export HOME=/work TMPDIR=/tmp
 dpkg-buildpackage -B -j2 -us -uc -rfakeroot

@@ -21,7 +21,7 @@ jobs:
   candidate-only:
     if: github.repository == 'pamolive/PamOlive-Platform'
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
+    timeout-minutes: 355
     env:
       DOCKER_BUILDKIT: '1'
     steps:

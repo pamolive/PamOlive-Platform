@@ -32,20 +32,36 @@ SOURCE_HASHES = {
     "gcc-14_14.2.0.orig.tar.gz": "e162a5ef3f0077ecae598c6556908d2ab80841532df3398072a96a6df6e6aa29",
 }
 PACKAGES = (
+    "cpp-14",
+    "cpp-14-x86-64-linux-gnu",
+    "g++-14",
+    "g++-14-x86-64-linux-gnu",
+    "gcc-14",
     "gcc-14-base",
+    "gcc-14-test-results",
+    "gcc-14-x86-64-linux-gnu",
+    "libasan8",
+    "libcc1-0",
     "libgcc-s1",
     "libatomic1",
-    "libstdc++6",
     "libgcc-14-dev",
+    "libgomp1",
+    "libhwasan0",
+    "libitm1",
+    "liblsan0",
+    "libquadmath0",
     "libstdc++-14-dev",
-    "gcc-14-test-results",
+    "libstdc++6",
+    "libtsan2",
+    "libubsan1",
 )
 VERSION = "14.2.0-19+pamolive1"
 GIB = 1024**3
 MAX_LOG = GIB
 MAX_TEST_ARCHIVE = 512 * 1024 * 1024
-BUILD_SECONDS = 300 * 60
-PREP_SECONDS = 20 * 60
+MAX_PACKAGE_SET = 128 * 1024 * 1024
+BUILD_SECONDS = 330 * 60
+PREP_SECONDS = 10 * 60
 
 
 def require(ok: bool, reason: str) -> None:
@@ -438,11 +454,15 @@ def collect(work: Path, evidence: Path, build: dict) -> dict:
                 "fields": fields,
             }
         )
-    valid_packages = len(packages) == len(PACKAGES) and all(
-        len(p["fields"]) == 5
-        and p["fields"][:3] == [p["name"], VERSION, "amd64"]
-        and p["fields"][3] in {"gcc-14", f"gcc-14 ({VERSION})"}
-        for p in packages
+    valid_packages = (
+        len(packages) == len(PACKAGES)
+        and sum(package["size"] for package in packages) <= MAX_PACKAGE_SET
+        and all(
+            len(p["fields"]) == 5
+            and p["fields"][:3] == [p["name"], VERSION, "amd64"]
+            and p["fields"][3] in {"gcc-14", f"gcc-14 ({VERSION})"}
+            for p in packages
+        )
     )
     metadata: dict = {"checksums_sha256_verified": False}
     if valid_packages:

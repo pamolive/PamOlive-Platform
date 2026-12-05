@@ -63,9 +63,20 @@ sorti. Le nouvel essai emploie deux répertoires temporaires dédiés sur le
 disque de travail surveillé, sans élargir les privilèges du conteneur. Une
 limite atteinte reste un refus, pas une réussite partielle.
 
-Le contrat révisé exige sept `.deb`, dont `gcc-14-test-results`, et conserve
-`installed-testlogs.tar` lorsqu'il est présent. Les résultats restent à
-examiner pour établir la couverture réelle. Même si le build produit les sept
+Le second essai a atteint sa limite contrôlée après 18 031 secondes, sans OOM
+et avec environ 42 Gio de disque libres. Le build amd64 a franchi
+`05-build-stamp` vers 4 h 01, puis a consacré le temps restant à JIT,
+HPPA64, NVPTX et GCN ; il s'est arrêté pendant GCN. Aucun `.deb` candidat
+n'en est sorti. Un nouvel essai emploie les options Debian
+`nojit nonvptx nogcn nohppa64`, en maintenant `with_check=yes` pour les suites
+natives et une limite de 330 minutes, avec 10 minutes au plus de préparation
+dans un job de 355 minutes. La couverture JIT/offload est réduite
+et doit être explicitement exclue de toute conclusion sur ces cibles.
+
+Le contrat révisé exige 22 `.deb`, dont `gcc-14-test-results` et les
+compilateurs/dépendances C++ de même version, avec un total plafonné à 128 Mio ;
+il conserve `installed-testlogs.tar` lorsqu'il est présent. Les résultats restent à
+examiner pour établir la couverture réelle. Même si le build produit les 22
 paquets attendus, son contrôleur conserve
 `binary_build_candidate=false`, `authority=false`, `abi_qualified=false`,
 `dependency_closure_verified=false`, `consumers_qualified=false` et
@@ -81,9 +92,9 @@ et d'empreintes des paquets, pas une qualification du produit.
    échecs ou suppriment certains résultats de tests. Tout manque de preuve
    reste bloquant.
 3. Vérifier la fermeture installable des dépendances sur Trixie, la compatibilité
-   ABI et les symboles des bibliothèques runtime. Les dépendances de
-   `libgcc-14-dev` peuvent exiger d'autres runtimes de la même version ; les
-   sept paquets retenus par le laboratoire ne prouvent pas cette fermeture.
+   ABI et les symboles des bibliothèques runtime. Les 22 paquets retenus sont
+   une estimation issue de l'index Debian ; seule une installation APT isolée
+   des `.deb` exacts du backport pourra confirmer cette fermeture.
    Ne pas importer une dépendance depuis Forky par effet de bord.
 4. Installer une identité GCC cohérente dans les bases de compilation et dans
    l'image runtime. Reconstruire tous les consommateurs concernés, notamment
