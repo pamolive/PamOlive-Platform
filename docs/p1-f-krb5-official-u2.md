@@ -10,10 +10,18 @@ récupérer u1 par snapshot, ni réappliquer le patch local sur u2.
 
 Le stage `krb5-official` acquiert une `InRelease` fraîche de
 `trixie-security`, la vérifie avec `gpgv` et le trousseau Debian du builder,
-et exige l'empreinte `5E04 A1E3 223A 19A2 0706 E20F 9904 613D 4CCE 68C6`
-de la [clé de signature Debian 13 security](https://ftp-master.debian.org/keys.html).
-Le contrôle `gpgv` hors image en CI vérifie aussi cette empreinte : un
-trousseau fourni par l'image ne suffit pas à se déclarer autorité Debian.
+et exige la sous-clé de signature `89C8 7ACE A5DD 6B8E 6A70 6880 8E9F 8312 05B4 BA95`
+liée au primaire `5E04 A1E3 223A 19A2 0706 E20F 9904 613D 4CCE 68C6`
+de la [clé Debian 13 security](https://lists.debian.org/debian-devel-announce/2025/04/msg00001.html).
+Le statut réel `VALIDSIG` de `gpgv` donne la sous-clé en premier et le primaire
+en dernier. L'`InRelease` actuel est aussi cosigné par la
+[clé Debian 12 security](https://lists.debian.org/debian-devel-announce/2023/03/msg00001.html)
+(`B0CA B926 6E8C 3929 798B 3EEE BDE6 D2B9 216E C7A8` lié au primaire
+`05AB 9034 0C0C 5E79 7F44 A8C8 254C F3B5 AEC0 A8F0`). Le contrôle accepte
+au plus une signature valide de chaque paire connue, exige celle de Trixie et
+refuse toute signature invalide, inconnue ou dupliquée. `gpgv` doit réussir.
+La CI revérifie hors image ces mêmes identités : un trousseau fourni par
+l'image ne suffit pas à se déclarer autorité Debian.
 Le stage
 sélectionne l'index `main/binary-amd64/Packages.xz` par son SHA-256 signé,
 puis accepte exactement dix paquets `krb5` amd64 de version

@@ -48,6 +48,11 @@ def synthetic_deb(name):
             ar_member("data.tar.xz", body.getvalue()))
 
 
+def valid_status(signing_subkey, primary):
+    return ("[GNUPG:] VALIDSIG " + signing_subkey +
+            " 2026-12-05 1796443375 0 4 0 1 8 01 " + primary + "\n").encode()
+
+
 def fixture():
     now = datetime.now(UTC).replace(microsecond=0)
     debs = {name: synthetic_deb(name) for name in gate.RUNTIME}
@@ -75,7 +80,8 @@ def fixture():
     signed = b"-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n" + release + (
         b"-----BEGIN PGP SIGNATURE-----\nSYNTHETIC-NOT-A-SIGNATURE\n"
     )
-    status = b"[GNUPG:] VALIDSIG " + gate.SECURITY_SIGNER.encode() + b" 0 0 0\n"
+    status = (valid_status(gate.BOOKWORM_SIGNING_SUBKEY, gate.BOOKWORM_SECURITY_SIGNER) +
+              valid_status(gate.SECURITY_SIGNING_SUBKEY, gate.SECURITY_SIGNER))
     materials = {"InRelease": signed, "Release": release, "Packages.xz": index,
                  "gpgv.status": status, "debian-archive-keyring.gpg": b"synthetic-keyring"}
     packages = gate.select_packages(index)
@@ -210,6 +216,16 @@ class OfficialU2Tests(TestCase):
                         gate.acquire(proof, packages, clock=lambda: next(times))
                 self.assertFalse((proof / "provenance.json").exists())
 
+    def test_acquisition_requires_gpgv_success_even_with_valid_status_text(self):
+        failed = subprocess.CompletedProcess([], 1, self.materials["gpgv.status"], b"")
+        with patch.object(gate, "KEYRING", self.proof / "debian-archive-keyring.gpg"), \
+             patch.object(gate, "get", return_value=self.materials["InRelease"]), \
+             patch.object(gate.subprocess, "run", return_value=failed):
+            with self.assertRaisesRegex(gate.OfficialError, "gpgv_refused"):
+                gate.acquire(self.root / "failed-proof", self.root / "failed-packages",
+                             clock=lambda: self.now)
+        self.assertFalse((self.root / "failed-proof/provenance.json").exists())
+
     def test_changed_signed_index_or_package_record_is_refused(self):
         index = self.proof / "Packages.xz"
         index.write_bytes(index.read_bytes() + b"changed")
@@ -238,8 +254,34 @@ class OfficialU2Tests(TestCase):
             gate.verify_chain(self.proof, bad)
         self.assertFalse(self.provenance["build_attestation"])
 
+    def test_pinned_gpgv_status_pairs_and_known_cosignature(self):
+        trixie = valid_status(gate.SECURITY_SIGNING_SUBKEY, gate.SECURITY_SIGNER)
+        bookworm = valid_status(gate.BOOKWORM_SIGNING_SUBKEY,
+                                gate.BOOKWORM_SECURITY_SIGNER)
+        self.assertEqual(gate.signature_status(trixie), gate.SECURITY_SIGNER)
+        self.assertEqual(gate.signature_status(bookworm + trixie), gate.SECURITY_SIGNER)
+        for label, raw in (
+            ("wrong_signing_subkey", valid_status("A" * 40, gate.SECURITY_SIGNER)),
+            ("wrong_primary", valid_status(gate.SECURITY_SIGNING_SUBKEY, "B" * 40)),
+            ("bookworm_only", bookworm),
+            ("duplicate_trixie", trixie + trixie),
+            ("unknown_cosigner", trixie + valid_status("C" * 40, "D" * 40)),
+            ("bad_signature", trixie + b"[GNUPG:] BADSIG 0123456789ABCDEF\n"),
+            ("error_signature", trixie + b"[GNUPG:] ERRSIG 0123456789ABCDEF\n"),
+            ("expired_signature", trixie + b"[GNUPG:] EXPSIG 0123456789ABCDEF\n"),
+            ("expired_key", trixie + b"[GNUPG:] EXPKEYSIG 0123456789ABCDEF\n"),
+            ("revoked_key", trixie + b"[GNUPG:] REVKEYSIG 0123456789ABCDEF\n"),
+            ("missing_key", trixie + b"[GNUPG:] NO_PUBKEY 0123456789ABCDEF\n"),
+            ("gpgv_failure", trixie + b"[GNUPG:] FAILURE verify 1\n"),
+            ("missing_primary", trixie.rsplit(b" ", 1)[0] + b"\n"),
+            ("nonascii", trixie + b"\xff"),
+        ):
+            with self.subTest(label=label), self.assertRaisesRegex(
+                    gate.OfficialError, "signature_status"):
+                gate.signature_status(raw)
+
     def test_self_signed_image_keyring_cannot_replace_debian_security_signer(self):
-        false_signer = b"[GNUPG:] VALIDSIG " + b"A" * 40 + b" 0 0 0\n"
+        false_signer = valid_status("A" * 40, gate.SECURITY_SIGNER)
         forged = copy.deepcopy(self.provenance)
         (self.proof / "gpgv.status").write_bytes(false_signer)
         forged["materials"]["gpgv.status"] = gate.digest(false_signer)

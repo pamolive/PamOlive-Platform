@@ -30,6 +30,13 @@ INVENTORY_SCHEMA = "pamolive.krb5-official-inventory.v1"
 REPORT_SCHEMA = "pamolive.krb5-official-report.v1"
 VERSION = "1.21.3-5+deb13u2"
 SECURITY_SIGNER = "5E04A1E3223A19A20706E20F9904613D4CCE68C6"
+SECURITY_SIGNING_SUBKEY = "89C87ACEA5DD6B8E6A7068808E9F831205B4BA95"
+BOOKWORM_SECURITY_SIGNER = "05AB90340C0C5E797F44A8C8254CF3B5AEC0A8F0"
+BOOKWORM_SIGNING_SUBKEY = "B0CAB9266E8C3929798B3EEEBDE6D2B9216EC7A8"
+ALLOWED_SIGNATURES = frozenset({
+    (SECURITY_SIGNING_SUBKEY, SECURITY_SIGNER),
+    (BOOKWORM_SIGNING_SUBKEY, BOOKWORM_SECURITY_SIGNER),
+})
 PREFIX = "/usr/share/pamolive/krb5-official"
 MANIFEST_PATH = PREFIX + "/inventory.json"
 PACKAGE_PREFIX = PREFIX + "/packages"
@@ -171,12 +178,27 @@ def verify_chain(proof, provenance):
 
 
 def signature_status(raw):
-    status = raw.decode("ascii")
+    need(type(raw) is bytes and 0 < len(raw) <= 16384, "signature_status")
+    try:
+        status = raw.decode("ascii")
+    except UnicodeError as exc:
+        raise OfficialError("signature_status") from exc
     lines = [line.split() for line in status.splitlines() if line.startswith("[GNUPG:] ")]
-    valid = [row for row in lines if len(row) >= 3 and row[1] == "VALIDSIG"]
-    need(len(valid) == 1 and valid[0][2] == SECURITY_SIGNER and not any(
-        len(row) < 2 or row[1] in {"BADSIG", "ERRSIG", "EXPSIG", "EXPKEYSIG",
-        "REVKEYSIG", "NO_PUBKEY", "FAILURE"} for row in lines), "signature_status")
+    need(bool(lines) and not any(len(row) < 2 or row[1] in {
+        "BADSIG", "ERRSIG", "EXPSIG", "EXPKEYSIG", "REVKEYSIG", "NO_PUBKEY",
+        "FAILURE",
+    } for row in lines), "signature_status")
+    valid = []
+    for row in lines:
+        if row[1] != "VALIDSIG":
+            continue
+        # GPGV reports the signing subkey first and its primary fingerprint
+        # last. Trixie-security is currently co-signed by Bookworm security.
+        need(len(row) == 12, "signature_status")
+        pair = (row[2], row[-1])
+        need(pair in ALLOWED_SIGNATURES and pair not in valid, "signature_status")
+        valid.append(pair)
+    need((SECURITY_SIGNING_SUBKEY, SECURITY_SIGNER) in valid, "signature_status")
     return SECURITY_SIGNER
 
 
