@@ -1,5 +1,13 @@
 # Roadmap d’implémentation et qualification
 
+## Lecture Graph des appartenances directes
+
+Une source Graph de laboratoire peut activer explicitement la collecte des groupes
+directs par utilisateur. Les groupes observés restent des faits partiels : ils ne
+créent ni droit ni mandat PAM. La pagination est liée au tenant, au chemin de
+l’utilisateur et à son périmètre, avec budgets de requêtes et de groupes.
+Cette livraison fonctionnelle est indépendante de la qualification de l’image.
+
 ## Livraison du code de développement — 17 novembre 2026
 
 À la demande explicite du propriétaire, la capture Expat APT et ses diagnostics
