@@ -11,12 +11,14 @@ import json
 import os
 import re
 import secrets
+import socket
 import ssl
 import sys
 import tempfile
 import threading
+import time
 from datetime import UTC, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 
 from cryptography import x509
@@ -131,8 +133,8 @@ def _unique_object(pairs):
 
 
 class _BoundedServer(ThreadingHTTPServer):
-    daemon_threads = False
-    block_on_close = True
+    daemon_threads = True
+    block_on_close = False
     request_queue_size = MAX_CLIENTS
 
     def __init__(self, address, handler, tls_context):
@@ -141,6 +143,10 @@ class _BoundedServer(ThreadingHTTPServer):
         self.worker_failed = False
         self.ready = threading.Event()
         self.tls_context = tls_context
+        self.lifecycle_lock = threading.Lock()
+        self.clients = set()
+        self.handlers = set()
+        self.closing = False
         super().__init__(address, handler)
 
     def service_actions(self):
@@ -152,11 +158,52 @@ class _BoundedServer(ThreadingHTTPServer):
         # Bound the handshake before a request can occupy the accept loop.
         raw, address = super().get_request()
         raw.settimeout(2)
+        wrapped = None
         try:
-            return self.tls_context.wrap_socket(raw, server_side=True), address
+            with self.lifecycle_lock:
+                if self.closing:
+                    raise OSError("synthetic_scim_closing")
+                self.clients.add(raw)
+            wrapped = self.tls_context.wrap_socket(
+                raw, server_side=True, do_handshake_on_connect=False
+            )
+            wrapped.settimeout(2)
+            with self.lifecycle_lock:
+                self.clients.discard(raw)
+                if self.closing:
+                    raise OSError("synthetic_scim_closing")
+                self.clients.add(wrapped)
+            wrapped.do_handshake()
+            return wrapped, address
         except BaseException:
-            raw.close()
+            with self.lifecycle_lock:
+                self.clients.discard(raw)
+                if wrapped is not None:
+                    self.clients.discard(wrapped)
+            (wrapped or raw).close()
             raise
+
+    @staticmethod
+    def _close_client(client):
+        try:
+            client.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
+            client.close()
+        except OSError:
+            pass
+
+    def close_clients(self):
+        with self.lifecycle_lock:
+            self.closing = True
+            clients = tuple(self.clients)
+        for client in clients:
+            self._close_client(client)
+
+    def handler_threads(self):
+        with self.lifecycle_lock:
+            return tuple(self.handlers)
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -168,23 +215,51 @@ class _BoundedServer(ThreadingHTTPServer):
             except OSError:
                 pass
             finally:
-                request.close()
+                self._close_client(request)
+                with self.lifecycle_lock:
+                    self.clients.discard(request)
             return
-        try:
-            super().process_request(request, client_address)
-        except BaseException:
-            self.slots.release()
-            raise
+        thread = threading.Thread(
+            target=self.process_request_thread,
+            args=(request, client_address),
+            name="pamolive-synthetic-scim-client",
+            daemon=True,
+        )
+        with self.lifecycle_lock:
+            if self.closing:
+                self.slots.release()
+                self._close_client(request)
+                self.clients.discard(request)
+                return
+            self.handlers.add(thread)
+            try:
+                # Registration and start share the lock: close() cannot see a
+                # registered but not-yet-started thread and join it early.
+                thread.start()
+            except BaseException:
+                self.handlers.discard(thread)
+                self.clients.discard(request)
+                self._close_client(request)
+                self.slots.release()
+                raise
 
     def process_request_thread(self, request, client_address):
         try:
             super().process_request_thread(request, client_address)
         finally:
+            with self.lifecycle_lock:
+                self.clients.discard(request)
             self.slots.release()
 
     def handle_error(self, request, client_address):
         # A failed TLS client must not dump a header/body or a bearer credential.
-        self.handler_errors += 1
+        with self.lifecycle_lock:
+            if not self.closing:
+                self.handler_errors += 1
+
+    def server_close(self):
+        # ThreadingMixIn.server_close() joins handlers without a deadline.
+        HTTPServer.server_close(self)
 
 
 class SyntheticScimPeer:
@@ -259,14 +334,28 @@ class SyntheticScimPeer:
         self._server = self._thread = self._directory = None
         errors = []
         if server is not None:
+            deadline = time.monotonic() + 6
             try:
+                server.close_clients()
                 if thread is not None and thread.is_alive():
                     server.shutdown()
                 server.server_close()
+                server.close_clients()
                 if thread is not None:
-                    thread.join(timeout=5)
+                    thread.join(timeout=max(0, deadline - time.monotonic()))
                     if thread.is_alive():
                         errors.append("synthetic_scim_thread_not_stopped")
+                handlers = server.handler_threads()
+                for handler in handlers:
+                    handler.join(timeout=max(0, deadline - time.monotonic()))
+                with server.lifecycle_lock:
+                    for handler in handlers:
+                        if not handler.is_alive():
+                            server.handlers.discard(handler)
+                    if server.handlers:
+                        errors.append("synthetic_scim_handler_not_stopped")
+                    if server.clients or server.handlers:
+                        errors.append("synthetic_scim_client_or_handler_retained")
                 if server.socket.fileno() != -1:
                     errors.append("synthetic_scim_socket_not_closed")
                 if server.handler_errors:

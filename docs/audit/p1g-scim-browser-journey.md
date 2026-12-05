@@ -38,6 +38,14 @@ le navigateur épinglé, le pair TLS borné et un reçu public typé. La suite p
 teste les refus de mauvais contexte CI. Les secrets éphémères, certificats
 privés et diagnostics bruts restent hors artefact public.
 
+L'arrêt du pair ferme les connexions TLS actives et attend le serveur et chaque
+handler enregistré. Les attentes des threads partagent un budget de six secondes ;
+`shutdown()` et le nettoyage des fichiers peuvent prolonger la durée totale.
+Quatre tests de socket couvrent
+une requête HTTPS normale, un corps HTTP volontairement incomplet, une poignée
+TLS inachevée et un handler suspendu après la réponse. Le test du client lent
+exige une fermeture effective : un simple délai d'attente ne suffit pas.
+
 Le scénario ne prouve ni un fournisseur SCIM réel, ni la création ou la
 désactivation d'un compte, ni une personne humaine ou un MFA matériel. Il ne
 qualifie pas P1-G dans son ensemble, l'image Docker, le NAS ou la production.
