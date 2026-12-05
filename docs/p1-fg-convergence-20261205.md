@@ -1,0 +1,19 @@
+# P1-F/G — réunion locale du 5 décembre 2026
+
+Cette réunion locale, commit `baf9672`, regroupe les têtes des PR [#107](https://github.com/pamolive/PamOlive-Platform/pull/107), [#108](https://github.com/pamolive/PamOlive-Platform/pull/108), [#109](https://github.com/pamolive/PamOlive-Platform/pull/109) et [#110](https://github.com/pamolive/PamOlive-Platform/pull/110). Elle n'est ni poussée ni fusionnée dans `main` (`35322327567f141c07fce29c1059bf019605ba48`). Aucun système réel ou NAS n'a été contacté.
+
+## Contrôles sur ce commit local
+
+- 128 tests Django ciblés sur SQLite en mémoire : 121 réussis, 7 ignorés par leurs gardes, zéro échec. Périmètre : adaptateurs, vues et inventaire Directory ; autorité PAM ; parcours Identity/PAM ; contrat d'accès et rendus ; cible SSH synthétique.
+- 47 tests ciblés de contrats navigateur, acquisition Kerberos et contexte Docker : tous réussis.
+- Ruff sur l'ensemble du dépôt, `manage.py check`, `makemigrations --check --dry-run` et `git diff --check` : réussis.
+- Catalogue des secrets : 3 243 décisions portables. Les 11 chemins divergents des deux parents ont été rescannés et leurs détections rapprochées des décisions revues. Le hook ciblé sur tous les fichiers modifiés depuis `main`, avec copie de la baseline, ne signale aucune nouveauté.
+
+Ces contrôles SQLite et source ne remplacent pas une suite PostgreSQL ni une image sur le SHA de réunion. Les quatre PR ont leurs propres preuves PostgreSQL, mais celles-ci ne démontrent pas à elles seules la réunion de leurs changements.
+
+## État des portes externes
+
+- [PR #109, CI `da1f57c`](https://github.com/pamolive/PamOlive-Platform/actions/runs/47530534775) : navigateur réel vert, 1 750 tests PostgreSQL avec 42 ignorés, sécurité verte ; construction d'image refusée sur l'ancienne URL Expat. Le nouveau commit `222e44e` ajoute seulement la cible SSH synthétique ; sa CI exacte est encore en cours lors de la rédaction.
+- [PR #110, CI `4e83883`](https://github.com/pamolive/PamOlive-Platform/actions/runs/47530518465) : image construite, exportée et testée ; 1 768 tests PostgreSQL avec 42 ignorés, contrôles SSH/RDP, HA, restauration, migration, Compose, SBOM et contrôle Kerberos officiel réussis. Le scan de l'image exacte refuse 26 groupes High non triés. L'image n'est pas publiée.
+
+Le prochain pas de P1-G est le service TLS ASGI et le parcours WSS/SSH ouvert par les véritables actions navigateur, dans une image de test qualifiée. `tests/fixtures/synthetic_ssh_peer.py` fournit seulement la cible locale réutilisable ; ses trois tests ne qualifient ni guacd ni le navigateur natif. Aucun résultat de cette réunion ne justifie une fusion ou un déploiement avec une porte image rouge.
