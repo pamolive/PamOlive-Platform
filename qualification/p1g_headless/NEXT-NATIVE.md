@@ -14,8 +14,9 @@ guacd binary as a constrained sidecar, and retains only typed public JSON.
 The browser stop case succeeded in disposable PostgreSQL CI on PR #114, run
 `47555780355`. The subsequent endpoint-disable case also succeeded in run
 `47560178491`: two native browser tests, no failure or skip. The person-link
-revocation case requires its own CI result before it can be counted. The
-sidecar uses Docker host networking so that its loopback listener is reachable
+revocation case succeeded in run `47562618870`: three native browser tests, no
+failure, error or skip. The sidecar uses Docker host networking so that its
+loopback listener is reachable
 by the test broker. Its configuration binds guacd to 127.0.0.1 and the endpoint
 allowlist names only the prebound synthetic SSH port. Host networking is not an
 egress firewall; this test must not be described as isolated from all
@@ -130,8 +131,11 @@ are discovered by the repository's default Django suite from `tests/`; they
 never open a PAM session. The original non-session browser case still runs its
 WSGI server and refuses all sockets. The native browser class uses this ASGI
 fixture and proved browser-created WSS, SSH exchange, stop and recording in CI.
-Its endpoint-disable variant also established a clean CI result. The
-person-link revocation variant is pending independent browser evidence.
+Its endpoint-disable and person-link revocation variants also established clean
+CI results. The latter preserves the operator account and target credential
+while cutting the live SSH/WSS connection and denying the former operator's
+recording grant. Admin recording readback was exercised through services, not
+through playback UI.
 
 ## Third fixture step
 
@@ -158,6 +162,6 @@ credentials are synthetic.
 The fixture treats a stuck `create_server()` or a task ignoring cancellation as
 an error. A daemon thread can still survive an arbitrary Python/AsyncSSH hang;
 this is not a hard process-containment guarantee. The browser-to-WSS-to-SSH
-case and its CI sidecar have been observed; the endpoint-disable browser case
-also passed. The person-link revocation browser case is the next independent
-closure claim to verify.
+case and its CI sidecar have been observed. Endpoint-disable and person-link
+revocation browser cases also passed. Browser RDP and real-clock lease expiry
+remain independent closure claims to verify.
