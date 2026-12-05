@@ -22,6 +22,8 @@ ou sans les appartenances directes. Les exports des groupes contiennent
 uniquement les UUID visibles avec le jeton de lecture, avec les limites
 `graph_direct_groups_only` et, le cas échéant, `graph_group_request_budget`
 ou `directory_group_limit`. Les indices d'absence restent soumis à revue.
+Les ACL du lecteur, les groupes transitifs ou dynamiques et les permissions
+effectives ne sont pas attestés ; aucun de ces faits ne crée de droit PAM.
 [Microsoft Graph — appartenances directes](https://learn.microsoft.com/graph/api/user-list-memberof?view=graph-rest-1.0)
 
 Une page termine la pagination si la propriété
@@ -29,6 +31,8 @@ Une page termine la pagination si la propriété
 rester attachée à la même collection. Les valeurs vides ou d'un autre type
 font échouer la lecture. La vérification du tenant exige une seule réponse
 et refuse la présence d'un curseur sur `/organization`.
+Un port `0` explicite est refusé pour Graph et LDAP ; il ne signifie pas le
+port par défaut.
 
 
 ## Réseau et TLS

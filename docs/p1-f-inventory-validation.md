@@ -32,6 +32,7 @@ L’état LDAP absent reste inconnu. Les appartenances déclarées et
 correspondances administratives sont des observations. L’absence d’un
 objet reste soumise à revue. Le lecteur est limité aux destinations
 synthétiques loopback/`.invalid` autorisées.
+Aucun groupe observé ne crée de Grant, vote, mandat PAM ou opération SCIM.
 Voir [ADR-018](adr-018-directory-inventory.md) et [protocoles](p1-f-directory-protocols.md).
 
 ## Schéma et récupération

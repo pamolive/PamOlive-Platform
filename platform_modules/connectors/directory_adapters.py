@@ -94,7 +94,7 @@ def normalize_destination(provider, endpoint, certificate_sha256, scope):
         if provider == "entra":
             if parsed.scheme != "https" or parsed.path != "/v1.0/users":
                 raise ValueError
-            port = parsed.port or 443
+            port = parsed.port if parsed.port is not None else 443
             if "tenant_id" not in scope or set(scope) - {"tenant_id", "collect_direct_groups"}:
                 raise ValueError
             canonical_scope = {"tenant_id": str(UUID(scope["tenant_id"]))}
@@ -112,7 +112,7 @@ def normalize_destination(provider, endpoint, certificate_sha256, scope):
                 raise DirectoryFailure("directory_ldaps_not_qualified")
             if parsed.scheme != "ldap" or parsed.path not in {"", "/"}:
                 raise ValueError
-            port = parsed.port or 389
+            port = parsed.port if parsed.port is not None else 389
             if set(scope) != {"base_dn", "bind_dn"}:
                 raise ValueError
             canonical_scope = {k: _text(scope[k]) for k in ("base_dn", "bind_dn")}

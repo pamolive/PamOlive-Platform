@@ -25,6 +25,17 @@ from tests.fixtures.directory import GraphPeer
 
 
 class DestinationTests(SimpleTestCase):
+    def test_explicit_port_zero_is_not_a_default_destination(self):
+        cases = (
+            ("entra", "https://graph.invalid:0/v1.0/users", {"tenant_id": str(uuid4())}),
+            ("ldap", "ldap://directory.invalid:0", {"base_dn": "dc=lab", "bind_dn": "cn=reader"}),
+        )
+        for provider, endpoint, scope in cases:
+            with self.subTest(provider=provider), self.assertRaisesMessage(
+                DirectoryFailure, "directory_destination_invalid"
+            ):
+                normalize_destination(provider, endpoint, "a" * 64, scope)
+
     def test_graph_next_link_with_explicit_port_zero_is_not_the_https_origin(self):
         destination = {"endpoint": "https://graph.invalid:443/v1.0/users"}
         page = {
