@@ -3,20 +3,25 @@
 import re
 import ssl
 import time
+from concurrent.futures import TimeoutError as FutureTimeout
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from platform_core.audit import verify_chain
 from platform_core.authorization import recent_authentication
 from platform_core.models import AuditEvent, OrganizationMembership
+from platform_modules.identity.bindings import current_binding
 from platform_modules.identity.models import ExternalAccount, LoginIdentityBinding
 from platform_modules.pam.models import RelayConnection, SessionEndpoint, SessionLease
 from platform_modules.pam.recordings import issue_recording_grant, recording_page
 from platform_modules.pam.sessions import browser_hash
+from platform_modules.pam.trust_registry import recognized_registry
 from qualification.p1g_headless import lab_support as support
 from qualification.p1g_headless.asgi_fixture import ASGILiveServerTestCase
 from qualification.p1g_headless.browser_case import FACTS, TLS, P1GBrowser
@@ -196,6 +201,7 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
         self.assertFalse(sockets[0]["closed"])
         self.assertFalse(self.target.lost.is_set())
         reader, reader_session_key = self.operator, session_key
+        expiry_wait = 10
         if self.termination_mode == "operator_stop":
             # A second tab stops the still-open session; pagehide must not cause it.
             stopper = page.context.new_page()
@@ -304,11 +310,46 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
                 self.assertIs(event.metadata["global_login_account_disabled"], False)
 
             self.db(verify_binding_revoke)
+        elif self.termination_mode == "lease_expiry":
+            # The UI-created intent has a short window. Do not patch the clock
+            # or change a signed intent/lease after the two votes and launch.
+            def verify_short_lease():
+                item = RelayConnection.objects.select_related("lease").get(pk=connection_id)
+                intent.refresh_from_db()
+                self.assertEqual(intent.status, "approved")
+                self.assertEqual(item.lease.status, "active")
+                self.assertEqual(item.lease.expires_at, intent.ends_at)
+                self.assertEqual(item.expires_at, item.lease.expires_at)
+                remaining = (item.expires_at - timezone.now()).total_seconds()
+                self.assertGreater(remaining, 0)
+                self.assertLessEqual(remaining, self.request_duration.total_seconds())
+                return remaining
+
+            expiry_wait = self.db(verify_short_lease) + 10
         else:
             self.fail("unsupported_native_browser_termination_mode")
-        self.assertTrue(self.target_owner.wait("lost", timeout=10))
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline and not sockets[0]["closed"]:
+        closure_deadline = (
+            time.monotonic() + expiry_wait if self.termination_mode == "lease_expiry" else None
+        )
+        if self.termination_mode == "lease_expiry":
+            while time.monotonic() < closure_deadline:
+                checkpoint = self.trust.checkpoint()
+                self.assertEqual(
+                    checkpoint["body"]["registry_hash"], intent.pam_trust["registry_hash"]
+                )
+                try:
+                    if self.target_owner.wait(
+                        "lost", timeout=min(15, max(0.1, closure_deadline - time.monotonic()))
+                    ):
+                        break
+                except FutureTimeout:
+                    continue
+            else:
+                self.fail("real_clock_lease_expiry_did_not_cut_native_SSH")
+        else:
+            self.assertTrue(self.target_owner.wait("lost", timeout=expiry_wait))
+        socket_deadline = closure_deadline or time.monotonic() + 10
+        while time.monotonic() < socket_deadline and not sockets[0]["closed"]:
             page.wait_for_timeout(100)
         self.assertTrue(sockets[0]["closed"])
         self.visible(page, "Relais fermé")
@@ -333,6 +374,26 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
                 self.assertIsNotNone(item.stop_requested_at)
             else:
                 self.assertIsNone(item.stop_requested_at)
+            if self.termination_mode == "lease_expiry":
+                self.assertGreaterEqual(item.ended_at, item.expires_at)
+                self.assertLessEqual(item.ended_at, item.expires_at + timedelta(seconds=10))
+                self.assertEqual(item.expires_at, item.lease.expires_at)
+                self.assertLessEqual(item.lease.expires_at, timezone.now())
+                self.assertIn(item.lease.status, ("active", "expired"))
+                intent.refresh_from_db()
+                self.assertEqual(intent.status, "approved")
+                endpoint = SessionEndpoint.objects.get(pk=self.endpoint.pk)
+                self.assertTrue(endpoint.enabled)
+                self.assertEqual(endpoint.revision, item.endpoint_revision)
+                self.assertTrue(ExternalAccount.objects.get(pk=self.account.pk).active)
+                self.assertEqual(
+                    current_binding(self.operator, organization=self.org).identity_id,
+                    self.person.pk,
+                )
+                self.assertEqual(
+                    recognized_registry(self.org).revision_hash,
+                    intent.pam_trust["registry_hash"],
+                )
             self.assertIsNotNone(item.ended_at)
             self.assertEqual(item.ticket_hash, "")
             self.assertFalse(item.recording_complete)
@@ -371,6 +432,9 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
         elif self.termination_mode == "endpoint_disable":
             FACTS["browser_native_endpoint_disable_verified"] = True
             FACTS["observed_UI_phases"].append("browser_admin_endpoint_disable_cuts_live_WSS_SSH")
+        elif self.termination_mode == "lease_expiry":
+            FACTS["browser_native_real_clock_lease_expiry_verified"] = True
+            FACTS["observed_UI_phases"].append("browser_real_clock_lease_expiry_cuts_live_WSS_SSH")
         else:
             FACTS["browser_native_binding_revoke_verified"] = True
             FACTS["observed_UI_phases"].append(
@@ -388,3 +452,10 @@ class NativeP1GBrowserBindingRevoke(NativeP1GBrowser):
     """A different browser administrator revokes the live requester's IAM link."""
 
     termination_mode = "binding_revoke"
+
+
+class NativeP1GBrowserLeaseExpiry(NativeP1GBrowser):
+    """The UI-approved short lease naturally expires during live native SSH."""
+
+    termination_mode = "lease_expiry"
+    request_duration = timedelta(minutes=3)

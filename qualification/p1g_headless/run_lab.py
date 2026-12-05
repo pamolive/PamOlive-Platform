@@ -38,7 +38,7 @@ def worker(private, *, native=False):
     )
     value = {
         "schema": (
-            "pamolive.p1g-native-browser-worker/3" if native else "pamolive.p1g-browser-worker/1"
+            "pamolive.p1g-native-browser-worker/4" if native else "pamolive.p1g-browser-worker/1"
         ),
         "state": "FAILED_OR_UNKNOWN",
         "phase": "TLS_setup",
@@ -77,12 +77,14 @@ def worker(private, *, native=False):
                 NativeP1GBrowser,
                 NativeP1GBrowserBindingRevoke,
                 NativeP1GBrowserEndpointDisable,
+                NativeP1GBrowserLeaseExpiry,
             )
 
             cases = (
                 NativeP1GBrowser,
                 NativeP1GBrowserEndpointDisable,
                 NativeP1GBrowserBindingRevoke,
+                NativeP1GBrowserLeaseExpiry,
             )
         else:
             cases = (browser_case.P1GBrowser,)
@@ -161,6 +163,7 @@ def worker(private, *, native=False):
                     and value["browser_native_stop_and_recording_verified"] is True
                     and value["browser_native_endpoint_disable_verified"] is True
                     and value["browser_native_binding_revoke_verified"] is True
+                    and value["browser_native_real_clock_lease_expiry_verified"] is True
                 )
             )
             and value["live_server_thread_closed"] is True
@@ -169,7 +172,7 @@ def worker(private, *, native=False):
             "increment_not_complete",
         )
         value["state"] = (
-            "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS"
+            "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
             if native
             else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
         )
@@ -184,7 +187,7 @@ def worker(private, *, native=False):
             value.update(existing.FACTS)
     support.fresh_write(private / "worker-report.json", json.dumps(value, indent=2).encode())
     expected_state = (
-        "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS"
+        "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
         if native
         else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
     )
@@ -246,7 +249,7 @@ def main():
                 "work_seconds": 600,
                 "cleanup_reserve_seconds": 60,
                 "scope": (
-                    "three_synthetic_browser_WSS_SSH_cases_not_full_P1G"
+                    "four_synthetic_browser_WSS_SSH_cases_not_full_P1G"
                     if args.native
                     else "one_synthetic_UI_increment_not_full_P1G"
                 ),
@@ -287,14 +290,14 @@ def main():
             support.need(
                 packet.get("schema")
                 == (
-                    "pamolive.p1g-native-browser-worker/3"
+                    "pamolive.p1g-native-browser-worker/4"
                     if args.native
                     else "pamolive.p1g-browser-worker/1"
                 )
                 and packet.get("state")
                 in {
                     "FAILED_OR_UNKNOWN",
-                    "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS"
+                    "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
                     if args.native
                     else "OBSERVED_SYNTHETIC_INCREMENT_ONLY",
                 },
@@ -314,17 +317,17 @@ def main():
         support.need(
             report.get("schema")
             == (
-                "pamolive.p1g-native-browser-worker/3"
+                "pamolive.p1g-native-browser-worker/4"
                 if args.native
                 else "pamolive.p1g-browser-worker/1"
             )
             and report.get("state")
             == (
-                "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS"
+                "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
                 if args.native
                 else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
             )
-            and report.get("tests") == (3 if args.native else 1)
+            and report.get("tests") == (4 if args.native else 1)
             and report.get("full_P1G_qualified") is False,
             "worker_packet_refused",
         )

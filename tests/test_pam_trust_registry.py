@@ -1,11 +1,14 @@
 """Adversarial trust transitions and the independent rollback witness."""
 
 import json
+import os
 import secrets
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
+from threading import Event
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -26,6 +29,32 @@ from .test_pam_sessions import PamSessionFixtureMixin
 
 @override_settings(PAM_ALLOWED_HOSTS={"ssh.example.test:22"})
 class PAMTrustRegistryTests(PamSessionFixtureMixin, TestCase):
+    def test_checkpoint_remains_verifiable_until_atomic_refresh_is_published(self):
+        path = Path(self.trust.directory.name) / (str(self.org.pk) + ".json")
+        previous = path.read_bytes()
+        started, release = Event(), Event()
+        actual_replace = os.replace
+
+        def held_replace(source, destination):
+            started.set()
+            if not release.wait(timeout=5):
+                raise TimeoutError("synthetic_checkpoint_publish_timeout")
+            return actual_replace(source, destination)
+
+        with (
+            ThreadPoolExecutor(max_workers=1) as executor,
+            patch("tests.pam_trust_fixtures.os.replace", side_effect=held_replace),
+        ):
+            future = executor.submit(self.trust.checkpoint)
+            try:
+                self.assertTrue(started.wait(timeout=3))
+                self.assertTrue(path.read_bytes() == previous, "checkpoint_changed_before_swap")
+                self.assertEqual(trust_registry.recognized_registry(self.org).pk, self.trust.row.pk)
+            finally:
+                release.set()
+            future.result(timeout=5)
+        self.assertEqual(trust_registry.recognized_registry(self.org).pk, self.trust.row.pk)
+
     def publish(self, body, *, signers=None):
         envelope = self.trust.envelope(body, signers=signers)
         row = trust_registry.publish_registry(envelope)

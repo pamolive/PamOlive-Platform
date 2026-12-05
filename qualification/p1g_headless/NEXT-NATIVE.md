@@ -15,13 +15,14 @@ The browser stop case succeeded in disposable PostgreSQL CI on PR #114, run
 `47555780355`. The subsequent endpoint-disable case also succeeded in run
 `47560178491`: two native browser tests, no failure or skip. The person-link
 revocation case succeeded in run `47562618870`: three native browser tests, no
-failure, error or skip. The sidecar uses Docker host networking so that its
-loopback listener is reachable
-by the test broker. Its configuration binds guacd to 127.0.0.1 and the endpoint
+failure, error or skip. A fourth case now requests a three-minute lease through
+the shipped UI and waits for real-clock expiry while SSH/WSS remain open; it
+requires its own CI result before counting as qualified. The sidecar uses Docker
+host networking so that its loopback listener is reachable by the test broker.
+Its configuration binds guacd to 127.0.0.1 and the endpoint
 allowlist names only the prebound synthetic SSH port. Host networking is not an
 egress firewall; this test must not be described as isolated from all
-non-fixture destinations. These SSH cases do not qualify browser RDP,
-real-clock lease expiry, or full P1-G.
+non-fixture destinations. These SSH cases do not qualify browser RDP or full P1-G.
 
 The present test is one increment, not a substitute for full P1-G. It has two
 separate subjects: a browser-created PAM intention with two genuine UI votes;
@@ -29,7 +30,7 @@ and a seeded Observe demonstration plus a new, independently reviewed local
 fixture grant revoked through the existing UI. It never claims those are one
 end-to-end intention or that the in-memory provider is a real target.
 
-The three native cases reuse P1GBrowser.login/enroll/request/votes and override
+The four native cases reuse P1GBrowser.login/enroll/request/votes and override
 only after_approval and install_websocket_policy plus the server/endpoint
 fixture. No product authentication or synthetic assertion generator is needed.
 
@@ -163,5 +164,10 @@ The fixture treats a stuck `create_server()` or a task ignoring cancellation as
 an error. A daemon thread can still survive an arbitrary Python/AsyncSSH hang;
 this is not a hard process-containment guarantee. The browser-to-WSS-to-SSH
 case and its CI sidecar have been observed. Endpoint-disable and person-link
-revocation browser cases also passed. Browser RDP and real-clock lease expiry
-remain independent closure claims to verify.
+revocation browser cases also passed. The natural lease-expiry case is pending
+CI evidence. Browser RDP remains a separate closure claim to verify.
+The expiry case renews the synthetic signed checkpoint on the same registry
+through atomic file replacement during its wait; the 60-second trust TTL is not
+relaxed. The natural deadline is shared by the mandate, lease and relay, so a
+pass proves timely closure of that common window, not which individual check
+first noticed it.
