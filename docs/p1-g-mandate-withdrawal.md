@@ -22,3 +22,9 @@ La modification n'ajoute pas de schéma ni de migration. La suite locale du
 dont 13 ignorés sous les gardes PostgreSQL/natives, sans échec. La concurrence
 PostgreSQL, le navigateur natif SSH/RDP et la qualification de l'image doivent
 être reçus séparément sur le commit livré.
+
+La régression PAM élargie a ensuite exécuté 166 tests : 131 réussis et 35
+ignorés sous leurs gardes, sans échec après stabilisation de l'heure TOTP dans
+la fixture du quorum. Une première exécution avait échoué à l'enrôlement sur
+un changement d'intervalle de 30 secondes ; le test a été corrigé sans élargir
+la fenêtre d'acceptation MFA du produit.
