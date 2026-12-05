@@ -4,7 +4,9 @@ First synthetic increment, prepared for an actual disposable Linux CI run.
 No browser, Django/SQL lab or native transport has run in the source review.
 Full P1-G remains open. The scoped job is part of `.github/workflows/ci.yml`;
 all existing Platform gates remain in place. It accepts only the exact
-`agent/p1-g-headless` push or a same-repository PR from that branch.
+`agent/p1-g-headless` push or same-repository PRs from that branch and
+`agent/p1g-evidence-navigation-main`. The latter runs the browser lab against
+the access-evidence UI candidate; it does not qualify a production image.
 This branch depends on the reviewed bounded helper already in the Expat branch;
 it does not qualify that branch's future product image. The test-tool lock also
 has an explicit vulnerability audit in the security job.

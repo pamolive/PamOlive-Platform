@@ -274,6 +274,12 @@ class Contracts(unittest.TestCase):
             P1G_HEAD_REPOSITORY="pamolive/PamOlive-Platform",
         )
         lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/p1g-evidence-navigation-main"
+        lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/unreviewed"
+        with self.assertRaises(ValueError):
+            lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/p1g-evidence-navigation-main"
         env["P1G_HEAD_REPOSITORY"] = "foreign/fork"
         with self.assertRaises(ValueError):
             lab.guard(env, platform="linux", uid=1001)

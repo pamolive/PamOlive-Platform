@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 HOST = "pam.example.test"
 BRANCH = "agent/p1-g-headless"
+EVIDENCE_REVIEW_BRANCH = "agent/p1g-evidence-navigation-main"
 BOUNDED_SHA = "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a"
 SDK_VERSION = "1.65.2"
 
@@ -35,7 +36,7 @@ def guard(env, *, platform=sys.platform, uid=None):
     allowed = event == "push" and env.get("GITHUB_REF") == "refs/heads/" + BRANCH
     allowed |= (
         event == "pull_request"
-        and env.get("GITHUB_HEAD_REF") == BRANCH
+        and env.get("GITHUB_HEAD_REF") in {BRANCH, EVIDENCE_REVIEW_BRANCH}
         and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
     )
     need(
