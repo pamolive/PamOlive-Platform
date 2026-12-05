@@ -201,7 +201,9 @@ class Contracts(unittest.TestCase):
                     mock.patch.object(Path, "lstat", lstat),
                     mock.patch.object(Path, "resolve", lambda path, strict=False: path),
                     mock.patch.object(os, "getuid", return_value=1001, create=True),
-                    mock.patch.dict(os.environ, {"RUNNER_TEMP": tmp, "GITHUB_SHA": "a" * 40}),
+                    mock.patch.object(
+                        os, "environ", {**os.environ, "RUNNER_TEMP": tmp, "GITHUB_SHA": "a" * 40}
+                    ),
                     mock.patch.object(lab, "source_binding", return_value={}),
                     mock.patch.object(lab, "resources", return_value={}),
                     mock.patch.object(lab, "tool_pin", return_value={}),
