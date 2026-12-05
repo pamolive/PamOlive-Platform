@@ -15,9 +15,11 @@ The browser stop case succeeded in disposable PostgreSQL CI on PR #114, run
 `47555780355`. The subsequent endpoint-disable case also succeeded in run
 `47560178491`: two native browser tests, no failure or skip. The person-link
 revocation case succeeded in run `47562618870`: three native browser tests, no
-failure, error or skip. A fourth case now requests a three-minute lease through
-the shipped UI and waits for real-clock expiry while SSH/WSS remain open; it
-requires its own CI result before counting as qualified. The sidecar uses Docker
+failure, error or skip. The fourth case requests a three-minute lease through
+the shipped UI and waits for real-clock expiry while SSH/WSS remain open. It
+succeeded in run `47565234552`: four native browser tests, no failure, error or
+skip. The same run passed 1,799 PostgreSQL tests (42 skips) and 139 directory
+tests without failure. The sidecar uses Docker
 host networking so that its loopback listener is reachable by the test broker.
 Its configuration binds guacd to 127.0.0.1 and the endpoint
 allowlist names only the prebound synthetic SSH port. Host networking is not an
@@ -164,8 +166,8 @@ The fixture treats a stuck `create_server()` or a task ignoring cancellation as
 an error. A daemon thread can still survive an arbitrary Python/AsyncSSH hang;
 this is not a hard process-containment guarantee. The browser-to-WSS-to-SSH
 case and its CI sidecar have been observed. Endpoint-disable and person-link
-revocation browser cases also passed. The natural lease-expiry case is pending
-CI evidence. Browser RDP remains a separate closure claim to verify.
+revocation browser cases and the natural lease-expiry case also passed in CI.
+Browser RDP remains a separate closure claim to verify.
 The expiry case renews the synthetic signed checkpoint on the same registry
 through atomic file replacement during its wait; the 60-second trust TTL is not
 relaxed. The natural deadline is shared by the mandate, lease and relay, so a
