@@ -52,7 +52,7 @@ def worker(private):
         value["phase"] = "resource_preflight"
         value["resources_before_browser"] = support.resources(private)
         value["phase"] = "chrome_tool_preflight"
-        chrome_preflight = support.tool_pin(Path("/opt/google/chrome/chrome"))
+        chrome_preflight = support.tool_pin(support.SECURE_TARGET)
         value["phase"] = "TLS_setup"
         tls = support.prepare_tls(private, REPO)
         tls["browser_binary_pin"] = chrome_preflight
@@ -115,6 +115,9 @@ def worker(private):
                 for _, text in result.failures + result.errors
                 for line in re.findall(r'browser_case\.py["\x27], line ([0-9]{1,5})', text)
             }
+        )
+        value["test_error_type_hints"] = sorted(
+            {support.closed_test_error_type(text) for _, text in result.failures + result.errors}
         )
         after = database_state()
         value["fresh_test_database_absent_after_runner"] = after[2] is None
