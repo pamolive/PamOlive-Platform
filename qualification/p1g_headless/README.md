@@ -1,12 +1,14 @@
 # P1-G headless: first runnable synthetic UI increment
 
-First synthetic increment, prepared for an actual disposable Linux CI run.
-No browser, Django/SQL lab or native transport has run in the source review.
-Full P1-G remains open. The scoped job is part of `.github/workflows/ci.yml`;
+The synthetic UI increment has run in disposable Linux CI with a real
+Chromium browser and PostgreSQL on PR #109. It has not exercised native
+browser-to-PAM transport, and full P1-G remains open. The scoped job is part
+of `.github/workflows/ci.yml`;
 all existing Platform gates remain in place. It accepts only the exact
 `agent/p1-g-headless` push or same-repository PRs from that branch and
-`agent/p1g-evidence-navigation-main`. The latter runs the browser lab against
-the access-evidence UI candidate; it does not qualify a production image.
+`agent/p1g-evidence-navigation-main`. A same-repository PR from the exact
+`agent/p1fg-convergence-main` branch also runs the lab on the combined
+P1-F/G candidate. These receipts do not qualify a production image.
 The December 5, 2026 Chrome metadata refresh pins the vendor-signed Release,
 its detached signature, the Release-bound Packages index, and the exact
 `158.0.8127.107-1` amd64 package. The existing Google public key and selected

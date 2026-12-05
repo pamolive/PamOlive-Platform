@@ -1,6 +1,6 @@
 # P1-F/G — réunion locale du 5 décembre 2026
 
-Cette réunion locale, commit `baf9672`, regroupe les têtes des PR [#107](https://github.com/pamolive/PamOlive-Platform/pull/107), [#108](https://github.com/pamolive/PamOlive-Platform/pull/108), [#109](https://github.com/pamolive/PamOlive-Platform/pull/109) et [#110](https://github.com/pamolive/PamOlive-Platform/pull/110). Elle n'est ni poussée ni fusionnée dans `main` (`35322327567f141c07fce29c1059bf019605ba48`). Aucun système réel ou NAS n'a été contacté.
+Cette réunion, commencée au commit local `baf9672`, regroupe les têtes exactes des PR [#107](https://github.com/pamolive/PamOlive-Platform/pull/107), [#108](https://github.com/pamolive/PamOlive-Platform/pull/108), [#109](https://github.com/pamolive/PamOlive-Platform/pull/109) et [#110](https://github.com/pamolive/PamOlive-Platform/pull/110). Elle n'est pas fusionnée dans `main` (`35322327567f141c07fce29c1059bf019605ba48`). Aucun système réel ou NAS n'a été contacté.
 
 ## Contrôles sur ce commit local
 
@@ -19,3 +19,7 @@ Ces contrôles SQLite et source ne remplacent pas une suite PostgreSQL ni une im
 La [CI ultérieure de la PR #109 sur `222e44e`](https://github.com/pamolive/PamOlive-Platform/actions/runs/47535242885) a confirmé le navigateur réel, la sécurité et 1 753 tests PostgreSQL avec 42 ignorés, zéro échec. La construction de cette branche s'arrête dans l'ancien `build-krb5.sh fetch`, avant Expat. Le résultat de la PR #110 ne se transfère pas automatiquement à la PR #109 ; seule une CI sur une tête intégrée pourrait qualifier leur combinaison.
 
 Le prochain pas de P1-G est le service TLS ASGI et le parcours WSS/SSH ouvert par les véritables actions navigateur, dans une image de test qualifiée. `tests/fixtures/synthetic_ssh_peer.py` fournit seulement la cible locale réutilisable ; ses trois tests ne qualifient ni guacd ni le navigateur natif. Aucun résultat de cette réunion ne justifie une fusion ou un déploiement avec une porte image rouge.
+
+## CI de la branche de convergence
+
+Le job navigateur est autorisé uniquement pour une PR issue de `agent/p1fg-convergence-main` dans le dépôt d'origine, en plus de ses deux branches historiques déjà admises. Sa garde Python reprend exactement cette liste et refuse toujours les forks et autres branches. Quatre empreintes du manifeste d'entrées UI ont été recalculées sur les octets réunis : test du parcours, template du contrat d'accès, routes et recette du contexte Docker. Les 24 entrées restent exigées. Le pin source de `lab_support.py` dans le manifeste Chrome et son SHA-256 dans les trois lectures CI ont aussi été réalignés ; aucune vérification de dérive n'est désactivée. Les six nouvelles valeurs sont des empreintes SHA-256 publiques de fichiers suivis ; le catalogue des secrets conserve 3 243 décisions, avec seulement ces six substitutions et cinq déplacements de ligne déjà revus.

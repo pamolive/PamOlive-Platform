@@ -297,10 +297,12 @@ class Contracts(unittest.TestCase):
         lab.guard(env, platform="linux", uid=1001)
         env["GITHUB_HEAD_REF"] = "agent/p1g-evidence-navigation-main"
         lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/p1fg-convergence-main"
+        lab.guard(env, platform="linux", uid=1001)
         env["GITHUB_HEAD_REF"] = "agent/unreviewed"
         with self.assertRaises(ValueError):
             lab.guard(env, platform="linux", uid=1001)
-        env["GITHUB_HEAD_REF"] = "agent/p1g-evidence-navigation-main"
+        env["GITHUB_HEAD_REF"] = "agent/p1fg-convergence-main"
         env["P1G_HEAD_REPOSITORY"] = "foreign/fork"
         with self.assertRaises(ValueError):
             lab.guard(env, platform="linux", uid=1001)
