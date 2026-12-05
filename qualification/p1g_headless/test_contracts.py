@@ -299,6 +299,8 @@ class Contracts(unittest.TestCase):
         lab.guard(env, platform="linux", uid=1001)
         env["GITHUB_HEAD_REF"] = "agent/p1fg-convergence-main"
         lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/p1g-native-browser-flow"
+        lab.guard(env, platform="linux", uid=1001)
         env["GITHUB_HEAD_REF"] = "agent/unreviewed"
         with self.assertRaises(ValueError):
             lab.guard(env, platform="linux", uid=1001)

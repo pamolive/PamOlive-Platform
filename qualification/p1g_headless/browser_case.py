@@ -76,6 +76,7 @@ class TLSLiveServer(LiveServerThread):
 class P1GBrowser(StaticLiveServerTestCase):
     host = "127.0.0.1"
     server_thread_class = TLSLiveServer
+    request_duration = timedelta(minutes=15)
     # Reuse the existing real HTTP password/TOTP/binding/endpoint ceremonies only
     # to PREPARE data. Browser login/enrollment/actions below are independently UI-driven.
     _actor = fixture.IdentityPamJourneyTests._actor
@@ -267,7 +268,7 @@ class P1GBrowser(StaticLiveServerTestCase):
         now = timezone.localtime()
         for name, value in (
             ("starts_at", now - timedelta(minutes=1)),
-            ("ends_at", now + timedelta(minutes=15)),
+            ("ends_at", now + self.request_duration),
         ):
             form.locator(f'[name="{name}"]').fill(value.strftime("%Y-%m-%dT%H:%M"))
         page.get_by_role("button", name="Enregistrer", exact=True).click()

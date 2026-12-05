@@ -15,6 +15,7 @@ HOST = "pam.example.test"
 BRANCH = "agent/p1-g-headless"
 EVIDENCE_REVIEW_BRANCH = "agent/p1g-evidence-navigation-main"
 CONVERGENCE_REVIEW_BRANCH = "agent/p1fg-convergence-main"
+NATIVE_FLOW_BRANCH = "agent/p1g-native-browser-flow"
 SECURE_PREFIX = Path("/usr/lib/pamolive-ci-browser")
 SECURE_TARGET = SECURE_PREFIX / "opt/google/chrome/chrome"
 BOUNDED_SHA = "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a"
@@ -57,7 +58,7 @@ def guard(env, *, platform=sys.platform, uid=None):
     allowed |= (
         event == "pull_request"
         and env.get("GITHUB_HEAD_REF") in {
-            BRANCH, EVIDENCE_REVIEW_BRANCH, CONVERGENCE_REVIEW_BRANCH
+            BRANCH, EVIDENCE_REVIEW_BRANCH, CONVERGENCE_REVIEW_BRANCH, NATIVE_FLOW_BRANCH
         }
         and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
     )

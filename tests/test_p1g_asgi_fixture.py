@@ -62,6 +62,7 @@ def ephemeral_tls(directory: Path):
         .sign(ca_key, hashes.SHA256())
     )
     cert_path, key_path = directory / "server.pem", directory / "server.key"
+    (directory / "ca.der").write_bytes(ca.public_bytes(serialization.Encoding.DER))
     cert_path.write_bytes(leaf.public_bytes(serialization.Encoding.PEM))
     key_path.write_bytes(
         leaf_key.private_bytes(
