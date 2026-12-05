@@ -15,7 +15,9 @@ from django.test import SimpleTestCase, override_settings
 
 from platform_modules.connectors.directory_adapters import (
     DirectoryFailure,
+    _graph_next_target,
     _graph_response,
+    _GraphReader,
     _ldap_rows,
     normalize_destination,
     normalize_directory_records,
@@ -26,6 +28,22 @@ from tests.fixtures.directory import GraphPeer
 
 
 class DestinationTests(SimpleTestCase):
+    def test_graph_next_link_with_explicit_port_zero_is_not_the_https_origin(self):
+        destination = {"endpoint": "https://graph.invalid:443/v1.0/users"}
+        page = {
+            "@odata.nextLink": (
+                "https://graph.invalid:0/v1.0/users?"
+                "$select=id,userPrincipalName,accountEnabled&$top=100&$skiptoken=next"
+            )
+        }
+        with self.assertRaisesMessage(DirectoryFailure, "directory_next_link_invalid"):
+            _graph_next_target(
+                destination,
+                page,
+                path="/v1.0/users",
+                select="id,userPrincipalName,accountEnabled",
+            )
+
     def test_normalization_is_offline_and_binds_scope_principal_and_pin(self):
         with patch("socket.getaddrinfo", side_effect=AssertionError("No DNS in normalizer")):
             one = normalize_destination(
@@ -94,6 +112,99 @@ class GraphHttpsTests(SimpleTestCase):
         return read_directory(
             provider="entra", destination=self.destination, secret={"token": self.token}, **kwargs
         )
+
+    def enable_group_collection(self):
+        self.destination = normalize_destination(
+            "entra", self.peer.url, self.peer.pin,
+            {"tenant_id": self.tenant, "collect_direct_groups": True},
+        )
+
+    def test_optional_direct_groups_are_paginated_for_the_exact_user(self):
+        self.enable_group_collection()
+        user = self.user()
+        self.peer.pages = [{"value": [user]}]
+        path = f"/v1.0/users/{user['id']}/memberOf"
+        base = self.peer.url.removesuffix("/v1.0/users")
+        first, second = str(uuid4()), str(uuid4())
+        self.peer.membership_pages[path] = [
+            {
+                "value": [
+                    {"@odata.type": "#microsoft.graph.group", "id": first},
+                    {"@odata.type": "#microsoft.graph.directoryRole", "id": str(uuid4())},
+                ],
+                "@odata.nextLink": base + path + "?$select=id&$top=100&$skiptoken=second",
+            },
+            {"value": [{"@odata.type": "#microsoft.graph.group", "id": second}]},
+        ]
+        check = Mock()
+        result = self.read(before_auth=check)
+        self.assertEqual(result.records[0]["groups"], sorted((first, second)))
+        self.assertEqual(result.limitations, ("graph_direct_groups_only",))
+        self.assertFalse(result.complete)
+        self.assertEqual(check.call_count, 4)
+        self.assertEqual(result.transport_identity["scope"], self.destination["scope"])
+        self.assertNotIn("second", repr(asdict(result)))
+
+    def test_group_budget_never_confirms_absence_for_an_unread_user(self):
+        self.enable_group_collection()
+        first, second = self.user(), self.user()
+        self.peer.pages = [{"value": [first, second]}]
+        path = f"/v1.0/users/{first['id']}/memberOf"
+        self.peer.membership_pages[path] = [{"value": []}]
+        with patch("platform_modules.connectors.directory_adapters.GRAPH_GROUP_REQUEST_LIMIT", 1):
+            result = self.read()
+        self.assertEqual(len(result.records), 2)
+        self.assertIn("graph_group_request_budget", result.limitations)
+        self.assertFalse(result.complete)
+        self.assertEqual(len(self.peer.requests), 3)
+
+    def test_group_pagination_stays_with_the_original_user(self):
+        self.enable_group_collection()
+        user = self.user()
+        path = f"/v1.0/users/{user['id']}/memberOf"
+        different = self.peer.url + f"/{uuid4()}/memberOf?$select=id&$top=100&$skiptoken=next"
+        self.peer.pages = [{"value": [user]}]
+        self.peer.membership_pages[path] = [{"value": [], "@odata.nextLink": different}]
+        with self.assertRaisesMessage(DirectoryFailure, "directory_next_link_invalid"):
+            self.read()
+        self.assertEqual(len(self.peer.requests), 3)
+
+    def test_graph_pagination_rejects_present_but_invalid_cursor(self):
+        self.enable_group_collection()
+        user = self.user()
+        path = f"/v1.0/users/{user['id']}/memberOf"
+        for member_page in (False, True):
+            expected_requests = 3 if member_page else 2
+            for cursor in (None, "", False, 0, [], {}):
+                with self.subTest(member_page=member_page, cursor=cursor):
+                    self.peer.pages = [{"value": [user]}]
+                    if member_page:
+                        self.peer.membership_pages[path] = [
+                            {"value": [], "@odata.nextLink": cursor}
+                        ]
+                    else:
+                        self.peer.pages[0]["@odata.nextLink"] = cursor
+                    calls_before = len(self.peer.requests)
+                    with self.assertRaisesMessage(DirectoryFailure, "directory_next_link_invalid"):
+                        self.read()
+                    self.assertEqual(len(self.peer.requests) - calls_before, expected_requests)
+
+    def test_graph_realm_does_not_admit_pagination(self):
+        realm = {"value": [{"id": self.tenant}], "@odata.nextLink": None}
+        with (
+            patch.object(_GraphReader, "_request", return_value=realm) as request,
+            self.assertRaisesMessage(DirectoryFailure, "directory_realm_mismatch"),
+        ):
+            self.read()
+        request.assert_called_once()
+
+    def test_membership_read_revalidates_authority_before_credentials(self):
+        self.enable_group_collection()
+        self.peer.pages = [{"value": [self.user()]}]
+        check = Mock(side_effect=(None, None, DirectoryFailure("source_revoked")))
+        with self.assertRaisesMessage(DirectoryFailure, "source_revoked"):
+            self.read(before_auth=check)
+        self.assertEqual(len(self.peer.requests), 2)
 
     def test_real_tls_pagination_verifies_realm_but_does_not_claim_groups_complete(self):
         cursor = (
