@@ -26,7 +26,8 @@ fixture. No product authentication or synthetic assertion generator is needed.
    disables the current fail-on-any-WebSocket test policy only inside its owned
    fixture network, permits the actual same-origin /ws/pam/<connection-id>/ path,
    and observes native browser socket closure.
-3. Use the delivered native-test image for guacd/FreeRDP and its ABI closure;
+3. Use the delivered production image for the guacd SSH sidecar and the
+   native-test image for the RDP/FreeRDP case and their ABI closure;
    do not extract Debian-native ELF onto the Ubuntu host and assume ABI equality.
    A test-only derivative with browser tooling is one concrete execution context.
    Its nonroot Chromium sandbox must actually work with the admitted namespace
@@ -99,9 +100,20 @@ as clean closure.
 `tests/test_p1g_asgi_fixture.py` verifies the actual static JavaScript bytes over TLS
 with the expected `pam.example.test` hostname, refuses an untrusted CA and a
 wrong hostname, and exercises WSS handshake denial for an invalid path, wrong
-origin and wrong subprotocol. Four fixture tests use no database or browser and
+origin and wrong subprotocol. Six fixture tests use no database or browser and
 are discovered by the repository's default Django suite from `tests/`; they
 never open a PAM session. The current browser case still runs its WSGI server
 and refuses all sockets. A later case must replace that class-level server
 lifetime with this ASGI fixture, then prove a successful browser-created WSS,
 SSH target exchange, stop and recording in the admitted native image.
+
+## Third fixture step
+
+`ASGILiveServerTestCase` connects this listener to Django's class-level live
+server lifecycle. It checks shutdown and releases Django's connection-sharing
+count even if shutdown fails. The ASGI handler runs ORM work in executor threads,
+so this adapter refuses borrowed SQLite in-memory connections; its database-backed
+login smoke test must run against isolated PostgreSQL (or file-backed SQLite).
+Local in-memory SQLite runs explicitly skip that one lifecycle test while still
+running the transport, TLS and cleanup guards. The adapter does not yet prove
+an approved browser WSS session, native SSH exchange or recording.
