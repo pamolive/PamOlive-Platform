@@ -68,43 +68,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pamolive-secret-check"
           cp .secrets.baseline "$RUNNER_TEMP/pamolive-secret-check/.secrets.baseline"
           git ls-files -z | xargs -0 -r python -m detect_secrets.pre_commit_hook --no-verify --json --baseline "$RUNNER_TEMP/pamolive-secret-check/.secrets.baseline"
-      - name: Classify secret baseline metadata drift without disclosing values
-        if: failure() && github.event_name == 'pull_request' && github.head_ref == 'agent/p1g-browser-scim-journey'
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from collections import Counter
-          from pathlib import Path
-
-          source = Path('.secrets.baseline')
-          updated = Path(os.environ['RUNNER_TEMP']) / 'pamolive-secret-check/.secrets.baseline'
-          if not updated.is_file():
-              print(json.dumps({'schema': 'pamolive.secret-drift-metadata/1', 'updated_baseline': False}))
-              raise SystemExit(0)
-          original = json.loads(source.read_text())
-          revised = json.loads(updated.read_text())
-          def rows(value):
-              return Counter(
-                  (name, entry['type'], entry['line_number'], entry['hashed_secret'])
-                  for name, entries in value['results'].items()
-                  for entry in entries
-              )
-          old, new = rows(original), rows(revised)
-          changes = sorted((old - new).items()) + sorted((new - old).items())
-          public = [
-              {'file': row[0], 'type': row[1], 'line': row[2],
-               'direction': 'old' if row in old - new else 'new'}
-              for row, _ in changes[:40]
-          ]
-          print(json.dumps({
-              'schema': 'pamolive.secret-drift-metadata/1',
-              'old_count': sum(old.values()), 'new_count': sum(new.values()),
-              'change_count': len(changes), 'changes': public,
-              'settings_changed': original.get('plugins_used') != revised.get('plugins_used'),
-          }, sort_keys=True))
-          PY
       - name: Remove source and diagnostic text from Bandit artifacts
         id: redact
         if: always()
