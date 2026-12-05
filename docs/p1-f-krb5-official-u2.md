@@ -45,6 +45,14 @@ l'index signé, du statut `dpkg` et des quatre ELF. La CI revérifie aussi la
 signature `InRelease` avec `gpgv` hors de l'image. Le SBOM v2 nomme la source
 et les binaires **officiels Debian**, sans pedigree de backport local.
 
+Le statut local `/var/lib/dpkg/status` de l'image Debian peut contenir un
+champ `Conffiles:` sans valeur sur sa première ligne, suivi d'au moins une
+ligne indentée. `sdk-check` et le vérificateur d'archive utilisent un parseur
+réservé à ce statut qui accepte exactement cette forme. Le parseur de
+`Packages.xz` signé garde sa règle stricte `Nom: valeur`. Les autres champs
+sans valeur, les doublons et les identités de paquet incompatibles restent
+refusés.
+
 La fraîcheur `Date <= maintenant < Valid-Until` est exigée après la signature,
 après l'index et juste avant la publication du reçu de provenance. Une image
 historique reste vérifiable après cette fenêtre :

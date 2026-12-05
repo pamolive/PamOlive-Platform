@@ -150,6 +150,72 @@ class OfficialU2Tests(TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(raw)
 
+    def test_dpkg_conffiles_reproduces_index_field_but_status_parser_accepts_it(self):
+        raw = (b"Package: apt\nStatus: install ok installed\nArchitecture: amd64\n"
+               b"Version: 3.0\nConffiles:\n /etc/apt/apt.conf d41d8cd9\n\n")
+        with self.assertRaisesRegex(gate.OfficialError, "index_field"):
+            list(gate.paragraphs(raw))
+        rows = list(gate.status_paragraphs(raw))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["Package"], "apt")
+        self.assertIn("/etc/apt/apt.conf", rows[0]["Conffiles"])
+        index = lzma.decompress(self.materials["Packages.xz"])
+        malformed = index.replace(b"Architecture: amd64\n",
+                                  b"Conffiles:\n /etc/apt/apt.conf d41d8cd9\n"
+                                  b"Architecture: amd64\n", 1)
+        with self.assertRaisesRegex(gate.OfficialError, "index_field"):
+            gate.select_packages(lzma.compress(malformed))
+
+    def test_sdk_accepts_only_exact_ten_versions_with_unrelated_conffiles(self):
+        apt = ("Package: apt\nStatus: install ok installed\nArchitecture: amd64\n"
+               "Version: 3.0\nConffiles:\n /etc/apt/apt.conf d41d8cd9\n")
+        rows = [("Package: " + name + "\nStatus: install ok installed\n"
+                 "Architecture: amd64\nVersion: " + gate.VERSION + "\n")
+                for name in gate.ALL]
+        target = self.root / "var/lib/dpkg/status"
+        target.parent.mkdir(parents=True)
+        target.write_text("\n".join([apt, *rows]))
+        self.assertEqual(gate.sdk_versions(self.root), dict.fromkeys(gate.ALL, gate.VERSION))
+        for label, changed, error in (
+            ("duplicate", "\n".join([apt, *rows, rows[0]]), "sdk_identity"),
+            ("old_version", "\n".join([apt, *rows]).replace(gate.VERSION,
+                                                              "1.21.3-5+deb13u1", 1),
+             "sdk_versions"),
+            ("wrong_arch", "\n".join([apt, *rows]).replace(
+                "Architecture: amd64", "Architecture: arm64", 2), "sdk_identity"),
+        ):
+            with self.subTest(label=label):
+                target.write_text(changed)
+                with self.assertRaisesRegex(gate.OfficialError, error):
+                    gate.sdk_versions(self.root)
+
+    def test_dpkg_status_rejects_other_bare_empty_and_duplicate_fields(self):
+        valid = ("Package: apt\nStatus: install ok installed\n"
+                 "Conffiles:\n /etc/apt/apt.conf d41d8cd9\n")
+        invalid = (
+            ("missing_continuation", valid.replace(
+                "Conffiles:\n /etc/apt/apt.conf d41d8cd9\n", "Conffiles:\n"),
+             "status_conffiles"),
+            ("blank_continuation", valid.replace(
+                " /etc/apt/apt.conf d41d8cd9", " "), "status_conffiles"),
+            ("non_continuation", valid.replace(
+                " /etc/apt/apt.conf d41d8cd9", "Version: 3.0"), "status_conffiles"),
+            ("unknown_bare", valid + "Other:\n", "status_field"),
+            ("bare_identity", valid.replace("Package: apt", "Package:"), "status_field"),
+            ("empty_identity", valid.replace("Status: install ok installed", "Status: "),
+             "status_field"),
+            ("duplicate_identity", valid + "Package: apt\n", "status_field"),
+            ("duplicate_conffiles", valid + "Conffiles:\n /etc/other d41d8cd9\n",
+             "status_field"),
+            ("inline_conffiles", valid.replace("Conffiles:", "Conffiles: forged"),
+             "status_conffiles"),
+            ("dangling_continuation", " /etc/apt/apt.conf d41d8cd9\n" + valid,
+             "status_continuation"),
+        )
+        for label, raw, code in invalid:
+            with self.subTest(label=label), self.assertRaisesRegex(gate.OfficialError, code):
+                list(gate.status_paragraphs(raw.encode()))
+
     def test_signed_index_and_ten_exact_packages_are_required(self):
         self.assertEqual(len(gate.verify_chain(self.proof, self.provenance)), 5)
         self.assertEqual(set(gate.select_packages(self.materials["Packages.xz"])),
@@ -350,6 +416,9 @@ class OfficialU2Tests(TestCase):
         manifest = gate.inventory(self.root)
         provenance = (self.proof / "provenance.json").read_bytes()
         status = (self.root / "var/lib/dpkg/status").read_bytes()
+        status += (b"\nPackage: apt\nStatus: install ok installed\n"
+                   b"Architecture: amd64\nVersion: 3.0\nConffiles:\n"
+                   b" /etc/apt/apt.conf d41d8cd9\n")
         elfs = {row["path"]: (self.root / row["path"].lstrip("/")).read_bytes()
                 for row in manifest["libraries"]}
         result = gate.verify_archive_bytes(manifest, provenance, self.materials,

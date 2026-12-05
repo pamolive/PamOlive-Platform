@@ -129,21 +129,42 @@ def unpack_index(raw):
 
 
 def paragraphs(raw):
+    yield from _paragraphs(raw, dpkg_status=False)
+
+
+def status_paragraphs(raw):
+    """Allow dpkg's multiline Conffiles header without relaxing Packages.xz."""
+    yield from _paragraphs(raw, dpkg_status=True)
+
+
+def _paragraphs(raw, *, dpkg_status):
     try:
         text = raw.decode("utf-8").replace("\r\n", "\n")
     except UnicodeError as exc:
-        raise OfficialError("index_encoding") from exc
+        raise OfficialError("status_encoding" if dpkg_status else "index_encoding") from exc
     for paragraph in text.split("\n\n"):
         if not paragraph.strip():
             continue
         row, key = {}, None
-        for line in paragraph.splitlines():
+        lines = paragraph.splitlines()
+        for position, line in enumerate(lines):
             if line.startswith((" ", "\t")):
-                need(key is not None, "index_continuation")
+                need(key is not None and (not dpkg_status or bool(line.strip())),
+                     "status_continuation" if dpkg_status else "index_continuation")
                 row[key] += " " + line.strip()
             else:
-                name, separator, value = line.partition(": ")
-                need(separator and name not in row, "index_field")
+                if dpkg_status and line == "Conffiles:":
+                    need(position + 1 < len(lines) and
+                         lines[position + 1].startswith((" ", "\t")) and
+                         bool(lines[position + 1].strip()), "status_conffiles")
+                    name, separator, value = "Conffiles", ":", ""
+                else:
+                    name, separator, value = line.partition(": ")
+                need(separator and name not in row,
+                     "status_field" if dpkg_status else "index_field")
+                if dpkg_status:
+                    need(name != "Conffiles" or line == "Conffiles:", "status_conffiles")
+                    need(value or name == "Conffiles", "status_field")
                 row[name], key = value, name
         yield row
 
@@ -360,7 +381,7 @@ def acquire(proof, package_dir, clock=None):
 def sdk_versions(root=Path("/")):
     raw = legacy.read_file(root, "/var/lib/dpkg/status", 8 * 1024**2)
     rows = {}
-    for row in paragraphs(raw):
+    for row in status_paragraphs(raw):
         name = row.get("Package")
         if name in ALL:
             need(name not in rows and row.get("Status") == "install ok installed" and
@@ -427,7 +448,7 @@ def verify_archive_bytes(manifest, provenance_raw, materials, package_bytes,
     verify_chain_materials(materials, provenance)
     expected_elf = package_elves(package_bytes, provenance["packages"])
     versions = {}
-    for row in paragraphs(status_raw):
+    for row in status_paragraphs(status_raw):
         name = row.get("Package")
         if name in RUNTIME:
             need(name not in versions and row.get("Status") == "install ok installed" and
