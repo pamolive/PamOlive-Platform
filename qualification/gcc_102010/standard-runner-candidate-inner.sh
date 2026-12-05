@@ -10,6 +10,12 @@ ulimit -c 0
 [[ "$(cat /sys/fs/cgroup/pids.max)" == 4096 ]] || { echo 'pids limit absent' >&2; exit 1; }
 [[ "$(cat /sys/fs/cgroup/cpu.max)" == '200000 100000' ]] || { echo 'CPU limit absent' >&2; exit 1; }
 [[ -r /source/gcc-14_14.2.0-19+pamolive1.dsc && -w /work && ! -w /source ]] || { echo 'mount permissions' >&2; exit 1; }
+for path in /tmp /var/tmp; do
+  [[ "$(stat -c '%u:%g:%a' "$path")" == '1001:1001:700' && -w "$path" ]] || { echo 'temporary mount permissions' >&2; exit 1; }
+  [[ "$(stat -c '%d' "$path")" == "$(stat -c '%d' /work)" ]] || { echo 'temporary mount backing' >&2; exit 1; }
+done
+df -B1 /tmp /var/tmp /work
+df -i /tmp /var/tmp
 cd /source
 sha256sum --check --strict <<'SHA256'
 caef4e6b6db89cfe1cb45b037f0d9846440523a71845439a724a37e8998ce98c  gcc-14_14.2.0-19+pamolive1.dsc

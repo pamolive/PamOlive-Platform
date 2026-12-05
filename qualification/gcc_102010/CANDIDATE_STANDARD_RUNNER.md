@@ -23,8 +23,17 @@ monté.
 Contrat de ressources : 4 CPU et 14 Gio disponibles, 75 Gio libres avant
 préparation, puis 13 Gio de RAM disponibles et 60 Gio libres ; conteneur
 limité à 2 CPU, 12 Gio RAM sans swap
-additionnel et 4 096 processus. Le contrôleur vérifie l'espace toutes les
-5 secondes et arrête **ce seul conteneur** sous 12 Gio de réserve. Le build
+additionnel et 4 096 processus. `/tmp` et `/var/tmp` sont montés depuis des
+répertoires dédiés sous le travail du runner, avec permissions `0700`. Le
+premier essai, [47440012393](https://github.com/pamolive/PamOlive-Platform/actions/runs/47440012393),
+a signalé `No space left on device` sous `/tmp` au lien LTO de `cc1` :
+l'ancien `/tmp` en tmpfs était limité à 1 Gio, malgré plus de 60 Gio libres
+sur le disque du runner. Le rapport ne mesure pas directement les inodes ou
+l'occupation du tmpfs au moment de l'échec. Les fichiers temporaires
+du nouvel essai utilisent la réserve disque surveillée, sans quota individuel.
+Le préflight enregistre l'espace et les inodes des montages temporaires.
+Le contrôleur vérifie l'espace toutes les 5 secondes et arrête **ce seul
+conteneur** sous 12 Gio de réserve. Le build
 est arrêté après 300 minutes, dans un job de 350 minutes. Les journaux de
 préparation et de compilation sont bornés à 1 Gio chacun pendant leur écriture.
 Ces limites ne garantissent pas l'achèvement

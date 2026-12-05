@@ -52,9 +52,16 @@ sous UID/GID 1001 non privilégiés, sans réseau, sans capacités, avec racine
 en lecture seule, plafonds CPU/RAM/processus/temps/journaux et surveillance
 de la réserve disque. Le démon Docker rootful du runner reste
 dans la frontière de confiance de cette expérience. Le
-[run candidat](https://github.com/pamolive/PamOlive-Platform/actions/runs/47435132141)
-est borné à 300 minutes de compilation et 350 minutes de job. Une limite atteinte
-est un refus, pas une réussite partielle.
+[run candidat](https://github.com/pamolive/PamOlive-Platform/actions/runs/47440012393)
+était borné à 300 minutes de compilation et 350 minutes de job. Il a échoué
+après 9 415 secondes, sans OOM ni arrêt du moniteur : le journal rapporte
+`No space left on device` sous `/tmp` lors du lien LTO de `cc1`, alors que la
+mesure du disque du runner indiquait encore environ 60 Gio libres. Ce run
+avait un `/tmp` en tmpfs de 1 Gio ; son occupation et ses inodes n'ont pas été
+mesurés directement à l'instant de l'échec. Aucun `.deb` candidat n'en est
+sorti. Le nouvel essai emploie deux répertoires temporaires dédiés sur le
+disque de travail surveillé, sans élargir les privilèges du conteneur. Une
+limite atteinte reste un refus, pas une réussite partielle.
 
 Le contrat révisé exige sept `.deb`, dont `gcc-14-test-results`, et conserve
 `installed-testlogs.tar` lorsqu'il est présent. Les résultats restent à

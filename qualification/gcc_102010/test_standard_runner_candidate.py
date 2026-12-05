@@ -28,10 +28,23 @@ class ContainerContractTests(unittest.TestCase):
                 "MemorySwap": 12 * candidate.GIB,
                 "NanoCpus": 2_000_000_000,
                 "PidsLimit": 4096,
+                "Tmpfs": None,
             },
             "Mounts": [
-                {"Destination": "/source", "Source": str(self.source), "RW": False},
-                {"Destination": "/work", "Source": str(self.work), "RW": True},
+                {"Type": "bind", "Destination": "/source", "Source": str(self.source), "RW": False},
+                {"Type": "bind", "Destination": "/work", "Source": str(self.work), "RW": True},
+                {
+                    "Type": "bind",
+                    "Destination": "/tmp",
+                    "Source": str(self.work / "tmp"),
+                    "RW": True,
+                },
+                {
+                    "Type": "bind",
+                    "Destination": "/var/tmp",
+                    "Source": str(self.work / "var_tmp"),
+                    "RW": True,
+                },
             ],
         }
 
@@ -56,6 +69,20 @@ class ContainerContractTests(unittest.TestCase):
     def test_missing_resource_limit_is_refused(self):
         self.value["HostConfig"]["Memory"] = 0
         with self.assertRaisesRegex(RuntimeError, "container_memory"):
+            self.inspect()
+
+    def test_temporary_storage_must_use_dedicated_disk_backing(self):
+        self.value["Mounts"][2]["Source"] = "/tmp"
+        with self.assertRaisesRegex(RuntimeError, "container_mounts"):
+            self.inspect()
+        self.value["Mounts"][2]["Source"] = str(self.work / "tmp")
+        self.value["HostConfig"]["Tmpfs"] = {"/tmp": "rw,nosuid,size=1g"}
+        with self.assertRaisesRegex(RuntimeError, "container_tmpfs"):
+            self.inspect()
+
+    def test_temporary_storage_must_be_bind_mount(self):
+        self.value["Mounts"][2]["Type"] = "volume"
+        with self.assertRaisesRegex(RuntimeError, "container_mounts"):
             self.inspect()
 
 
@@ -127,9 +154,7 @@ class CandidateEvidenceTests(unittest.TestCase):
         self.assertFalse(result["binary_build_candidate"])
         self.assertFalse(result["tests"]["coverage_verified"])
         self.assertEqual(len(list((self.evidence / "binaries").glob("*.deb"))), 7)
-        self.assertTrue(
-            (self.evidence / "test-protocols" / "installed-testlogs.tar").is_file()
-        )
+        self.assertTrue((self.evidence / "test-protocols" / "installed-testlogs.tar").is_file())
 
     def test_masked_dejagnu_failure_refuses_candidate(self):
         (self.work / "gcc-14-source" / "tests.sum").write_text(

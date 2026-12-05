@@ -183,9 +183,17 @@ def inspect_container(cid: str, image_id: str, source: Path, work: Path) -> dict
     require(
         host["NanoCpus"] == 2_000_000_000 and host["PidsLimit"] == 4096, "container_cpu_or_pids"
     )
-    mounts = {(m["Destination"], m["Source"], m["RW"]) for m in value["Mounts"]}
+    require(not host.get("Tmpfs"), "container_tmpfs")
+    mounts = {(m.get("Type"), m["Destination"], m["Source"], m["RW"]) for m in value["Mounts"]}
     require(
-        mounts == {("/source", str(source), False), ("/work", str(work), True)}, "container_mounts"
+        mounts
+        == {
+            ("bind", "/source", str(source), False),
+            ("bind", "/work", str(work), True),
+            ("bind", "/tmp", str(work / "tmp"), True),
+            ("bind", "/var/tmp", str(work / "var_tmp"), True),
+        },
+        "container_mounts",
     )
     require(cfg["Cmd"] == ["/opt/pamolive-gcc-candidate/build.sh"], "container_command")
     return {
@@ -580,6 +588,16 @@ def main() -> int:
             "host_postprepare_resources",
         )
         report["builder_image_id"] = image_id
+        for temp_path in (work / "tmp", work / "var_tmp"):
+            temp_path.mkdir(mode=0o700)
+            value = temp_path.lstat()
+            require(
+                stat.S_ISDIR(value.st_mode)
+                and value.st_uid == 1001
+                and value.st_gid == 1001
+                and stat.S_IMODE(value.st_mode) == 0o700,
+                "temp_backing_permissions",
+            )
         name = f"pamolive-gcc-candidate-{run_id}"
         cid = run(
             [
@@ -606,14 +624,14 @@ def main() -> int:
                 "--cpus",
                 "2",
                 "--read-only",
-                "--tmpfs",
-                "/tmp:rw,nosuid,size=1g",
-                "--tmpfs",
-                "/var/tmp:rw,nosuid,size=1g",
                 "--mount",
                 f"type=bind,src={source},dst=/source,readonly",
                 "--mount",
                 f"type=bind,src={work},dst=/work",
+                "--mount",
+                f"type=bind,src={work / 'tmp'},dst=/tmp",
+                "--mount",
+                f"type=bind,src={work / 'var_tmp'},dst=/var/tmp",
                 "--env",
                 "HOME=/work",
                 "--env",
