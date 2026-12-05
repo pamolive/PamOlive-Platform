@@ -22,7 +22,7 @@ jobs:
           python -m pip install -r requirements-security.lock
           python -m pip check
       - name: Verify native inventory and SBOM qualification tools
-        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_product tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition
+        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_product tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition
       - name: Verify closed public restore report projection
         run: python -m unittest tests.test_restore_public_report
       - name: Verify public metadata projections without Engine or network
@@ -361,29 +361,34 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --entrypoint python "$image_ref" -c 'from pathlib import Path; import sys; sys.stdout.buffer.write(Path("/opt/pamolive-native-manifest.json").read_bytes())' > "$proof/native-manifest.json"
           docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -m deploy.native_inventory --output /proof/native-report.json --gcc-provider-output /proof/gcc-provider.json
           docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -m deploy.check_database_driver --output /proof/database-driver.json
-          docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -m deploy.krb5_inventory --verify --output /proof/krb5-report.json
+          docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -m deploy.krb5_official verify --output /proof/krb5-report.json
           docker run --rm -i --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" - <<'PY'
           import os
+          import json
           from pathlib import Path
-          from deploy import krb5_inventory as gate
+          from deploy import krb5_official as gate
 
           os.umask(0o077)
           manifest = gate.inventory()
           root = Path("/")
-          raw = gate.read_file(root, gate.MANIFEST_PATH, 2 * 1024**2)
-          assert gate.read_json(Path(gate.MANIFEST_PATH)) == manifest
+          raw = gate.legacy.read_file(root, gate.MANIFEST_PATH, 2 * 1024**2)
+          assert json.loads(raw) == manifest
           target = Path("/proof/krb5-evidence")
           target.mkdir(mode=0o700)
           with Path("/proof/krb5-manifest.json").open("xb") as output:
               output.write(raw)
-          names = {"inventory.json", "provenance.json", *manifest["provenance"]["evidence"]}
+          names = {"inventory.json", "provenance.json", "InRelease", "Release",
+                   "Packages.xz", "gpgv.status", "debian-archive-keyring.gpg"}
           for name in sorted(names):
-              gate.evidence_name(name)
-              data = gate.read_file(root, gate.PREFIX + "/" + name, 32 * 1024**2)
+              data = gate.legacy.read_file(root, gate.PREFIX + "/" + name, 16 * 1024**2)
               with (target / name).open("xb") as output:
                   output.write(data)
           PY
-          python -m deploy.krb5_sbom --manifest "$proof/krb5-manifest.json" --report "$proof/krb5-report.json" --image-digest-kind image_config --image-digest "$config_id" --output "$proof/krb5-backport.cdx.json"
+          gpgv --status-fd 1 --keyring "$proof/krb5-evidence/debian-archive-keyring.gpg" --output "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/InRelease" > "$proof/krb5-evidence/reverified-status"
+          python -c 'from pathlib import Path; import sys; from deploy.krb5_official import signature_status; signature_status(Path(sys.argv[1]).read_bytes())' "$proof/krb5-evidence/reverified-status"
+          cmp --silent "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/Release"
+          rm "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/reverified-status"
+          python -m deploy.krb5_official_sbom --manifest "$proof/krb5-manifest.json" --report "$proof/krb5-report.json" --image-digest-kind image_config --image-digest "$config_id" --output "$proof/krb5-official.cdx.json"
           python -m pip_audit --strict --no-deps --disable-pip -r requirements.lock -f cyclonedx-json -o "$proof/application.cdx.json"
           # Same qualified archive/image; Expat evidence never suppresses the existing scans.
           python -m deploy.expat_image --archive "$RUNNER_TEMP/pamolive-qualified-image/pamolive-linux-amd64.tar" --image-id "$config_id" --output "$proof/expat-image.json"
@@ -764,7 +769,10 @@ jobs:
     if: >-
       github.repository == 'pamolive/PamOlive-Platform' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/agent/p1-g-headless') ||
-       (github.event_name == 'pull_request' && github.head_ref == 'agent/p1-g-headless' &&
+       (github.event_name == 'pull_request' &&
+        (github.head_ref == 'agent/p1-g-headless' ||
+         github.head_ref == 'agent/p1g-evidence-navigation-main' ||
+         github.head_ref == 'agent/p1fg-convergence-main') &&
         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -815,7 +823,7 @@ jobs:
           PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          P1G_CHROME_PINS_SHA: 697e5e6275f110c3bbc635559ff02ae546a187acb64e4f2ec3ddc21b609375e7
+          P1G_CHROME_PINS_SHA: 0bc28b55cbd1159b6295703fbe5d5eede39e88f6604f3f31a9027b97a3381e70
         shell: bash
         run: |
           set -euo pipefail
@@ -1114,7 +1122,7 @@ jobs:
               assert len(raw) == row.st_size and len(raw) <= cap
               return raw
           name = "qualification/p1g_headless/chrome-bootstrap-pins.json"
-          expected = "697e5e6275f110c3bbc635559ff02ae546a187acb64e4f2ec3ddc21b609375e7"
+          expected = "0bc28b55cbd1159b6295703fbe5d5eede39e88f6604f3f31a9027b97a3381e70"
           raw = read(root / name, 131072)
           assert len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == expected
           receipt = json.loads(read(receipt_path, 4 * 1024**2))
@@ -1130,7 +1138,28 @@ jobs:
               assert hashlib.sha256(raw).hexdigest() == expected == receipt["files"][name]
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
-          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha 697e5e6275f110c3bbc635559ff02ae546a187acb64e4f2ec3ddc21b609375e7 --native-scope-preflight-required
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha 0bc28b55cbd1159b6295703fbe5d5eede39e88f6604f3f31a9027b97a3381e70 --native-scope-preflight-required
+      - name: Classify fixed Chrome parent metadata after refusal
+        if: failure()
+        shell: bash
+        run: |
+          /usr/bin/python3.12 -I -B -S - <<'PY'
+          import json, os, stat
+          paths = ("/", "/opt", "/opt/google", "/opt/google/chrome")
+          rows = []
+          for index, path in enumerate(paths):
+              try:
+                  row = os.lstat(path)
+              except OSError:
+                  rows.append({"parent": index, "present": False})
+              else:
+                  rows.append({"parent": index, "present": True,
+                               "directory": stat.S_ISDIR(row.st_mode),
+                               "uid": row.st_uid, "mode": stat.S_IMODE(row.st_mode)})
+          print(json.dumps({"schema": "pamolive.chrome-fixed-parents-observation/1",
+                            "diagnostic_only": True, "operational_GO": False,
+                            "parents": rows}, sort_keys=True))
+          PY
       - name: Exercise the synthetic P1-G JavaScript increment
         timeout-minutes: 12
         env:

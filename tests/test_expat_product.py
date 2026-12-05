@@ -401,6 +401,16 @@ class ExpatProductTests(unittest.TestCase):
         self.assertTrue(set(roots) <= refs)
         self.assertTrue(all(set(row.get("dependsOn", [])) <= refs for row in edges))
         self.assertEqual(components[0]["version"], "2.10.0")
+        manifest_path = (
+            Path(__file__).resolve().parents[1] / "deploy/expat-remediation/materials.json"
+        )
+        source = next(
+            row for row in json.loads(manifest_path.read_text())["files"]
+            if row["name"] == "expat_2.10.0.orig.tar.gz"
+        )
+        reference = components[0]["externalReferences"][0]
+        self.assertEqual(reference["url"], source["URL"])
+        self.assertEqual(reference["hashes"][0]["content"], source["sha256"])
         for bad in (
             report | {"image_id": "sha256:" + "0" * 64},
             report | {"fixed4_admitted": True},

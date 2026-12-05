@@ -1,5 +1,20 @@
 # État réel de l’implémentation
 
+## Convergence P1-F/P1-G — 5 décembre 2026
+
+La [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111) réunit les
+incréments Graph, retrait de mandat PAM, parcours Identity/PAM et acquisition
+source des PR #107 à #110. Sa [CI intégrée](https://github.com/pamolive/PamOlive-Platform/actions/runs/47537526051)
+a réussi les contrôles de sécurité, source, bibliothèques et navigateur. Les
+1 786 tests PostgreSQL comprennent 42 tests ignorés, sans échec ; les 139 tests
+d'annuaire passent. L'image se construit et passe les contrôles fonctionnels,
+HA, restauration, migration et Compose. Son scan refuse encore 26 groupes High
+non triés, identiques à ceux de la PR #110. La PR reste en brouillon, l'image
+n'est pas publiée et `main` reste à `35322327567f141c07fce29c1059bf019605ba48`.
+Le [rapport de reprise](audit/execution-state.md) conserve les limites exactes
+du navigateur et les preuves du run. Les notes plus anciennes ci-dessous sont
+historiques et ne décrivent pas l'état courant de la livraison.
+
 ## Livraison du code de développement — 17 novembre 2026
 
 À la demande explicite du propriétaire, la capture Expat APT et ses diagnostics
