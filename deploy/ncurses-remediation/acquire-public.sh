@@ -19,6 +19,7 @@ debian=https://deb.debian.org/debian/pool/main/n/ncurses
 upstream=https://invisible-island.net/archives/ncurses/6.5
 fetch 'ncurses_6.5+20250216-2.dsc' "$debian/ncurses_6.5+20250216-2.dsc"
 fetch 'ncurses_6.5+20250216.orig.tar.gz' "$debian/ncurses_6.5+20250216.orig.tar.gz"
+fetch 'ncurses_6.5+20250216.orig.tar.gz.asc' "$debian/ncurses_6.5+20250216.orig.tar.gz.asc"
 fetch 'ncurses_6.5+20250216-2.debian.tar.xz' "$debian/ncurses_6.5+20250216-2.debian.tar.xz"
 fetch 'ncurses-6.5-20251213.patch.gz' "$upstream/ncurses-6.5-20251213.patch.gz"
 fetch 'ncurses-6.5-20251213.patch.gz.asc' "$upstream/ncurses-6.5-20251213.patch.gz.asc"

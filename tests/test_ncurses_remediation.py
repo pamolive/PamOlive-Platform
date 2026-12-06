@@ -129,6 +129,27 @@ class NcursesRemediationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ncurses_remediation.verify_material_hashes(path)
 
+    def test_signed_descriptor_requires_original_archive_signature(self):
+        names = (
+            "ncurses_6.5+20250216.orig.tar.gz",
+            "ncurses_6.5+20250216.orig.tar.gz.asc",
+            "ncurses_6.5+20250216-2.debian.tar.xz",
+        )
+        with TemporaryDirectory() as directory:
+            descriptor = Path(directory) / "ncurses_6.5+20250216-2.dsc"
+            lines = ["Source: ncurses", "Version: 6.5+20250216-2", "Checksums-Sha256:"]
+            for name in names:
+                size, digest = ncurses_remediation.MATERIALS[name]
+                lines.append(f" {digest} {size} {name}")
+            descriptor.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            ncurses_remediation.verify_dsc_checksums(Path(directory))
+            descriptor.write_text(
+                "\n".join(line for line in lines if not line.endswith(names[1])) + "\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "does not bind"):
+                ncurses_remediation.verify_dsc_checksums(Path(directory))
+
     def test_adversarial_fixture_exceeds_old_stack_buffer(self):
         fixture = ncurses_remediation.adversarial_terminfo()
         self.assertIn(b"sgr=\\E[", fixture)

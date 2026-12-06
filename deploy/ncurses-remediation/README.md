@@ -24,7 +24,7 @@ synthetic 6.4 KiB terminfo capability, and a receipt. It never uses fuzzy patch
 application. The local receipt records `binary_built=false`,
 `image_scan_passed=false` and `authorizes_exception=false`.
 
-For a disposable Debian trixie builder, first obtain the five pinned files
+For a disposable Debian trixie builder, first obtain the six pinned files
 listed in `deploy.ncurses_remediation.MATERIALS` from the Debian and upstream
 archives, and provide trusted keyrings. Install standard ncurses build
 dependencies and `clang`, `gpgv`, `dpkg-dev`, `patch`, `python3`, `timeout` into

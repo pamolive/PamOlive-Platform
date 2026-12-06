@@ -28,6 +28,10 @@ MATERIALS = {
         3_774_714,
         "b37baafa436e7133bb12a185cb8f60e1599b1947e9f0181c76f3190acf28b6eb",
     ),
+    "ncurses_6.5+20250216.orig.tar.gz.asc": (
+        729,
+        "64f4d17923322176c44079f18f170e2164a59d551d7e4e9c1a6e4eebedc5dd6f",
+    ),
     "ncurses_6.5+20250216-2.debian.tar.xz": (
         50_420,
         "546930a8992ae3325d8c38378f290265d969cf6333cfae9648ac6d69e1e8a8a6",
@@ -155,7 +159,11 @@ def verify_dsc_checksums(materials: Path) -> None:
     dsc = (materials / "ncurses_6.5+20250216-2.dsc").read_text(encoding="utf-8")
     if "Source: ncurses\n" not in dsc or "Version: 6.5+20250216-2\n" not in dsc:
         raise ValueError("Unexpected Debian source identity")
-    for name in ("ncurses_6.5+20250216.orig.tar.gz", "ncurses_6.5+20250216-2.debian.tar.xz"):
+    for name in (
+        "ncurses_6.5+20250216.orig.tar.gz",
+        "ncurses_6.5+20250216.orig.tar.gz.asc",
+        "ncurses_6.5+20250216-2.debian.tar.xz",
+    ):
         size, digest = MATERIALS[name]
         if f" {digest} {size} {name}\n" not in dsc:
             raise ValueError(f"Debian DSC does not bind {name}")
