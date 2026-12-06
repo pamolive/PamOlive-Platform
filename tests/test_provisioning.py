@@ -96,6 +96,11 @@ class ScimHandler(BaseHTTPRequestHandler):
         if path.endswith("/Users/user-1"):
             return self.answer(200, {"id": "user-1", "active": state["active"]})
         if path.endswith("/Groups/group-1"):
+            if state.pop("fail_group_read_once", False):
+                return self.answer(503)
+            if state.get("fail_group_read_after_patch") and state["effects"]:
+                state["fail_group_read_after_patch"] = False
+                return self.answer(503)
             data = {"id": "group-1"}
             if not state.get("omit_members"):
                 data["members"] = [{"value": value} for value in sorted(state["members"])]
@@ -104,6 +109,8 @@ class ScimHandler(BaseHTTPRequestHandler):
 
     def do_PATCH(self):
         state = self.server.state
+        if "patch_attempts" in state:
+            state["patch_attempts"] += 1
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         token = state.get("token", "fixture-token-not-a-real-secret")
         if self.headers.get("Authorization") != f"Bearer {token}":
@@ -228,6 +235,184 @@ class ProvisioningTests(TestCase):
         independent.refresh_from_db()
         self.assertEqual(independent.status, "active")
         self.assertEqual(self.server.state["members"], {"user-1"})
+        self.assertTrue(verify_chain(self.org))
+
+    def test_mover_waits_for_quiescence_after_uncertain_add_and_confirmed_removal(self):
+        from platform_modules.connectors.models import AccountBinding
+        from platform_modules.connectors.mover_handover import _uncovered, withdrawals_ready
+        from platform_modules.identity.mover import decide_move, propose_move, publish_role
+        from platform_modules.identity.mover_models import MoveAccess
+        from tests.person_fixtures import bind_person
+
+        self.configured()
+        for actor, role in ((self.operator, "operator"), (self.reviewer, "reviewer")):
+            bind_person(actor, organization=self.org, administrator=self.admin, role=role)
+
+        def move(key, department):
+            with self.assurance():
+                role = publish_role(
+                    key=key,
+                    name=department,
+                    enabled=True,
+                    expected_revision=0,
+                    entries=[
+                        dict(resource=self.resource.pk, method="SCIM", privilege="reader", days=30)
+                    ],
+                    actor=self.admin,
+                    organization=self.org,
+                )
+            with self.assurance(self.operator):
+                proposal = propose_move(
+                    identity_id=self.identity.pk,
+                    department=department,
+                    assignments={role.pk: [self.account.pk]},
+                    reason="Synthetic transfer",
+                    reference="HR-QUIESCENCE",
+                    actor=self.operator,
+                    organization=self.org,
+                )
+            with self.assurance(self.reviewer):
+                decision = decide_move(
+                    proposal.pk,
+                    approved=True,
+                    comment="Reviewed",
+                    actor=self.reviewer,
+                    organization=self.org,
+                )
+            return MoveAccess.objects.get(decision=decision).intent
+
+        def approve(intent):
+            with self.assurance(self.reviewer):
+                decide(
+                    intent.pk,
+                    actor=self.reviewer,
+                    organization=self.org,
+                    approved=True,
+                    comment="IAM review",
+                )
+
+        previous = move("old-quiescence", "Support")
+        approve(previous)
+        addition = ExternalChange.objects.get(kind="add_membership")
+        claim = _claim(self.org)
+        self.server.state.update(patch_attempts=0, fail_group_read_after_patch=True)
+        adapter = ScimAdapter(
+            self.url,
+            "fixture-token-not-a-real-secret",
+            before_write=lambda: _check_dispatch(claim, self.org),
+        )
+        with self.assertRaises(IntegrationFailure) as uncertain:
+            adapter.membership("user-1", "group-1", present=True)
+        self.assertEqual(uncertain.exception.code, "remote_http_503")
+        self.assertEqual(self.server.state["patch_attempts"], 1)
+        self.assertEqual(self.server.state["members"], {"user-1"})
+        # Simulate the worker disappearing before it can persist its result.
+        replacement = move("new-quiescence", "Operations")
+        past = timezone.now() - timedelta(seconds=1)
+        ExternalChange.objects.filter(pk=claim.pk).update(claim_expires_at=past)
+        AccountBinding.objects.filter(pk=claim.binding_id).update(claim_expires_at=past)
+        self.assertEqual(process_changes(self.org, limit=1), 1)
+        addition.refresh_from_db()
+        removals = ExternalChange.objects.filter(
+            grant=addition.grant, kind="remove_membership"
+        ).select_related("binding__connector", "group")
+        self.assertTrue(removals.filter(status="succeeded").exists())
+        self.assertFalse(self.server.state["members"])
+        # A later read-back covers the known start event. It does not prove
+        # that the worker's old network request cannot still arrive.
+        self.assertEqual(_uncovered(addition, removals), {})
+        self.assertFalse(
+            withdrawals_ready(self.identity.pk),
+            "A confirmed withdrawal alone cannot prove the old writer is quiescent",
+        )
+        with self.assertRaisesMessage(ValidationError, "ancien retrait SCIM"):
+            approve(replacement)
+        self.assertEqual(self.server.state["patch_attempts"], 2)
+        self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
+        self.assertTrue(verify_chain(self.org))
+
+    def test_mover_waits_after_uncertain_add_retry_then_confirmed_removal(self):
+        from platform_modules.connectors.mover_handover import _uncovered, withdrawals_ready
+        from platform_modules.identity.mover import decide_move, propose_move, publish_role
+        from platform_modules.identity.mover_models import MoveAccess
+        from tests.person_fixtures import bind_person
+
+        self.configured()
+        for actor, role in ((self.operator, "operator"), (self.reviewer, "reviewer")):
+            bind_person(actor, organization=self.org, administrator=self.admin, role=role)
+
+        def move(key, department):
+            with self.assurance():
+                role = publish_role(
+                    key=key,
+                    name=department,
+                    enabled=True,
+                    expected_revision=0,
+                    entries=[
+                        dict(resource=self.resource.pk, method="SCIM", privilege="reader", days=30)
+                    ],
+                    actor=self.admin,
+                    organization=self.org,
+                )
+            with self.assurance(self.operator):
+                proposal = propose_move(
+                    identity_id=self.identity.pk,
+                    department=department,
+                    assignments={role.pk: [self.account.pk]},
+                    reason="Synthetic transfer",
+                    reference="HR-RETRY",
+                    actor=self.operator,
+                    organization=self.org,
+                )
+            with self.assurance(self.reviewer):
+                decision = decide_move(
+                    proposal.pk,
+                    approved=True,
+                    comment="Reviewed",
+                    actor=self.reviewer,
+                    organization=self.org,
+                )
+            return MoveAccess.objects.get(decision=decision).intent
+
+        def approve(intent):
+            with self.assurance(self.reviewer):
+                decide(
+                    intent.pk,
+                    actor=self.reviewer,
+                    organization=self.org,
+                    approved=True,
+                    comment="IAM review",
+                )
+
+        previous = move("old-retry", "Support")
+        approve(previous)
+        addition = ExternalChange.objects.get(kind="add_membership")
+        self.server.state.update(patch_attempts=0, fail_group_read_after_patch=True)
+        self.assertEqual(process_changes(self.org, limit=1), 1)
+        addition.refresh_from_db()
+        self.assertEqual(addition.status, "retry")
+        self.assertTrue(addition.proofs.filter(code="remote_http_503").exists())
+        self.assertTrue(addition.proofs.filter(code="remote_effect_unresolved").exists())
+        self.assertFalse(addition.proofs.get(code="remote_http_503").confirmed)
+        self.assertEqual(self.server.state["patch_attempts"], 1)
+        self.assertEqual(self.server.state["members"], {"user-1"})
+
+        replacement = move("new-retry", "Operations")
+        self.assertEqual(process_changes(self.org, limit=1), 1)
+        removals = ExternalChange.objects.filter(
+            grant=addition.grant, kind="remove_membership"
+        ).select_related("binding__connector", "group")
+        self.assertTrue(removals.filter(status="succeeded").exists())
+        self.assertFalse(self.server.state["members"])
+        self.assertEqual(_uncovered(addition, removals), {})
+        self.assertFalse(
+            withdrawals_ready(self.identity.pk),
+            "An uncertain retry is not quiescent merely because removal read back absent",
+        )
+        with self.assertRaisesMessage(ValidationError, "ancien retrait SCIM"):
+            approve(replacement)
+        self.assertEqual(self.server.state["patch_attempts"], 2)
+        self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
         self.assertTrue(verify_chain(self.org))
 
     def test_contract_withdrawal_reaches_scim_and_is_confirmed_on_target(self):
@@ -552,13 +737,14 @@ class ProvisioningTests(TestCase):
         process_changes(self.org)
         change = ExternalChange.objects.get()
         self.assertEqual(change.status, "retry")
-        self.assertFalse(change.proofs.get().confirmed)
+        self.assertFalse(change.proofs.get(code="write_not_confirmed").confirmed)
+        self.assertTrue(change.proofs.filter(code="remote_effect_unresolved").exists())
         self.server.state["ignore_patch"] = False
         ExternalChange.objects.filter(pk=change.pk).update(next_attempt_at=timezone.now())
         process_changes(self.org)
         change.refresh_from_db()
         self.assertEqual(change.status, "succeeded")
-        self.assertEqual(change.proofs.count(), 2)
+        self.assertEqual(change.proofs.count(), 3)
 
     def test_restart_after_remote_effect_reconciles_without_second_write(self):
         self.configured()
@@ -615,6 +801,360 @@ class ProvisioningTests(TestCase):
         self.assertEqual(ExternalChange.objects.get(kind="add_membership").status, "cancelled")
         self.assertEqual(self.server.state["effects"], 0)
         self.assertEqual(ExternalChange.objects.get(kind="remove_membership").status, "succeeded")
+
+    def test_expired_grant_before_scim_write_never_sends_patch(self):
+        self.configured()
+        grant = self.grant()
+        claim = _claim(self.org)
+        self.server.state["patch_attempts"] = 0
+        Grant.objects.filter(pk=grant.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+
+        adapter = ScimAdapter(
+            self.url,
+            "fixture-token-not-a-real-secret",
+            before_write=lambda: _check_dispatch(claim, self.org),
+        )
+        with self.assertRaises(IntegrationFailure) as refused:
+            adapter.membership("user-1", "group-1", present=True)
+        self.assertEqual(refused.exception.code, "operation_superseded")
+        _finish(
+            claim,
+            code=refused.exception.code,
+            observed={},
+            confirmed=False,
+            retryable=False,
+            organization=self.org,
+        )
+
+        addition = ExternalChange.objects.get(pk=claim.pk)
+        self.assertEqual(addition.status, "cancelled")
+        self.assertEqual(self.server.state["patch_attempts"], 0)
+        self.assertEqual(self.server.state["effects"], 0)
+        self.assertEqual(self.server.state["members"], set())
+        self.assertFalse(ExternalChange.objects.filter(kind="remove_membership").exists())
+        self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
+        self.assertTrue(verify_chain(self.org))
+
+    def test_scim_prewrite_get_failure_reclaim_does_not_mark_remote_effect_unresolved(self):
+        from platform_core.models import AuditEvent
+        from platform_modules.connectors.models import ExecutionEvidence
+
+        self.configured()
+        self.grant()
+        addition = ExternalChange.objects.get(kind="add_membership")
+        self.server.state.update(patch_attempts=0, fail_group_read_once=True)
+        self.assertEqual(process_changes(self.org, limit=1), 1)
+        addition.refresh_from_db()
+        self.assertEqual(addition.status, "retry")
+        proof = addition.proofs.get()
+        self.assertEqual(proof.code, "remote_http_503")
+        self.assertFalse(proof.confirmed)
+        executed = AuditEvent.objects.get(
+            organization=self.org,
+            action="connectors.external_change.executed.v1",
+            object_id=str(proof.pk),
+        )
+        self.assertIs(executed.metadata["write_started"], False)
+        self.assertEqual(self.server.state["patch_attempts"], 0)
+        self.assertEqual(self.server.state["members"], set())
+
+        ExternalChange.objects.filter(pk=addition.pk).update(next_attempt_at=timezone.now())
+        reclaim = _claim(self.org)
+        self.assertIsNotNone(reclaim)
+        self.assertEqual(reclaim.attempts, 2)
+        self.assertFalse(
+            ExecutionEvidence.objects.filter(
+                change=addition, code="remote_effect_unresolved"
+            ).exists(),
+            "A failed initial GET cannot leave an in-flight remote PATCH",
+        )
+        self.assertEqual(self.server.state["patch_attempts"], 0)
+        self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
+        self.assertTrue(verify_chain(self.org))
+
+    def test_expired_grant_after_confirmed_scim_add_queues_original_destination_removal(self):
+        connector = self.configured()
+        grant = self.grant()
+        addition = ExternalChange.objects.get(kind="add_membership")
+        self.server.state["patch_attempts"] = 0
+        original_membership = ScimAdapter.membership
+        saw_confirmed_add = []
+
+        def expire_after_confirmed_add(adapter, account_id, group_id, *, present):
+            observed = original_membership(adapter, account_id, group_id, present=present)
+            if present:
+                self.assertIs(observed["member"], True)
+                self.assertEqual(self.server.state["members"], {"user-1"})
+                self.assertEqual(self.server.state["patch_attempts"], 1)
+                saw_confirmed_add.append(True)
+                Grant.objects.filter(pk=grant.pk).update(
+                    expires_at=timezone.now() - timedelta(seconds=1)
+                )
+            return observed
+
+        # The real worker has already passed before_write and completed the
+        # HTTPS PATCH when the grant expires, just before it persists the add.
+        with patch.object(ScimAdapter, "membership", expire_after_confirmed_add):
+            self.assertEqual(process_changes(self.org, limit=1), 1)
+        self.assertEqual(saw_confirmed_add, [True])
+        self.assertEqual(self.server.state["members"], {"user-1"})
+        self.assertEqual(self.server.state["patch_attempts"], 1)
+        addition.refresh_from_db()
+        self.assertNotEqual(addition.status, "succeeded")
+        proof = addition.proofs.get()
+        self.assertFalse(proof.confirmed)
+        self.assertIs(proof.observed["member"], True)
+        removals = ExternalChange.objects.filter(grant=grant, kind="remove_membership")
+        self.assertEqual(
+            removals.count(), 1,
+            "A confirmed late add must queue removal before the next expiry job",
+        )
+        removal = removals.get()
+        self.assertEqual(removal.organization_id, self.org.pk)
+        self.assertEqual(removal.binding_id, addition.binding_id)
+        self.assertEqual(removal.group_id, addition.group_id)
+        self.assertEqual(removal.connector_revision, addition.connector_revision)
+        self.assertEqual(removal.binding.connector_id, connector.pk)
+        self.assertEqual(removal.binding.connector.destination_seal, connector.destination_seal)
+        self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
+        self.assertEqual(process_changes(self.org), 1)
+        removal.refresh_from_db()
+        self.assertEqual(removal.status, "succeeded")
+        self.assertTrue(removal.proofs.get().confirmed)
+        self.assertEqual(self.server.state["patch_attempts"], 2)
+        self.assertEqual(self.server.state["members"], set())
+        self.assertTrue(verify_chain(self.org))
+
+    def test_expired_grant_after_uncertain_scim_add_reconciles_original_destination(self):
+        connector = self.configured()
+        grant = self.grant()
+        addition = ExternalChange.objects.get(kind="add_membership")
+        self.server.state.update(patch_attempts=0, fail_group_read_after_patch=True)
+        original_membership = ScimAdapter.membership
+        saw_uncertain_add = []
+
+        def expire_after_uncertain_add(adapter, account_id, group_id, *, present):
+            try:
+                return original_membership(adapter, account_id, group_id, present=present)
+            except IntegrationFailure as failure:
+                if present:
+                    self.assertEqual(failure.code, "remote_http_503")
+                    self.assertEqual(self.server.state["members"], {"user-1"})
+                    self.assertEqual(self.server.state["patch_attempts"], 1)
+                    saw_uncertain_add.append(True)
+                    Grant.objects.filter(pk=grant.pk).update(
+                        expires_at=timezone.now() - timedelta(seconds=1)
+                    )
+                raise
+
+        # The local HTTPS peer applies PATCH and then returns 503 on the GET.
+        # The worker must distinguish this from a failure before any write.
+        with patch.object(ScimAdapter, "membership", expire_after_uncertain_add):
+            self.assertEqual(process_changes(self.org, limit=1), 1)
+        self.assertEqual(saw_uncertain_add, [True])
+        self.assertEqual(self.server.state["members"], {"user-1"})
+        self.assertEqual(self.server.state["patch_attempts"], 1)
+        addition.refresh_from_db()
+        self.assertNotEqual(addition.status, "succeeded")
+        self.assertFalse(addition.proofs.get(code="desired_state_superseded").confirmed)
+        self.assertTrue(addition.proofs.filter(code="remote_effect_unresolved").exists())
+        removals = ExternalChange.objects.filter(grant=grant, kind="remove_membership")
+        self.assertEqual(
+            removals.count(), 1,
+            "An uncertain post-write result must schedule reconciliation on expiry",
+        )
+        removal = removals.get()
+        self.assertEqual(removal.organization_id, self.org.pk)
+        self.assertEqual(removal.binding_id, addition.binding_id)
+        self.assertEqual(removal.group_id, addition.group_id)
+        self.assertEqual(removal.connector_revision, addition.connector_revision)
+        self.assertEqual(removal.binding.connector_id, connector.pk)
+        self.assertEqual(removal.binding.connector.destination_seal, connector.destination_seal)
+        self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
+        self.assertEqual(process_changes(self.org), 1)
+        removal.refresh_from_db()
+        self.assertEqual(removal.status, "succeeded")
+        self.assertTrue(removal.proofs.get().confirmed)
+        self.assertEqual(self.server.state["patch_attempts"], 2)
+        self.assertEqual(self.server.state["members"], set())
+        self.assertTrue(verify_chain(self.org))
+
+    def test_expired_grant_after_stale_uncertain_claim_reconciles_original_destination(self):
+        from platform_modules.connectors.models import AccountBinding
+
+        connector = self.configured()
+        grant = self.grant()
+        addition = ExternalChange.objects.get(kind="add_membership")
+        old = _claim(self.org)
+        self.server.state.update(patch_attempts=0, fail_group_read_after_patch=True)
+        adapter = ScimAdapter(
+            self.url,
+            "fixture-token-not-a-real-secret",
+            before_write=lambda: _check_dispatch(old, self.org),
+        )
+        with self.assertRaises(IntegrationFailure) as uncertain:
+            adapter.membership("user-1", "group-1", present=True)
+        self.assertEqual(uncertain.exception.code, "remote_http_503")
+        self.assertEqual(self.server.state["patch_attempts"], 1)
+        self.assertEqual(self.server.state["members"], {"user-1"})
+
+        # A replacement worker takes the expired lease while the grant is
+        # still valid. The old worker returns only after the grant expires.
+        past = timezone.now() - timedelta(seconds=1)
+        ExternalChange.objects.filter(pk=old.pk).update(claim_expires_at=past)
+        AccountBinding.objects.filter(pk=old.binding_id).update(claim_expires_at=past)
+        current = _claim(self.org)
+        self.assertIsNotNone(current)
+        self.assertNotEqual(current.claim_token, old.claim_token)
+        Grant.objects.filter(pk=grant.pk).update(expires_at=past)
+        _finish(
+            old,
+            code=uncertain.exception.code,
+            observed={},
+            confirmed=False,
+            retryable=uncertain.exception.retryable,
+            organization=self.org,
+            write_started=True,
+        )
+
+        addition.refresh_from_db()
+        self.assertTrue(addition.proofs.filter(code="late_result_discarded").exists())
+        removals = ExternalChange.objects.filter(grant=grant, kind="remove_membership")
+        self.assertEqual(removals.count(), 1, "A stale uncertain PATCH needs reconciliation")
+        removal = removals.get()
+        self.assertEqual(removal.binding_id, old.binding_id)
+        self.assertEqual(removal.group_id, old.group_id)
+        self.assertEqual(removal.connector_revision, old.connector_revision)
+        self.assertEqual(removal.binding.connector_id, connector.pk)
+        self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
+
+        _finish(
+            current,
+            code="operation_superseded",
+            observed={},
+            confirmed=False,
+            retryable=False,
+            organization=self.org,
+        )
+        self.assertEqual(process_changes(self.org, limit=1), 1)
+        removal.refresh_from_db()
+        self.assertEqual(removal.status, "succeeded")
+        self.assertTrue(removal.proofs.get().confirmed)
+        self.assertEqual(self.server.state["patch_attempts"], 2)
+        self.assertEqual(self.server.state["members"], set())
+        self.assertTrue(verify_chain(self.org))
+
+    def test_expired_grant_during_scim_write_with_new_destination_blocks_old_reconciliation(self):
+        connector = self.configured()
+        original_revision = connector.revision
+        original_seal = connector.destination_seal
+        grant = self.grant()
+        addition = ExternalChange.objects.get(kind="add_membership")
+        self.server.state["patch_attempts"] = 0
+        original_membership = ScimAdapter.membership
+
+        with self.second_directory(token="replacement-synthetic-token") as (other, other_url):
+            replacement = []
+
+            def reconfigure_after_patch(adapter, account_id, group_id, *, present):
+                observed = original_membership(adapter, account_id, group_id, present=present)
+                if present:
+                    self.assertIs(observed["member"], True)
+                    self.assertEqual(self.server.state["patch_attempts"], 1)
+                    Grant.objects.filter(pk=grant.pk).update(
+                        expires_at=timezone.now() - timedelta(seconds=1)
+                    )
+                    with self.assurance():
+                        configure_connector(
+                            actor=self.admin,
+                            organization=self.org,
+                            connector_id=connector.pk,
+                            name="Annuaire révisé",
+                            base_url=self.url,
+                        )
+                        replacement.append(
+                            configure_connector(
+                                actor=self.admin,
+                                organization=self.org,
+                                name="Nouvel annuaire",
+                                base_url=other_url,
+                                token="replacement-synthetic-token",
+                            )
+                        )
+                return observed
+
+            with patch.object(ScimAdapter, "membership", reconfigure_after_patch):
+                self.assertEqual(process_changes(self.org, limit=1), 1)
+            self.assertEqual(len(replacement), 1)
+            addition.refresh_from_db()
+            connector.refresh_from_db()
+            self.assertGreater(connector.revision, original_revision)
+            self.assertEqual(addition.status, "blocked")
+            self.assertEqual(addition.result_code, "configuration_changed_after_dispatch")
+            self.assertFalse(addition.proofs.get().confirmed)
+            removals = ExternalChange.objects.filter(grant=grant, kind="remove_membership")
+            self.assertEqual(removals.count(), 1, "Retrait d'origine bloqué visible requis")
+            removal = removals.get()
+            self.assertEqual(removal.status, "blocked")
+            self.assertEqual(removal.result_code, "connector_configuration_changed")
+            self.assertEqual(removal.binding_id, addition.binding_id)
+            self.assertEqual(removal.group_id, addition.group_id)
+            self.assertEqual(removal.connector_revision, original_revision)
+            self.assertEqual(removal.binding.connector_id, connector.pk)
+            self.assertEqual(removal.binding.connector.destination_seal, original_seal)
+            self.assertNotEqual(replacement[0].pk, connector.pk)
+            self.assertEqual(process_changes(self.org, limit=1), 0)
+            self.assertEqual(other["received"], [])
+            self.assertEqual(other["members"], set())
+            self.assertEqual(self.server.state["patch_attempts"], 1)
+            self.assertEqual(self.server.state["members"], {"user-1"})
+            self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
+            self.assertTrue(verify_chain(self.org))
+
+    def test_expired_grant_after_worker_crash_and_lease_recovery_reconciles_scim(self):
+        from platform_modules.connectors.models import AccountBinding
+
+        connector = self.configured()
+        grant = self.grant()
+        addition = ExternalChange.objects.get(kind="add_membership")
+        claim = _claim(self.org)
+        self.server.state.update(patch_attempts=0, fail_group_read_after_patch=True)
+        adapter = ScimAdapter(
+            self.url,
+            "fixture-token-not-a-real-secret",
+            before_write=lambda: _check_dispatch(claim, self.org),
+        )
+        with self.assertRaises(IntegrationFailure) as uncertain:
+            adapter.membership("user-1", "group-1", present=True)
+        self.assertEqual(uncertain.exception.code, "remote_http_503")
+        self.assertEqual(self.server.state["members"], {"user-1"})
+        self.assertEqual(self.server.state["patch_attempts"], 1)
+
+        # The worker crashes before _finish. A later worker sees an expired
+        # lease and grant, with no reliable acknowledgement of the PATCH.
+        past = timezone.now() - timedelta(seconds=1)
+        ExternalChange.objects.filter(pk=claim.pk).update(claim_expires_at=past)
+        AccountBinding.objects.filter(pk=claim.binding_id).update(claim_expires_at=past)
+        Grant.objects.filter(pk=grant.pk).update(expires_at=past)
+        process_changes(self.org, limit=1)
+        addition.refresh_from_db()
+        self.assertNotEqual(addition.status, "succeeded")
+        self.assertEqual(self.server.state["patch_attempts"], 1)
+        removals = ExternalChange.objects.filter(grant=grant, kind="remove_membership")
+        self.assertEqual(removals.count(), 1, "Recovery must inspect a possibly applied PATCH")
+        removal = removals.get()
+        self.assertEqual(removal.binding_id, claim.binding_id)
+        self.assertEqual(removal.group_id, claim.group_id)
+        self.assertEqual(removal.connector_revision, claim.connector_revision)
+        self.assertEqual(removal.binding.connector_id, connector.pk)
+        self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
+        self.assertEqual(process_changes(self.org, limit=1), 1)
+        removal.refresh_from_db()
+        self.assertEqual(removal.status, "succeeded")
+        self.assertTrue(removal.proofs.get().confirmed)
+        self.assertEqual(self.server.state["patch_attempts"], 2)
+        self.assertEqual(self.server.state["members"], set())
+        self.assertTrue(verify_chain(self.org))
 
     def test_changed_configuration_requires_test_and_explicit_reauthorization(self):
         connector = self.configured()
@@ -884,6 +1424,50 @@ class ProvisioningTests(TestCase):
             self.assertNotContains(response, "fixture-token-not-a-real-secret")
         response = self.client.post(reverse("connector-test", args=[connector.pk]))
         self.assertEqual(response.status_code, 302)
+
+    def test_uncertain_remote_effect_is_visible_only_to_its_organization(self):
+        from platform_modules.connectors.models import ExecutionEvidence
+
+        self.configured()
+        self.grant()
+        change = ExternalChange.objects.get(kind="add_membership")
+        ExecutionEvidence.objects.create(
+            organization=self.org,
+            change=change,
+            attempt=1,
+            code="remote_effect_unresolved",
+        )
+        ExternalChange.objects.filter(pk=change.pk).update(status="succeeded")
+        self.client.force_login(self.admin)
+        session = self.client.session
+        session["organization_id"], session["mfa_verified_at"] = str(self.org.pk), time.time()
+        session.save()
+        for name, args in (("provisioning-home", []), ("external-change", [change.pk])):
+            response = self.client.get(reverse(name, args=args))
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Effet distant incertain")
+            self.assertContains(response, str(change.pk))
+        index = self.client.get(reverse("provisioning-home"))
+        self.assertContains(index, "État local")
+        row, = [item for item in index.context["changes"] if item.pk == change.pk]
+        self.assertTrue(row.remote_effect_unresolved)
+        self.assertNotContains(index, "Confirmé sur le système cible")
+        self.assertNotContains(
+            self.client.get(reverse("external-change", args=[change.pk])),
+            "Confirmé sur le système cible",
+        )
+
+        for key in ("identity", "access", "connectors"):
+            install_module(key, actor=self.admin, organization=self.other)
+        session = self.client.session
+        session["organization_id"], session["mfa_verified_at"] = str(self.other.pk), time.time()
+        session.save()
+        response = self.client.get(reverse("provisioning-home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Effet distant incertain")
+        self.assertNotContains(response, str(change.pk))
+        response = self.client.get(reverse("external-change", args=[change.pk]))
+        self.assertEqual(response.status_code, 404)
 
     def test_overlapping_local_rights_do_not_remove_shared_remote_membership(self):
         connector = self.configured()

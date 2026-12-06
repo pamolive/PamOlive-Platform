@@ -5,6 +5,7 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from platform_modules.access.evidence import verify_evaluation
@@ -250,11 +251,19 @@ def build_access_contract(intent_id, *, actor, organization, limit=100):
         if available["connectors"] and grant is not None:
             changes, truncated = _bounded(
                 ExternalChange.objects.filter(grant=grant).select_related("binding__connector")
+                .annotate(remote_effect_unresolved=Exists(
+                    ExecutionEvidence.objects.filter(
+                        organization=organization,
+                        change_id=OuterRef("pk"),
+                        code="remote_effect_unresolved",
+                    )
+                ))
                 .order_by("created_at", "pk"), limit
             )
             result["execution_attempts"] = _section(({
                 "id": str(row.pk), "kind": row.kind, "status": row.status,
                 "attempts": row.attempts, "result_code": row.result_code,
+                "remote_effect_unresolved": row.remote_effect_unresolved,
                 "connector_revision": row.connector_revision,
                 "origin": _origin(row, organization),
                 "created_at": _time(row.created_at), "updated_at": _time(row.updated_at),

@@ -90,6 +90,19 @@ class SCIMLabWiringTests(unittest.TestCase):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 lab_support.guard({**accepted, **override}, platform="linux", uid=1001)
 
+    def test_expiry_branch_requires_the_disposable_scim_database_and_same_repo(self):
+        accepted = self.environment()
+        accepted["GITHUB_HEAD_REF"] = lab_support.SCIM_EXPIRY_BRANCH
+        lab_support.guard(accepted, platform="linux", uid=1001)
+        for override in (
+            {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser"},
+            {"P1G_HEAD_REPOSITORY": "other/repository"},
+            {"GITHUB_EVENT_NAME": "push"},
+            {"P1G_RDP_DISPOSABLE": "1"},
+        ):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                lab_support.guard({**accepted, **override}, platform="linux", uid=1001)
+
     def test_cutover_native_ssh_requires_its_own_database_and_pr(self):
         accepted = self.environment()
         del accepted["P1G_SCIM_DISPOSABLE"]
@@ -168,6 +181,7 @@ class SCIMLabWiringTests(unittest.TestCase):
         scim = step(scim_step)
         self.assertIn("github.head_ref == '" + cutover + "'", scim)
         self.assertIn("github.head_ref == '" + lab_support.SCIM_DECISION_BRANCH + "'", scim)
+        self.assertIn("github.head_ref == '" + lab_support.SCIM_EXPIRY_BRANCH + "'", scim)
         self.assertIn("PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser_scim", scim)
         self.assertIn("run_lab.py\" --scim", scim)
 

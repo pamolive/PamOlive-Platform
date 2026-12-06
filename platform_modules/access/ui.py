@@ -423,6 +423,17 @@ def record_detail(request, kind, object_id):
         changes = ExternalChange.objects.filter(account=obj)
     elif connectors_available and kind == "intent" and obj.provisioned_grant_id:
         changes = ExternalChange.objects.filter(grant_id=obj.provisioned_grant_id)
+    if connectors_available:
+        from django.db.models import Exists, OuterRef
+
+        from platform_modules.connectors.models import ExecutionEvidence
+
+        changes = changes.annotate(remote_effect_unresolved=Exists(
+            ExecutionEvidence.objects.filter(
+                organization=request.organization, change_id=OuterRef("pk"),
+                code="remote_effect_unresolved",
+            )
+        ))
     details = [(model._meta.get_field(f).verbose_name, getattr(obj, f)) for f in fields]
     if (
         kind == "intent" and obj.fulfillment == "pam"
