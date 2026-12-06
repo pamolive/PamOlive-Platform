@@ -51,8 +51,11 @@ désactivation d'un compte, ni une personne humaine ou un MFA matériel. Il ne
 qualifie pas P1-G dans son ensemble, l'image Docker, le NAS ou la production.
 La préparation des politiques et correspondances utilise le client HTTP Django
 de la fixture, sans geste Chromium ; cette limite doit rester visible dans le
-rapport du run. Les résultats exacts sont ceux de la CI du SHA de code, à
-consigner seulement après exécution.
+rapport du run. Le reçu public de la CI du SHA de code `ae2907f` est conservé
+dans le run `47589284542` : trois parcours Chromium, zéro échec, zéro erreur
+et zéro test ignoré. La base de test fraîche a été supprimée, la base de départ
+préservée et aucune cible réelle contactée. La suite PostgreSQL générale et les
+autres contrôles restent des validations distinctes.
 
 ## Incrément suivant : arrivée et départ d'un compte absent
 
@@ -117,8 +120,9 @@ Le pair rejette et compte tout POST : ce scénario de mobilité ne crée aucun
 compte, et aucun jeton ni corps de requête n'est conservé dans ses journaux.
 
 Le reçu de laboratoire v3 exige les trois parcours SCIM et une marque de
-mobilité distincte ; son exécution Chromium sur le SHA de cette branche reste
-à constater. Ce cas ne teste ni la concurrence d'un vrai fournisseur, ni un
+mobilité distincte. Le run `47589284542` confirme ces quatre faits sur le
+SHA `ae2907f`, avec trois tests passés sur Chromium et PostgreSQL local.
+Ce cas ne teste ni la concurrence d'un vrai fournisseur, ni un
 changement de destination, ni l'indépendance d'humains réels. Les rôles et
 correspondances sont préparés par la fixture administrative, pas publiés par
 Chromium. Les tests produit de destination, de concurrence et d'isolation
