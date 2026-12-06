@@ -1,5 +1,25 @@
 # État réel de l’implémentation
 
+## Incrément SCIM changement de destination — 6 décembre 2026
+
+La [PR #119](https://github.com/pamolive/PamOlive-Platform/pull/119)
+reste en brouillon sur la tête `58145cc`. Le quatrième parcours Chromium
+utilise deux annuaires SCIM HTTPS synthétiques ayant les mêmes identifiants
+distants, mais des destinations et jetons distincts. Il constate le refus
+d'une redirection de l'ancien connecteur vers le nouvel annuaire, le retrait
+historique sur sa destination d'origine, puis une nouvelle configuration,
+approbation et révocation sur le second annuaire. Le [run exact
+#47595351836](https://github.com/pamolive/PamOlive-Platform/actions/runs/47595351836)
+a réussi **4 parcours navigateur, sans échec, erreur ni skip**, et **1 825
+tests PostgreSQL dont 42 ignorés**, sans échec ni erreur ; l'annuaire compte
+139 tests réussis. Le build, les transports natifs, la haute disponibilité,
+la restauration et la migration ont passé, mais le scan final de l'image a
+refusé 26 groupes High OS non triés. L'image n'est ni qualifiée ni publiée.
+Ces essais ne qualifient ni un fournisseur réel, ni un certificat
+remplacé à URL identique, ni P1-G complet. La revue indépendante ne relève
+pas de défaut bloquant nouveau. Voir les [preuves détaillées](audit/p1g-scim-browser-journey.md)
+et l'[état de reprise](audit/execution-state.md).
+
 ## Incrément SCIM navigateur — 6 décembre 2026
 
 La [PR #117](https://github.com/pamolive/PamOlive-Platform/pull/117), empilée sur

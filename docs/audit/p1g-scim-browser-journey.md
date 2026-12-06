@@ -128,7 +128,7 @@ correspondances sont préparés par la fixture administrative, pas publiés par
 Chromium. Les tests produit de destination, de concurrence et d'isolation
 restent nécessaires séparément.
 
-## Quatrième incrément candidat : changement explicite de destination
+## Quatrième incrément : changement explicite de destination
 
 Deux pairs HTTPS jetables partagent volontairement `user-1` et `group-1`, mais
 possèdent des ports, certificats et jetons distincts. Le parcours approuve un
@@ -151,3 +151,14 @@ destination égale.
 Ce banc complète les tests P0-2 du service et de PostgreSQL. Il ne certifie
 aucun fournisseur SCIM réel, ne transforme pas un reçu d'observation V8 en
 preuve de vérité distante et ne qualifie pas l'image ou P1-G dans son ensemble.
+Le [run navigateur #47595351836](https://github.com/pamolive/PamOlive-Platform/actions/runs/47595351836)
+sur la tête `58145cc` a passé les quatre parcours SCIM sans échec, erreur ni
+skip. Le reçu v4 confirme le changement A→B, la conservation de l'OID de la
+base initiale et la suppression de la base de test. La revue indépendante
+AppSec/Red Team n'a pas identifié de défaut bloquant nouveau dans cet incrément.
+Le scénario couvre une nouvelle URL, un autre port et une autre autorité de
+certification ; il ne teste pas le remplacement d'un certificat à URL identique.
+La même CI a passé la suite PostgreSQL, les contrôles natifs, la restauration
+et les migrations, puis refusé l'image exacte sur 26 groupes High OS non
+triés. Cette distinction empêche de présenter le parcours SCIM validé comme
+une livraison publiable.
