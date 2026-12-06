@@ -57,7 +57,9 @@ def test_database_name(*, native=False, rdp=False, scim=False, head_ref=""):
         return "test_pamolive_p1g_browser_scim"
     if rdp:
         return "test_pamolive_p1g_browser_rdp"
-    if native and head_ref == support.SCIM_CUTOVER_BRANCH:
+    if native and head_ref in {
+        support.SCIM_CUTOVER_BRANCH, support.CONVERGENCE_REVIEW_BRANCH
+    }:
         return "test_pamolive_p1g_browser_ssh"
     return "test_pamolive_p1g_browser"
 

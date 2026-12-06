@@ -8,7 +8,11 @@ all existing Platform gates remain in place. It accepts only the exact
 `agent/p1-g-headless` push or same-repository PRs from that branch and
 `agent/p1g-evidence-navigation-main`. A same-repository PR from the exact
 `agent/p1fg-convergence-main` branch also runs the lab on the combined
-P1-F/G candidate. These receipts do not qualify a production image.
+P1-F/G candidate. When that branch contains the later SCIM and RDP changes,
+the same-repository PR also runs the six disposable SCIM journeys, the native
+SSH fixture and the separate RDP fixture on distinct test databases. A green
+job without those named steps is not a qualification of the combined path.
+These receipts do not qualify a production image.
 The December 5, 2026 Chrome metadata refresh pins the vendor-signed Release,
 its detached signature, the Release-bound Packages index, and the exact
 `158.0.8127.107-1` amd64 package. The existing Google public key and selected

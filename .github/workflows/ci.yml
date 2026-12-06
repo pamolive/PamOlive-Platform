@@ -831,7 +831,7 @@ jobs:
           PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          P1G_CHROME_PINS_SHA: 1dc9d12dad6f187038693bdd9afd0f61ac9f75a7f0146e96c3a4d068ba1fe947
+          P1G_CHROME_PINS_SHA: aff87a3e70c091c6952e44a30546c24eeb90aff582921bf0232cbab93995385f
         shell: bash
         run: |
           set -euo pipefail
@@ -1130,7 +1130,7 @@ jobs:
               assert len(raw) == row.st_size and len(raw) <= cap
               return raw
           name = "qualification/p1g_headless/chrome-bootstrap-pins.json"
-          expected = "1dc9d12dad6f187038693bdd9afd0f61ac9f75a7f0146e96c3a4d068ba1fe947"
+          expected = "aff87a3e70c091c6952e44a30546c24eeb90aff582921bf0232cbab93995385f"
           raw = read(root / name, 131072)
           assert len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == expected
           receipt = json.loads(read(receipt_path, 4 * 1024**2))
@@ -1146,7 +1146,7 @@ jobs:
               assert hashlib.sha256(raw).hexdigest() == expected == receipt["files"][name]
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
-          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha 1dc9d12dad6f187038693bdd9afd0f61ac9f75a7f0146e96c3a4d068ba1fe947 --native-scope-preflight-required
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha aff87a3e70c091c6952e44a30546c24eeb90aff582921bf0232cbab93995385f --native-scope-preflight-required
       - name: Classify fixed Chrome parent metadata after refusal
         if: failure()
         shell: bash
@@ -1184,7 +1184,8 @@ jobs:
            github.head_ref == 'agent/p1g-browser-scim-mover' ||
            github.head_ref == 'agent/p1g-browser-scim-cutover' ||
            github.head_ref == 'agent/p1g-browser-approval-expiry' ||
-           github.head_ref == 'agent/scim-expiry-inflight-compensation') &&
+           github.head_ref == 'agent/scim-expiry-inflight-compensation' ||
+           github.head_ref == 'agent/p1fg-convergence-main') &&
           github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 15
         env:
@@ -1245,7 +1246,7 @@ jobs:
         shell: bash
         env:
           DATABASE_URL: postgresql://p1g:p1g-synthetic-disposable-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pamolive_p1g
-          PAMOLIVE_TEST_DATABASE_NAME: ${{ github.head_ref == 'agent/p1g-browser-scim-cutover' && 'test_pamolive_p1g_browser_ssh' || 'test_pamolive_p1g_browser' }}
+          PAMOLIVE_TEST_DATABASE_NAME: ${{ (github.head_ref == 'agent/p1g-browser-scim-cutover' || github.head_ref == 'agent/p1fg-convergence-main') && 'test_pamolive_p1g_browser_ssh' || 'test_pamolive_p1g_browser' }}
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_NATIVE_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -1287,7 +1288,8 @@ jobs:
         if: >-
           github.event_name == 'pull_request' &&
           (github.head_ref == 'agent/p1g-native-browser-rdp' ||
-           github.head_ref == 'agent/p1g-browser-scim-cutover') &&
+           github.head_ref == 'agent/p1g-browser-scim-cutover' ||
+           github.head_ref == 'agent/p1fg-convergence-main') &&
           github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 25
         shell: bash
@@ -1312,7 +1314,8 @@ jobs:
         if: >-
           github.event_name == 'pull_request' &&
           (github.head_ref == 'agent/p1g-native-browser-rdp' ||
-           github.head_ref == 'agent/p1g-browser-scim-cutover') &&
+           github.head_ref == 'agent/p1g-browser-scim-cutover' ||
+           github.head_ref == 'agent/p1fg-convergence-main') &&
           github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 18
         shell: bash

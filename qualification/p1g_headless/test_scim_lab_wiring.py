@@ -103,6 +103,33 @@ class SCIMLabWiringTests(unittest.TestCase):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 lab_support.guard({**accepted, **override}, platform="linux", uid=1001)
 
+    def test_main_convergence_branch_requires_distinct_scim_ssh_and_rdp_databases(self):
+        branch = lab_support.CONVERGENCE_REVIEW_BRANCH
+        scim = {**self.environment(), "GITHUB_HEAD_REF": branch}
+        lab_support.guard(scim, platform="linux", uid=1001)
+
+        ssh = {**scim, "PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser_ssh",
+               "P1G_NATIVE_DISPOSABLE": "1"}
+        del ssh["P1G_SCIM_DISPOSABLE"]
+        lab_support.guard(ssh, platform="linux", uid=1001)
+        self.assertEqual(run_lab.test_database_name(native=True, head_ref=branch),
+                         ssh["PAMOLIVE_TEST_DATABASE_NAME"])
+
+        rdp = {**ssh, "PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser_rdp",
+               "P1G_RDP_DISPOSABLE": "1"}
+        lab_support.guard(rdp, platform="linux", uid=1001)
+        for case in (scim, ssh, rdp):
+            with self.subTest(database=case["PAMOLIVE_TEST_DATABASE_NAME"]):
+                for override in (
+                    {"P1G_HEAD_REPOSITORY": "other/repository"},
+                    {"GITHUB_REPOSITORY": "other/repository"},
+                    {"GITHUB_EVENT_NAME": "push"},
+                    {"GITHUB_HEAD_REF": "agent/unreviewed-convergence"},
+                    {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser"},
+                ):
+                    with self.subTest(override=override), self.assertRaises(ValueError):
+                        lab_support.guard({**case, **override}, platform="linux", uid=1001)
+
     def test_cutover_native_ssh_requires_its_own_database_and_pr(self):
         accepted = self.environment()
         del accepted["P1G_SCIM_DISPOSABLE"]
@@ -182,6 +209,7 @@ class SCIMLabWiringTests(unittest.TestCase):
         self.assertIn("github.head_ref == '" + cutover + "'", scim)
         self.assertIn("github.head_ref == '" + lab_support.SCIM_DECISION_BRANCH + "'", scim)
         self.assertIn("github.head_ref == '" + lab_support.SCIM_EXPIRY_BRANCH + "'", scim)
+        self.assertIn("github.head_ref == '" + lab_support.CONVERGENCE_REVIEW_BRANCH + "'", scim)
         self.assertIn("PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser_scim", scim)
         self.assertIn("run_lab.py\" --scim", scim)
 
@@ -191,6 +219,7 @@ class SCIMLabWiringTests(unittest.TestCase):
             self.assertNotIn("github.head_ref != '" + cutover + "'", body)
             self.assertIn("github.head_ref != 'agent/p1g-browser-scim-mover'", body)
         self.assertIn("'test_pamolive_p1g_browser_ssh'", ssh)
+        self.assertIn("github.head_ref == 'agent/p1fg-convergence-main'", ssh)
         self.assertIn("run_lab.py\" --native", ssh)
 
         rdp_image = step("Build and verify the sealed test-only RDP image")
@@ -198,6 +227,9 @@ class SCIMLabWiringTests(unittest.TestCase):
         for body in (rdp_image, rdp):
             self.assertIn("github.head_ref == 'agent/p1g-native-browser-rdp'", body)
             self.assertIn("github.head_ref == '" + cutover + "'", body)
+            self.assertIn(
+                "github.head_ref == '" + lab_support.CONVERGENCE_REVIEW_BRANCH + "'", body
+            )
             self.assertIn(
                 "github.event.pull_request.head.repo.full_name == github.repository", body
             )
