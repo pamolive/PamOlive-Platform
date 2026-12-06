@@ -778,7 +778,8 @@ jobs:
          github.head_ref == 'agent/p1g-browser-scim-journey' ||
          github.head_ref == 'agent/p1g-browser-scim-joiner' ||
          github.head_ref == 'agent/p1g-browser-scim-mover' ||
-         github.head_ref == 'agent/p1g-browser-scim-cutover') &&
+         github.head_ref == 'agent/p1g-browser-scim-cutover' ||
+         github.head_ref == 'agent/p1g-browser-approval-expiry') &&
         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -829,7 +830,7 @@ jobs:
           PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          P1G_CHROME_PINS_SHA: 171505670b251fabe09b25485b14c4c7c847c0826d9ba295c269e14c1c9754c0
+          P1G_CHROME_PINS_SHA: c641876a407f529cf8f8956b3265764d5d93bb46eaa739bca4b61cf7ebaf230c
         shell: bash
         run: |
           set -euo pipefail
@@ -1128,7 +1129,7 @@ jobs:
               assert len(raw) == row.st_size and len(raw) <= cap
               return raw
           name = "qualification/p1g_headless/chrome-bootstrap-pins.json"
-          expected = "171505670b251fabe09b25485b14c4c7c847c0826d9ba295c269e14c1c9754c0"
+          expected = "c641876a407f529cf8f8956b3265764d5d93bb46eaa739bca4b61cf7ebaf230c"
           raw = read(root / name, 131072)
           assert len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == expected
           receipt = json.loads(read(receipt_path, 4 * 1024**2))
@@ -1144,7 +1145,7 @@ jobs:
               assert hashlib.sha256(raw).hexdigest() == expected == receipt["files"][name]
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
-          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha 171505670b251fabe09b25485b14c4c7c847c0826d9ba295c269e14c1c9754c0 --native-scope-preflight-required
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha c641876a407f529cf8f8956b3265764d5d93bb46eaa739bca4b61cf7ebaf230c --native-scope-preflight-required
       - name: Classify fixed Chrome parent metadata after refusal
         if: failure()
         shell: bash
@@ -1174,13 +1175,14 @@ jobs:
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
         run: '"$RUNNER_TEMP/p1g-venv/bin/python" -I -B "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/run_lab.py"'
-      - name: Exercise synthetic browser SCIM membership, joiner, mover and cutover journeys
+      - name: Exercise synthetic browser SCIM membership, joiner, mover, cutover and refusal journeys
         if: >-
           github.event_name == 'pull_request' &&
           (github.head_ref == 'agent/p1g-browser-scim-journey' ||
            github.head_ref == 'agent/p1g-browser-scim-joiner' ||
            github.head_ref == 'agent/p1g-browser-scim-mover' ||
-           github.head_ref == 'agent/p1g-browser-scim-cutover') &&
+           github.head_ref == 'agent/p1g-browser-scim-cutover' ||
+           github.head_ref == 'agent/p1g-browser-approval-expiry') &&
           github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 15
         env:

@@ -162,3 +162,29 @@ La même CI a passé la suite PostgreSQL, les contrôles natifs, la restauration
 et les migrations, puis refusé l'image exacte sur 26 groupes High OS non
 triés. Cette distinction empêche de présenter le parcours SCIM validé comme
 une livraison publiable.
+
+## Cinquième incrément : refus explicite et échéance d'approbation
+
+Deux cas Chromium supplémentaires reprennent le pair SCIM HTTPS jetable et
+la demande créée par l'interface Identity 360. Dans le premier, deux
+approbateurs distincts votent successivement `approve` puis `deny` depuis
+l'interface. La demande termine `denied` avec ses deux décisions conservées ;
+aucun droit local, travail externe, reçu d'exécution ou effet sur le pair
+n'est admis. Le worker est appelé pour vérifier qu'il n'a rien à exécuter.
+
+Dans le second, le premier vote positif est conservé, puis la **fixture de
+test seule** avance la fin de la demande au-delà de l'heure courante. La
+page doit indiquer l'expiration et masquer le formulaire de cette demande.
+Le contrat API et son export doivent exposer la fenêtre `expired` et le
+vote historique. Un second approbateur utilise un POST authentifié de même
+origine avec un jeton CSRF obtenu avant l'expiration : le serveur doit
+refuser le vote et laisser la décision, l'audit, le droit, le travail SCIM
+et le pair inchangés. Cette mutation synthétique de l'échéance ne constitue
+pas une preuve de concurrence à l'horloge ; le test de service séparé couvre
+le franchissement de l'échéance pendant la validation du vote.
+
+Le reçu de laboratoire v5 exige six parcours SCIM et les deux nouvelles
+marques de refus. `full_P1G_qualified` reste faux. La qualification Linux,
+Chromium et PostgreSQL du SHA de ce changement est en attente ; les tests
+purs du harnais ne la remplacent pas. Le scan d'image et la publication
+restent des portes distinctes.
