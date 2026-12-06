@@ -22,6 +22,9 @@ from .scim import IntegrationFailure
 
 @scoped("connectors", roles=("admin",))
 def index(request):
+    unresolved = ExternalChange.objects.filter(
+        proofs__code="remote_effect_unresolved"
+    ).distinct()
     return render(
         request,
         "connectors/index.html",
@@ -33,6 +36,10 @@ def index(request):
             "accounts": AccountBinding.objects.select_related("account", "connector"),
             "groups": GroupBinding.objects.select_related("resource", "connector"),
             "changes": ExternalChange.objects.select_related("account", "grant").order_by(
+                "-created_at"
+            )[:100],
+            "unresolved_count": unresolved.count(),
+            "unresolved_changes": unresolved.select_related("account", "grant").order_by(
                 "-created_at"
             )[:100],
         },
@@ -167,6 +174,9 @@ def change_detail(request, change_id):
         {
             "change": change,
             "proofs": change.proofs.order_by("recorded_at"),
+            "remote_effect_unresolved": change.proofs.filter(
+                code="remote_effect_unresolved"
+            ).exists(),
             "role_removal": change.kind == "remove_membership" and is_role_effect(change),
         },
     )

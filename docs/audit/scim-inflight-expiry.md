@@ -13,6 +13,7 @@ Un troisième scénario montre qu'un retrait confirmé après la perte du worker
 - Une configuration modifiée laisse une réconciliation **bloquée et visible** sur l'ancien connecteur. Elle ne redirige ni l'ancien jeton ni le retrait vers un nouveau connecteur. Une reprise demande la qualification de la destination d'origine.
 - Toute issue d'ajout post-écriture non confirmée crée immédiatement une `ExecutionEvidence` `remote_effect_unresolved` et un événement audité, même si le droit reste encore valide. Une reprise de bail sans résultat fiable crée conservativement la même preuve. Le transfert mover refuse un nouveau rôle malgré un premier retrait confirmé. Le retrait conservateur reste exécutable.
 - Le code de transport initial et l'indicateur `write_started` figurent dans les métadonnées de l'événement d'exécution. Ils décrivent une possibilité d'effet, pas une confirmation de l'état du pair.
+- L'index administrateur des connecteurs affiche le nombre d'opérations portant cette preuve et les 100 plus récentes. Le détail de l'opération affiche un avertissement explicite. Ces vues restent bornées à l'organisation et ne modifient pas le verrou de sécurité.
 
 Aucune migration de schéma n'est nécessaire. Les preuves existantes ne sont ni réécrites ni reclassées. Le changement s'appuie sur les correspondances et les protections de destination P0-2 déjà migrées ; la CI PostgreSQL doit vérifier cette hypothèse.
 

@@ -1425,6 +1425,40 @@ class ProvisioningTests(TestCase):
         response = self.client.post(reverse("connector-test", args=[connector.pk]))
         self.assertEqual(response.status_code, 302)
 
+    def test_uncertain_remote_effect_is_visible_only_to_its_organization(self):
+        from platform_modules.connectors.models import ExecutionEvidence
+
+        self.configured()
+        self.grant()
+        change = ExternalChange.objects.get(kind="add_membership")
+        ExecutionEvidence.objects.create(
+            organization=self.org,
+            change=change,
+            attempt=1,
+            code="remote_effect_unresolved",
+        )
+        self.client.force_login(self.admin)
+        session = self.client.session
+        session["organization_id"], session["mfa_verified_at"] = str(self.org.pk), time.time()
+        session.save()
+        for name, args in (("provisioning-home", []), ("external-change", [change.pk])):
+            response = self.client.get(reverse(name, args=args))
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Effet distant incertain")
+            self.assertContains(response, str(change.pk))
+
+        for key in ("identity", "access", "connectors"):
+            install_module(key, actor=self.admin, organization=self.other)
+        session = self.client.session
+        session["organization_id"], session["mfa_verified_at"] = str(self.other.pk), time.time()
+        session.save()
+        response = self.client.get(reverse("provisioning-home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Effet distant incertain")
+        self.assertNotContains(response, str(change.pk))
+        response = self.client.get(reverse("external-change", args=[change.pk]))
+        self.assertEqual(response.status_code, 404)
+
     def test_overlapping_local_rights_do_not_remove_shared_remote_membership(self):
         connector = self.configured()
         first = self.grant()
