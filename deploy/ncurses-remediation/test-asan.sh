@@ -99,12 +99,13 @@ TERMINFO="$db" timeout 10 "$old/progs/infocmp" -i evil_sgr \
     > "$workdir/old.out" 2> "$workdir/old.err"
 old_status=$?
 set -e
-if [ "$old_status" -eq 0 ] ||
-    ! grep -q 'AddressSanitizer: stack-buffer-overflow' "$workdir/old.err" ||
-    ! grep -Eq 'in analyze_string .*infocmp\.c:[0-9]+' "$workdir/old.err"; then
-    echo "old exact-source binary did not reproduce the expected ASan finding" >&2
-    exit 1
-fi
+PYTHONPATH="$repo_root" python - "$old_status" "$workdir/old.err" <<'PY'
+import pathlib
+import sys
+from deploy.ncurses_remediation import verify_old_asan_report
+
+verify_old_asan_report(pathlib.Path(sys.argv[2]).read_bytes(), int(sys.argv[1]))
+PY
 TERMINFO="$db" timeout 10 "$new/progs/infocmp" -i evil_sgr \
     > "$workdir/new.out" 2> "$workdir/new.err"
 if grep -q 'AddressSanitizer:' "$workdir/new.err"; then

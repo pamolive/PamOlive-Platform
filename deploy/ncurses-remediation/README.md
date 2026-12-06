@@ -30,6 +30,12 @@ other-capability comparison where the old `buf2` copy is vulnerable. The Linux
 gate must still show the exact old binary failing under ASan and the patched
 binary passing before a candidate build can be accepted.
 
+The old-binary gate checks the complete ASan write report against the exact
+4096-byte `buf2` object at line 850 of the pinned source. It does not depend
+on `llvm-symbolizer`, which is absent from the confined builder. It rejects
+timeouts, a missing summary, a different object or line, and writes within the
+buffer. The patched binary must exit successfully without any ASan report.
+
 For a disposable Debian trixie builder, first obtain the six pinned files
 listed in `deploy.ncurses_remediation.MATERIALS` from the Debian and upstream
 archives, and provide trusted keyrings. Install standard ncurses build

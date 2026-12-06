@@ -71,11 +71,14 @@ class NcursesRemediationTests(unittest.TestCase):
         self.assertIn("build-output.log", workflow)
         self.assertNotIn("docker push", workflow)
 
-    def test_asan_reproduction_requires_analyze_string_stack_frame(self):
+    def test_asan_reproduction_invokes_strict_report_verifier(self):
         root = Path(__file__).resolve().parents[1]
         asan = (root / "deploy/ncurses-remediation/test-asan.sh").read_text()
-        self.assertIn("AddressSanitizer: stack-buffer-overflow", asan)
-        self.assertIn("in analyze_string .*infocmp\\.c:[0-9]+", asan)
+        self.assertIn('old_status=$?', asan)
+        self.assertIn(
+            'verify_old_asan_report(pathlib.Path(sys.argv[2]).read_bytes(), int(sys.argv[1]))',
+            asan,
+        )
 
     def test_shell_scaffolds_reject_unsafe_inputs_before_work(self):
         shell = shutil.which("sh")
@@ -156,6 +159,34 @@ class NcursesRemediationTests(unittest.TestCase):
         self.assertIn(b"sgr=\\E[", fixture)
         self.assertGreater(len(ncurses_remediation.adversarial_sgr()), 4096)
         self.assertLess(len(fixture), 8000)
+
+    def test_old_asan_report_must_identify_exact_vulnerable_write(self):
+        report = (
+            b"==42==ERROR: AddressSanitizer: stack-buffer-overflow on address 0x1\n"
+            b"WRITE of size 6403 at 0x1 thread T0\n"
+            b"    [32, 4128) 'buf2' (line 850)\n"
+            b"SUMMARY: AddressSanitizer: stack-buffer-overflow (infocmp)\n"
+            b"==42==ABORTING\n"
+        )
+        ncurses_remediation.verify_old_asan_report(report, 1)
+        rejected = (
+            (report, 0),
+            (report, 124),
+            (report, 125),
+            (report, 126),
+            (report, 127),
+            (report.replace(b"WRITE", b"READ"), 1),
+            (report.replace(b"6403", b"4096"), 1),
+            (report.replace(b"buf2", b"buf3"), 1),
+            (report.replace(b"line 850", b"line 851"), 1),
+            (report.replace(b"4128", b"4127"), 1),
+            (report.replace(b"SUMMARY:", b"DETAIL:"), 1),
+            (report.replace(b"ABORTING", b"COMPLETE"), 1),
+        )
+        for candidate, status in rejected:
+            with self.subTest(candidate=candidate[:60], status=status):
+                with self.assertRaises(ValueError):
+                    ncurses_remediation.verify_old_asan_report(candidate, status)
 
     def test_exact_upstream_change_is_applied(self):
         source = b"""static void

@@ -231,6 +231,29 @@ def adversarial_terminfo() -> bytes:
     return prefix + adversarial_sgr() + b",\n"
 
 
+def verify_old_asan_report(report: bytes, status: int) -> None:
+    """Require the pinned old infocmp buffer to be the ASan write target.
+
+    The disposable builder may lack llvm-symbolizer. ASan still reports the
+    stack object's source line and byte range, which bind this finding to the
+    sole 4096-byte buf2 in the authenticated old infocmp source.
+    """
+    if status in (0, 124, 125, 126, 127, 137, 143) or status < 0 or len(report) > 1024 * 1024:
+        raise ValueError("Old binary did not terminate with a bounded ASan failure")
+    if not re.search(rb"(?m)^==[0-9]+==ERROR: AddressSanitizer: stack-buffer-overflow\b", report):
+        raise ValueError("Old binary did not report a stack buffer overflow")
+    writes = re.findall(rb"(?m)^WRITE of size ([0-9]+) at ", report)
+    if len(writes) != 1 or not (MAX_TERMINFO_LENGTH < int(writes[0]) <= len(adversarial_sgr())):
+        raise ValueError("Old binary did not write beyond the pinned buffer")
+    ranges = re.findall(rb"(?m)^\s+\[([0-9]+), ([0-9]+)\) 'buf2' \(line 850\)$", report)
+    if len(ranges) != 1 or int(ranges[0][1]) - int(ranges[0][0]) != MAX_TERMINFO_LENGTH:
+        raise ValueError("ASan did not identify the pinned infocmp buf2")
+    if not re.search(rb"(?m)^SUMMARY: AddressSanitizer: stack-buffer-overflow\b", report):
+        raise ValueError("ASan overflow summary is missing")
+    if not re.search(rb"(?m)^==[0-9]+==ABORTING$", report):
+        raise ValueError("ASan abort marker is missing")
+
+
 def _source_member(materials: Path) -> bytes:
     with tarfile.open(materials / "ncurses_6.5+20250216.orig.tar.gz", "r:gz") as archive:
         member = archive.getmember(SOURCE_MEMBER)
