@@ -27,7 +27,8 @@ application. The local receipt records `binary_built=false`,
 For a disposable Debian trixie builder, first obtain the six pinned files
 listed in `deploy.ncurses_remediation.MATERIALS` from the Debian and upstream
 archives, and provide trusted keyrings. Install standard ncurses build
-dependencies and `clang`, `gpgv`, `dpkg-dev`, `patch`, `python3`, `timeout` into
+dependencies and `clang`, `libclang-rt-dev` (the builder-only ASan runtime),
+`gpgv`, `dpkg-dev`, `patch`, `python3`, `timeout` into
 that **builder only**. Then run:
 
 ```sh
