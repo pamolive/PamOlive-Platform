@@ -456,8 +456,13 @@ class P1GBrowserScimCutover(P1GBrowserSCIM):
             self.new_network_after_setup,
         )
         super().after_approval(browser, self.reviewer_pages, intent)
-        self.assertEqual(self.add_change.binding.connector_id, self.new_connector.pk)
-        self.assertEqual(self.add_change.group.connector_id, self.new_connector.pk)
+
+        def exact_new_destination():
+            self.add_change.refresh_from_db()
+            self.assertEqual(self.add_change.binding.connector_id, self.new_connector.pk)
+            self.assertEqual(self.add_change.group.connector_id, self.new_connector.pk)
+
+        self.db(exact_new_destination)
         self.assertEqual(self.new_peer.members(), frozenset({"user-1"}))
         self.assertEqual(self.old_peer.members(), frozenset())
         super().revoke_local_right_UI(browser)
