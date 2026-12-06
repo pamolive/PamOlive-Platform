@@ -265,10 +265,17 @@ def high_groups(report, scope):
                    "namespace": vulnerability.get("namespace", ""),
                    "data_source": vulnerability.get("dataSource", ""),
                    "distro": {key: distro.get(key, "") for key in ("name", "version")}}
-        key = canonical(finding)
-        group = groups.setdefault(key, {**finding, "packages": []})
         package = {key: artifact.get(key, "") for key in ("name", "version", "type", "purl")}
         require(all(isinstance(value, str) for value in package.values()), "package_identity")
+        # This advisory affects infocmp, shipped by ncurses-bin. Keep each Debian
+        # binary package independently reviewable; a source-wide decision would
+        # silently cover libraries and terminfo data that need separate evidence.
+        split_ncurses = (scope == "os" and finding["source_package"] == "ncurses"
+                         and finding["vulnerability_id"] == "CVE-2025-69720"
+                         and finding["namespace"] == "debian:distro:debian:13"
+                         and finding["distro"]["name"] == "debian")
+        key = canonical((finding, package) if split_ncurses else finding)
+        group = groups.setdefault(key, {**finding, "packages": []})
         if package not in group["packages"]:
             group["packages"].append(package)
     result = {}

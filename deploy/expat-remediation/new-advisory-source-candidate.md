@@ -1,8 +1,11 @@
 # Expat three-advisory source candidate
 
-This is a local, source-only candidate. It does not change the production
-build path, the `2.10.0-1+pamolive2` package version, `fixed4_admitted`, the
-image admission policy, or any scanner gate.
+This document records the original source-only candidate. The three pinned
+patches are now wired into the local Debian product build as revision
+`2.10.0-1+pamolive3`; see `docs/audit/expat-three-backports-pr111.md`. That
+integration has **not** completed native Linux or exact-image qualification.
+It does not change `fixed4_admitted`, the image admission policy, or any
+scanner gate.
 
 The starting source is the pinned Expat 2.10.0 release archive
 (`5466a341f9c692ef7a958a6881311be597f8e1ce345984cf78414f54793dea4c`),

@@ -209,6 +209,57 @@ class ImageScanPolicyTests(TestCase):
                                          source="cyrus-sasl2")]
         self.assertFalse(self.evaluate(facts=clean)["passed"])
 
+    def test_ncurses_advisory_requires_a_decision_for_each_binary_package(self):
+        names = ("ncurses-bin", "libncursesw6", "libtinfo6", "ncurses-base")
+        entry = self.add_exception()
+        self.os["matches"] = [self.match("CVE-2025-69720", name=name,
+                                         source="ncurses", state="wont-fix")
+                              for name in names]
+        groups = gate.high_groups(self.os, "os")
+        self.assertEqual(len(groups), 4)
+        self.assertEqual({group["packages"][0]["name"] for group in groups.values()},
+                         set(names))
+        self.assertTrue(all(len(group["packages"]) == 1 for group in groups.values()))
+        key, finding = next((key, group) for key, group in groups.items()
+                            if group["packages"][0]["name"] == "ncurses-bin")
+        entry.update(fingerprint=key, finding=finding,
+                     vendor_evidence=[finding["data_source"]])
+        result = self.evaluate()
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["high_finding_groups"], 4)
+        self.assertEqual({item["finding"]["packages"][0]["name"]
+                          for item in result["blockers"]}, set(names) - {"ncurses-bin"})
+
+        old_finding = {**finding, "packages": sorted(
+            [group["packages"][0] for group in groups.values()], key=gate.canonical)}
+        old_entry = {**entry, "finding": old_finding,
+                     "fingerprint": gate.fingerprint(old_finding)}
+        self.policy["findings"] = [old_entry]
+        self.assertEqual(sum(item["code"] == "untriaged_high"
+                             for item in self.evaluate()["blockers"]), 4)
+        self.policy["findings"] = [entry]
+        original = copy.deepcopy(self.os)
+        for change in (lambda: self.os["matches"][0]["artifact"]["upstreams"][0]
+                       .update(name="different-source"),
+                       lambda: self.os["matches"][0]["vulnerability"]
+                       .update(namespace="debian:distro:debian:14"),
+                       lambda: self.os["distro"].update(version="13.8")):
+            self.os = copy.deepcopy(original)
+            change()
+            self.assertEqual(sum(item["code"] == "untriaged_high"
+                                 for item in self.evaluate()["blockers"]), 4)
+        self.os = original
+
+        self.os["matches"][0]["vulnerability"]["fix"]["versions"] = ["6.6"]
+        self.assertIn("high_fix_available", {item["code"]
+                                              for item in self.evaluate()["blockers"]})
+
+        self.policy["findings"] = []
+        self.os["matches"] = [self.match("CVE-2025-69720", name=name,
+                                         source="other-source", state="wont-fix")
+                              for name in names]
+        self.assertEqual(len(gate.high_groups(self.os, "os")), 1)
+
     def add_exception(self):
         self.os["matches"] = [self.match()]
         key, finding = next(iter(gate.high_groups(self.os, "os").items()))

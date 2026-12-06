@@ -241,6 +241,8 @@ def member(raw, name):
 
 
 def audit(materials):
+    import new_advisory_candidate
+
     materials = Path(materials)
     check_materials(materials)
     debian = material(materials, "expat_2.10.0.orig.tar.gz")
@@ -265,8 +267,13 @@ def audit(materials):
         need(left == right, "backport_debian_upstream_difference")
         originals[name] = left
     transform(originals, capture_patches())
+    new_advisory_candidate.transform(
+        new_advisory_candidate.pinned_inputs(materials),
+        new_advisory_candidate.capture_patches(),
+    )
     return {
         "local_backports": proof(),
+        "new_advisory_backports": new_advisory_candidate.proof(),
         "equal_source_hashes": evidence,
         "overflow_checks": "source only; no huge trigger executed",
         "crypto_or_runtime_proved": False,

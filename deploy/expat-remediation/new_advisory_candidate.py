@@ -1,9 +1,12 @@
-"""Pinned SOURCE candidate for three upstream Expat fixes; not a product admission."""
+"""Pinned source backports for three upstream Expat fixes; no CVE admission."""
+
+from pathlib import Path
 
 import source_audit
-from common import HERE, check_materials, material, need, read, sha
+from common import HERE, check_materials, material, need, read, record, sha
 
-SCHEMA = "pamolive.expat-three-advisory-source-candidate/1"
+SCHEMA = "pamolive.expat-three-advisory-local-backports/1"
+LOCAL_VERSION = "2.10.0-1+pamolive3"
 RELEASE_SHA256 = "5466a341f9c692ef7a958a6881311be597f8e1ce345984cf78414f54793dea4c"
 
 # The PR diffs were fetched from the official libexpat repository. The local
@@ -108,11 +111,13 @@ def transform(files, patches):
 def proof():
     return {
         "schema": SCHEMA,
+        "local_package_version": LOCAL_VERSION,
         "release_sha256": RELEASE_SHA256,
         "upstream": UPSTREAM,
         "local_patches": PATCHES,
         "source_files": FILE_PINS,
         "old_local_patches_preserved": True,
+        "source_only_receipt": True,
         "upstream_signature_covers_local_rebase": False,
         "signature_reverified_here": False,
         "binary_built": False,
@@ -121,5 +126,25 @@ def proof():
     }
 
 
+def apply_backports(source, receipt, *, debian):
+    """Apply the three pinned source deltas after the older two, before build."""
+    root = Path(source)
+    targets = {
+        name: root / (name if debian else name.removeprefix("expat/"))
+        for name in FILE_PINS
+    }
+    captured = {name: read(path, 1024**2) for name, path in targets.items()}
+    result = transform(captured, capture_patches())
+    for name, path in targets.items():
+        need(read(path, 1024**2) == captured[name], "candidate_source_changed")
+    for name, path in targets.items():
+        need(path.write_bytes(result[name]) == len(result[name]), "candidate_short_write")
+    for name, path in targets.items():
+        need(read(path, 1024**2) == result[name], "candidate_write_postimage")
+    value = proof()
+    record(receipt, value)
+    return value
+
+
 if __name__ == "__main__":
-    raise SystemExit("source candidate module is not a build entrypoint")
+    raise SystemExit("source backport module is not a standalone build entrypoint")

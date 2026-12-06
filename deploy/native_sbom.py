@@ -267,7 +267,7 @@ def native_components(manifest, report):
 def expat_components(report, image_digest, image_digest_kind):
     """Actual-image file identities; not vendor binary-origin attestation."""
     require(image_digest_kind == "image_config" and isinstance(report, dict)
-            and report.get("schema") == "pamolive.expat-product-image/2"
+            and report.get("schema") == "pamolive.expat-product-image/3"
             and report.get("image_id") == image_digest, "expat_image_binding")
     require(all(report.get(key) is False for key in (
         "fixed4_admitted", "product_qualified", "operational_GO",

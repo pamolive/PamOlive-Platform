@@ -64,3 +64,15 @@ oracles are prepared, not executed here. The old wide port stays unchanged;
 headers, old four-fix cases, H1 limits, snapshot and strict scan gates stay.
 See ADR035 for local-version lineage, UNKNOWN handling, Linux-only CLI scope,
 cooperative-build TCB and required future qualification. No advisory is closed.
+
+## Three further advisories in the local product build
+
+The pinned rebases for CVE-2026-137992, CVE-2026-141595 and
+CVE-2026-141596 are applied after the two earlier local patches to the
+authenticated Expat 2.10.0 source. The Debian package identity is now
+`2.10.0-1+pamolive3`; the source audit, UBSan builder, runtime reader and
+exact-image reader require distinct receipts for this sequence. The C wide
+test-port manifest has been re-pinned to the resulting 452-case source tree.
+See `docs/audit/expat-three-backports-pr111.md` for the precise scope and
+remaining Linux/image qualification. No CVE or image is admitted by this
+local source integration.

@@ -64,16 +64,18 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
         }
         before[key] = {"sha256": digest(elf(b"old-" + key.encode()))}
     source = {
-        "schema": "pamolive.expat-source-rebuild/2",
+        "schema": "pamolive.expat-source-rebuild/3",
         "local_backports": copy.deepcopy(expat.LOCAL_BACKPORT_PROOF),
+        "new_advisory_backports": copy.deepcopy(expat.NEW_ADVISORY_PROOF),
         "fixed4_admitted": False,
+        "new_advisories_admitted": False,
         "tests": ["build/check", "buildw/tests/check"],
         "full_CXX_suite_claimed": False,
         "local_build_attestation": False,
         "packages": [
             {
                 "package": name,
-                "version": "2.10.0-1+pamolive2",
+                "version": "2.10.0-1+pamolive3",
                 "sha256": ("a" if name == "libexpat1" else "b") * 64,
                 "bytes": 100,
             }
@@ -88,24 +90,27 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
         expat.PATHS[4]: {"metadata_equal": True, "base_origin_attested": False},
         expat.PATHS[5]: {
             "schema": "pamolive.expat-runtime/2",
-            "package_version": "2.10.0-1+pamolive2",
+            "package_version": "2.10.0-1+pamolive3",
             "cases": list(expat.PYTHON_CASES),
             "fixed4_admitted": False,
         },
         expat.PATHS[6]: {
             "local_backports": copy.deepcopy(expat.LOCAL_BACKPORT_PROOF),
+            "new_advisory_backports": copy.deepcopy(expat.NEW_ADVISORY_PROOF),
             "equal_source_hashes": dict(expat.SOURCE_AUDIT_HASHES),
             "overflow_checks": "source only; no huge trigger executed",
             "crypto_or_runtime_proved": False,
         },
         expat.PATHS[7]: {
-            "schema": "pamolive.expat-sanitizer/2",
+            "schema": "pamolive.expat-sanitizer/3",
             "local_backports": copy.deepcopy(expat.LOCAL_BACKPORT_PROOF),
+            "new_advisory_backports": copy.deepcopy(expat.NEW_ADVISORY_PROOF),
             "test_only_source_delta": "two actual-local size_t static assertions",
             "UBSan": True,
             "full_huge_attribute_trigger_executed": False,
             "installed_in_runtime": False,
             "fixed4_admitted": False,
+            "new_advisories_admitted": False,
         },
         expat.PATHS[8]: {
             "native_fixture": True,
@@ -132,7 +137,7 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
         )
     files[expat.PATHS[-1]] = (
         b"Package: libexpat1\nStatus: install ok installed\n"
-        b"Architecture: amd64\nVersion: 2.10.0-1+pamolive2\n\n"
+        b"Architecture: amd64\nVersion: 2.10.0-1+pamolive3\n\n"
     )
     if mutate_files:
         mutate_files(files)
@@ -282,6 +287,8 @@ class ExpatProductTests(unittest.TestCase):
             (lambda proof, _: proof.pop(expat.PATHS[8]), "expat_receipt_missing"),
             (lambda proof, _: proof[expat.PATHS[6]]["equal_source_hashes"].update(
                 {"Changes": "0" * 64}), "expat_source_audit_receipt"),
+            (lambda proof, _: proof[expat.PATHS[6]]["new_advisory_backports"].update(
+                {"advisories_admitted": True}), "expat_source_audit_receipt"),
             (lambda proof, _: proof[expat.PATHS[6]].update(crypto_or_runtime_proved=0),
                 "expat_source_audit_receipt"),
             (lambda proof, _: proof[expat.PATHS[7]].update(UBSan=False),
@@ -368,6 +375,9 @@ class ExpatProductTests(unittest.TestCase):
     def test_current_reader_refuses_historical_v1_and_mutated_local_proof(self):
         changes = (
             lambda proof, _: proof[expat.PATHS[3]].pop("schema"),
+            lambda proof, _: proof[expat.PATHS[3]].update(
+                schema="pamolive.expat-source-rebuild/2"
+            ),
             lambda proof, _: proof[expat.PATHS[3]]["local_backports"].update(
                 upstream_signature_covers_local_changes=True
             ),
@@ -375,6 +385,10 @@ class ExpatProductTests(unittest.TestCase):
             lambda proof, _: proof[expat.PATHS[3]]["local_backports"]["patches"].update(
                 {"CVE-2026-124317.patch": "0" * 64}
             ),
+            lambda proof, _: proof[expat.PATHS[3]]["new_advisory_backports"].pop(
+                "local_patches"
+            ),
+            lambda proof, _: proof[expat.PATHS[3]].update(new_advisories_admitted=True),
             lambda proof, _: proof[expat.PATHS[5]].update(schema="pamolive.expat-runtime/1"),
             lambda proof, _: proof[expat.PATHS[3]]["packages"][0].update(
                 version="2.10.0-1+pamolive1"
@@ -396,6 +410,10 @@ class ExpatProductTests(unittest.TestCase):
         self.assertEqual(components[0]["purl"], "pkg:generic/expat@2.10.0")
         source = json.loads(components[0]["properties"][0]["value"])
         self.assertEqual(source["local_backports"]["local_package_version"], "2.10.0-1+pamolive2")
+        self.assertEqual(
+            source["new_advisory_backports"]["local_package_version"],
+            "2.10.0-1+pamolive3",
+        )
         self.assertFalse(source["local_backports"]["upstream_signature_covers_local_changes"])
 
     def test_archive_rewrite_between_passes_refuses(self):
@@ -458,7 +476,7 @@ class ExpatProductTests(unittest.TestCase):
     def test_dpkg_types_duplicates_and_old_version_refuse(self):
         good = (
             b"Package: libexpat1\nStatus: install ok installed\n"
-            b"Architecture: amd64\nVersion: 2.10.0-1+pamolive2\n\n"
+            b"Architecture: amd64\nVersion: 2.10.0-1+pamolive3\n\n"
         )
         expat.check_package(good)
         for bad in (

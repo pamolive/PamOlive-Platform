@@ -1,7 +1,10 @@
 """Pure source-candidate checks; no native build or image admission."""
 
 import hashlib
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import new_advisory_candidate as candidate
 import source_audit
@@ -76,6 +79,30 @@ class NewAdvisorySourceCandidateTests(unittest.TestCase):
                      b"test_misc_cdata_entity_suspend_malformed"):
             self.assertEqual(misc.count(b"START_TEST(" + case + b")"), 1)
             self.assertEqual(misc.count(b"tcase_add_test(tc_misc, " + case + b");"), 1)
+
+    def test_exact_files_are_applied_in_both_source_layouts(self):
+        original = candidate.pinned_inputs(test_models.MATERIALS)
+        expected = candidate.transform(original, candidate.capture_patches())
+        for debian in (False, True):
+            with self.subTest(debian=debian), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                for name, body in original.items():
+                    path = root / (name if debian else name.removeprefix("expat/"))
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(body)
+                receipt = root / "recent.json"
+                value = candidate.apply_backports(root, receipt, debian=debian)
+                self.assertEqual(value, candidate.proof())
+                self.assertEqual(
+                    json.dumps(json.loads(receipt.read_bytes()), sort_keys=True),
+                    json.dumps(value, sort_keys=True),
+                )
+                for name, body in expected.items():
+                    path = root / (name if debian else name.removeprefix("expat/"))
+                    self.assertEqual(path.read_bytes(), body)
+                with self.assertRaisesRegex(ValueError, "candidate_source_preimage"):
+                    candidate.apply_backports(root, root / "second.json", debian=debian)
+                self.assertFalse((root / "second.json").exists())
 
 
 if __name__ == "__main__":

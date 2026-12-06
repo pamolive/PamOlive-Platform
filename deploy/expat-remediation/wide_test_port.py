@@ -15,7 +15,7 @@ from common import HERE, command, need, read, record, sha, write_new
 BUNDLE = {
     "expat-ushort-tests.patch": "f1aff33cc4ae4387f3c2e330241b012199b81f54afcb0fb1e665509e230b2a1b",
     "expat-ushort-tests-source.json": (
-        "628343faccbe899d95583d53dba9c0462a4cf32386e466a243928c0f809fd3d6"
+        "37e050b726785a642abe8a64721a7c7da312cf4d1a9a6aa030fa19d7db6c899b"
     ),
     "test_character_support.h": "73a2e4e682c2c07e1452bc7181574476887634eb956c545bff8be55f375b68bd",
     "test_character_support_selftest.c": (
@@ -65,6 +65,24 @@ def validate_tree(buffers, rows, field):
         need(sha(body) == rows[name][field], "wide_tree_pin")
 
 
+def validate_suite_shape(buffers, pins):
+    names = [
+        match
+        for name in sorted(buffers)
+        for match in re.findall(rb"(?m)^START_TEST\(([^)]+)\)", buffers[name])
+    ]
+    registrations = [
+        line
+        for name in sorted(buffers)
+        for line in buffers[name].splitlines(keepends=True)
+        if b"tcase_add_test" in line
+    ]
+    need(len(names) == pins["START_TEST_count"] and
+         sha(b"\n".join(names)) == pins["case_names_sha256"] and
+         sha(b"\n".join(registrations)) == pins["registration_lines_sha256"],
+         "wide_case_registration_pin")
+
+
 def public_test_command(args, cwd, log, stage, publish_failure, seconds, cap=65536):
     try:
         return command(args, cwd, log, seconds=seconds, cap=cap)
@@ -83,6 +101,7 @@ def apply_wide_port(source, output, publish_failure):
     pins = validate_capture(buffers)
     before = {name: read(source / name, 1024**2) for name in pins["files"]}
     validate_tree(before, pins["files"], "before")
+    validate_suite_shape(before, pins)
     for name in ("test_character_support.h", "test_character_support_selftest.c"):
         need(not (source / "tests" / name).exists(), "wide_new_file_exists")
     output.mkdir(mode=0o700)
@@ -98,6 +117,7 @@ def apply_wide_port(source, output, publish_failure):
     )
     after = {name: read(source / name, 1024**2) for name in pins["files"]}
     validate_tree(after, pins["files"], "after")
+    validate_suite_shape(after, pins)
     for name in ("test_character_support.h", "test_character_support_selftest.c"):
         write_new(source / "tests" / name, buffers[name], 0o444)
     record(

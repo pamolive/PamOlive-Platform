@@ -21,8 +21,8 @@
       "changed": false
     },
     "tests/basic_tests.c": {
-      "before": "441a7e5b3919758896b4f46396b0cac774dc109693b5108a07eb122060fa72ca",
-      "after": "926a7486092186fb073d947d5b57f9993048371b31fbdf80e467cbc769231061",
+      "before": "af684c15b1e7829f29e210250323b7b0dc32c4d6f2cae5ef28b1cdc0c7e581a3",
+      "after": "abafc8436df3ed53c0ad04d2f8ba72fabbd72cea44f7d25e3e476607d5d4505f",
       "changed": true
     },
     "tests/basic_tests.h": {
@@ -111,8 +111,8 @@
       "changed": false
     },
     "tests/misc_tests.c": {
-      "before": "828923bf773317386dff577ccf26c0e2b04d3b6762fdd633bbe6324214a13dcf",
-      "after": "24ec2e41514602e8ea5a8eebcde433511aa8fef6ecea4f209d191b72c4f9bc1d",
+      "before": "ddef6dbfaff091f3f5974b41163c1ad61a303bf938e088926f32bc94c235e651",
+      "after": "ad8b163dd296a7ec69ceca984d10a8b5297634a5075fccb08a4a0dfb3e0860c1",
       "changed": true
     },
     "tests/misc_tests.h": {
@@ -185,12 +185,12 @@
     "tests/runtests.c",
     "tests/structdata.c"
   ],
-  "START_TEST_count": 445,
-  "case_names_sha256": "8ecbece4b0d3f7884c265df2a03e793c14238a7968b48e10ed22db9d5d3a98d7",
-  "registration_lines_sha256": "39f18c1d145c98eacc8b920babafa407afcb36bcf127c6e05f1576847c4ec98c",
+  "START_TEST_count": 452,
+  "case_names_sha256": "d7e9d2f10e1e2144e8e433dfab9b55dfdd1e6b7a8fd545ac958963637d29d890",
+  "registration_lines_sha256": "53c690ed85cfda9a44fe1b7fdea79b6a7b4ef3957fd36dab23a69a68c34cf609",
   "runtime_library_sources_changed": false,
   "new_heap_allocations": false,
   "new_skips": false,
   "full_CXX_suite_claimed": false,
-  "local_security_backports_before_test_port": "expat-2.10.0-local-two-advisory-v1"
+  "local_security_backports_before_test_port": "expat-2.10.0-local-two-advisory-v1 + pamolive.expat-three-advisory-local-backports/1"
 }
