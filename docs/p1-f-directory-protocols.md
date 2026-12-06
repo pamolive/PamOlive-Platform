@@ -49,6 +49,8 @@ Entra emploie HTTPS standard avec le connecteur TLS épinglé existant, CA/hostn
 
 Les redirects sont refusés. Un nextLink doit conserver origine, port, chemin users exact, sélection et taille autorisées ; seuls les paramètres de pagination attendus sont permis. Cycles, paramètres dupliqués et changements de scope sont refusés. Aucune donnée d'une page invalide ne doit être acceptée partiellement par le service. Les cookies LDAP, nextLinks et justificatifs ne sont jamais inclus dans `ReadResult` ou dans les codes d'erreur.
 
+Le budget Graph est un délai absolu appliqué avant chaque lecture sous-jacente du parseur HTTP, y compris les en-têtes et les fins de corps segmenté. Le temps restant est aussi vérifié après la réponse et après le corps : des données déjà préchargées en mémoire ne doivent pas faire accepter une réponse expirée. La connexion TCP et la négociation TLS reçoivent chacune le temps encore disponible. À expiration, le lecteur ferme la connexion et renvoie un échec réessayable ; aucune page expirée n'est persistée. Ce garde réutilise le transport SCIM épinglé sans modifier son délai par défaut.
+
 ## Bornes et limites
 
 Limites actuelles : 1000 objets, 20 pages, 100 objets demandés par page, 32 groupes par compte, budget45s, attente réseau au plus8s bornée par le temps restant. HTTP limite chaque corps à1Mio avant JSON ; les lectures par morceaux contrôlent le budget même lorsqu'un serveur envoie lentement. Les octets décodés d'inventaire sont limités à4Mio. Les dépassements de collection produisent un résultat incomplet ou un refus explicite, sans prétendre prouver une absence.
@@ -60,6 +62,8 @@ Le lock [requirements-directory.lock](../requirements-directory.lock) et l'[imag
 ## Preuves de validation
 
 Les tests `tests.test_directory_adapters` couvrent HTTPS réel loopback, realm tenant contradictoire, pin/CA incorrects, révocation avant émission, nextLinks malveillants, doublons, cycles, quotas, DNS borné, nullable v2 et ordre LDAP simulé. Le contrat P1 du prévisualiseur est conservé.
+
+`tests.test_graph_deadline` couvre les en-têtes et corps lents, ainsi que des réponses 200, 429 et 500 déjà préchargées qui expirent pendant le parseur. La revue AppSec indépendante a demandé les deux contrôles après parsing ; ils ont été ajoutés avant l'intégration. Ces tests emploient des sockets synthétiques et ne qualifient pas un fournisseur Graph réel. La suite locale intégrée Graph/SCIM/annuaire a exécuté 102 tests, 4 ignorés, sans échec ni erreur ; la CI PostgreSQL du SHA publié reste une preuve distincte.
 
 Le premier essai Linux a échoué sur localhost/SAN et sur LDAPS/fd ; il n'est pas compté comme succès. Après correction, **39 tests en11,206s, OK sans exclusion** ont exécuté les33 tests d'adaptateurs et les6 gates OpenLDAP réelles dans un conteneur Linux amd64 dédié, réseau none, CPU1/RAM1Gio. Les gates comprennent StartTLS réel avec UUID stable, mauvais pin/CA/hostname et révocation sans bind, et refus explicite de LDAPS ; elles ne prouvent pas un transport LDAPS fonctionnel.
 
