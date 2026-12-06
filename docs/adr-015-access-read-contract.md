@@ -44,6 +44,8 @@ Une liste vide n'active aucune capacité ; `Audit` est un service du noyau, pas 
 
 Les collections portent `availability`, `items`, `truncated`. Une section indisponible ne signifie pas absence d'activité. Une lecture tronquée ne signifie pas inventaire complet. La limite est comprise entre 1 et 100. L'organisation et la version du contrat sont explicites.
 
+Chaque `execution_attempts.items[]` porte `remote_effect_unresolved`, indicateur de lecture dérivé d'une preuve locale SCIM de même organisation. `true` reste visible après une première relecture confirmée : il n'affirme ni un droit distant actuel ni une résolution de l'écriture ancienne. `false` signifie seulement qu'aucun marqueur n'est enregistré pour cette opération ; il ne prouve pas la quiescence d'un fournisseur, notamment pour l'historique antérieur au garde-fou. Ce champ additionnel du contrat v1 est affiché par l'interface et conservé dans l'API et l'export ; les preuves non confirmées n'entrent jamais dans `confirmed_executions` ou `provisioned_right`.
+
 ## Autorisation et désactivation
 
 Le service vérifie le contexte tenant, l'organisation active et un compte actif avec rôle admin/operator/reviewer/auditor. L'organisation est verrouillée, puis le compte et ses permissions sont relus pour ne pas conserver une autorité révoquée pendant l'attente. Identity et Access doivent être disponibles, dépendances comprises. Les données opérationnelles Approvals, Connect et PAM sont interrogées uniquement si leur capacité est disponible ; sinon les sections sont marquées indisponibles. Le contrat masque les observations de collecteurs/internal lorsque Connect est indisponible. Les routes UI, API et export appellent ce même service ; elles sont GET, sans cache et sans mutation.

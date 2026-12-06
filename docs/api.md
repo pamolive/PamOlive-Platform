@@ -145,6 +145,13 @@ Elles ne créent aucune autorisation. Le contrat est une lecture non signée et
 ne remplace pas les preuves historiques V7/V8. Une confirmation est un résultat
 enregistré à une date, sans assertion d'inventaire distant actuel.
 
+Dans `execution_attempts.items[]`, `remote_effect_unresolved` indique qu'une
+écriture SCIM ancienne peut encore prendre effet. Cet indicateur reste vrai
+après une première relecture confirmée ; il n'est pas une confirmation du
+fournisseur et ne change pas `confirmed_executions` ni `provisioned_right`.
+La valeur `false` indique uniquement l'absence de ce marqueur local, pas une
+preuve de quiescence de l'annuaire.
+
 Dans `intention`, `status` reste l'état enregistré, tandis que
 `approval_window` est un état calculé à `generated_at` : `open` pour une
 demande en attente encore votable, `expired` si sa date de fin est passée,

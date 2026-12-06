@@ -154,6 +154,31 @@ class AccessContractTests(TestCase):
                          "not_asserted")
         self.assertEqual(result["provisioned_right"]["items"][0]["origin"]["state"], "unknown")
 
+    def test_uncertain_scim_effect_remains_visible_without_provider_confirmation(self):
+        grant = self.grant()
+        change = self.change(grant, status="succeeded")
+        ExecutionEvidence.objects.create(
+            organization=self.org, change=change, attempt=1,
+            code="remote_effect_unresolved", confirmed=False,
+            observed={"token": "synthetic-private-token"},
+        )
+        result = self.read()
+        attempt, = result["execution_attempts"]["items"]
+        self.assertTrue(attempt["remote_effect_unresolved"])
+        self.assertEqual(attempt["id"], str(change.pk))
+        self.assertEqual(result["confirmed_executions"]["items"], [])
+        self.assertEqual(result["provisioned_right"]["items"], [])
+        self.assertNotIn("synthetic-private-token", json.dumps(result))
+        ExecutionEvidence.objects.create(
+            organization=self.org, change=change, attempt=2,
+            code="read_after_write_confirmed", confirmed=True,
+        )
+        after_readback = self.read()
+        self.assertTrue(after_readback["execution_attempts"]["items"][0][
+            "remote_effect_unresolved"
+        ])
+        self.assertEqual(len(after_readback["confirmed_executions"]["items"]), 1)
+
     def test_mismatched_linked_grant_is_not_presented_as_requested_right(self):
         grant = self.grant()
         for field, incorrect in (("entitlement", "Other permission"), ("method", "RDP")):
