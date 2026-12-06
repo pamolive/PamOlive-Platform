@@ -66,6 +66,20 @@ DECLARED_PERL_IMAGE_ROOTS = (
     "/usr/local/share/perl/5.40.1",
     "/usr/local/lib/x86_64-linux-gnu/perl/5.40.1",
 )
+NCURSES_INFOCMP = "/usr/bin/infocmp"
+NCURSES_INFOCMP_SHA256 = (
+    "06a15e9ba1dfbe0f1223e10292f0220a9d98d3c3577cd27b025e7c15ab275b39"
+)
+NCURSES_PACKAGES = {
+    "ncurses-bin": ("6.5+20250216-2+pamolive1", "/var/lib/dpkg/info/ncurses-bin.list"),
+    "ncurses-base": ("6.5+20250216-2", "/var/lib/dpkg/info/ncurses-base.list"),
+    "libncursesw6": ("6.5+20250216-2", "/var/lib/dpkg/info/libncursesw6:amd64.list"),
+    "libtinfo6": ("6.5+20250216-2", "/var/lib/dpkg/info/libtinfo6:amd64.list"),
+}
+NCURSES_OBSERVATION_PATHS = (
+    NCURSES_INFOCMP, "/var/lib/dpkg/status",
+    *(item[1] for item in NCURSES_PACKAGES.values()),
+)
 
 
 class ScanPolicyError(ValueError):
@@ -698,6 +712,86 @@ def targeted_module_path_observations(facts):
     }
 
 
+def ncurses_image_observation(facts):
+    """Report bounded archive facts; never grant a CVE disposition."""
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.captured, dict) and
+            isinstance(facts.final_nodes, dict), "ncurses_observation_facts")
+    raw_status = facts.captured.get("/var/lib/dpkg/status", b"")
+    selected, ambiguous = {}, False
+    try:
+        status_text = raw_status.decode("utf-8")
+        status_utf8_valid = True
+    except UnicodeDecodeError:
+        status_text, status_utf8_valid, ambiguous = "", False, True
+    for paragraph in status_text.replace("\r\n", "\n").split("\n\n"):
+        fields = {}
+        for line in paragraph.splitlines():
+            if line.startswith((" ", "\t")) or ": " not in line:
+                continue
+            name, value = line.split(": ", 1)
+            if name in fields:
+                ambiguous = True
+            fields[name] = value
+        name = fields.get("Package")
+        if name in NCURSES_PACKAGES:
+            if name in selected:
+                ambiguous = True
+            selected[name] = fields
+    packages = {}
+    for name, (expected_version, list_path) in NCURSES_PACKAGES.items():
+        fields = selected.get(name, {})
+        version = fields.get("Version")
+        version = (version if isinstance(version, str) and
+                   re.fullmatch(r"[A-Za-z0-9.+:~_-]{1,128}", version) else None)
+        architecture = fields.get("Architecture")
+        architecture = architecture if architecture in ("amd64", "all") else None
+        raw_list = facts.captured.get(list_path)
+        try:
+            lines = raw_list.decode("utf-8").splitlines() if raw_list is not None else None
+            list_utf8_valid = lines is not None and all(
+                line.startswith("/") and "\0" not in line for line in lines)
+        except UnicodeDecodeError:
+            lines, list_utf8_valid = None, False
+        owns_infocmp = (NCURSES_INFOCMP in lines if list_utf8_valid else None)
+        packages[name] = {
+            "version": version,
+            "architecture": architecture,
+            "installed": fields.get("Status") == "install ok installed",
+            "list_present": raw_list is not None,
+            "list_utf8_valid": list_utf8_valid,
+            "list_sha256": hashlib.sha256(raw_list).hexdigest() if raw_list is not None else None,
+            "lists_infocmp": owns_infocmp,
+            "expected_version": expected_version,
+        }
+    node = facts.final_nodes.get(NCURSES_INFOCMP, {})
+    elf = facts[1].get(NCURSES_INFOCMP, {}) if node.get("type") == "file" else {}
+    infocmp = {"final_type": node.get("type", "absent"), "class": elf.get("class"),
+               "sha256": elf.get("sha256")}
+    expected_owner = (packages["ncurses-bin"]["lists_infocmp"] is True and
+                      all(packages[name]["lists_infocmp"] is False
+                          for name in NCURSES_PACKAGES if name != "ncurses-bin"))
+    expected_packages = all(
+        item["installed"] and item["version"] == item["expected_version"] and
+        item["architecture"] == ("all" if name == "ncurses-base" else "amd64")
+        for name, item in packages.items()
+    )
+    return {
+        "schema": "pamolive.ncurses-exact-image-observation.v1",
+        "scope": "final_archive_files_only; runtime_mounts_not_assessed",
+        "infocmp": infocmp,
+        "dpkg_status_sha256": hashlib.sha256(raw_status).hexdigest() if raw_status else None,
+        "dpkg_status_utf8_valid": status_utf8_valid,
+        "packages": packages,
+        "ambiguous_dpkg_status": ambiguous,
+        "expected_final_footprint_observed": (
+            not ambiguous and expected_packages and expected_owner and
+            infocmp == {"final_type": "file", "class": 64,
+                        "sha256": NCURSES_INFOCMP_SHA256}
+        ),
+        "authorizes_exception": False,
+    }
+
+
 def _final_image_path_status(nodes, sorted_paths, ambiguous, path):
     """Resolve one declared image path, never consulting the host filesystem."""
     if any(path == item or path.startswith(item.rstrip("/") + "/") for item in ambiguous):
@@ -1264,6 +1358,15 @@ def main(argv=None):
                          config_id=metadata["image_id"], config_bytes=config, facts=facts,
                          repo=repo, archive=archive)
         result["krb5_official"] = official_krb5
+        try:
+            ncurses_facts = archive_facts(
+                archive, [], read_paths=NCURSES_OBSERVATION_PATHS)
+            ncurses_observation = ncurses_image_observation(ncurses_facts)
+        except ScanPolicyError as exc:
+            ncurses_observation = {
+                "schema": "pamolive.ncurses-exact-image-observation.v1",
+                "error": str(exc), "expected_final_footprint_observed": False,
+                "authorizes_exception": False}
         verified_archive_sha256 = hash_file(archive)
         require(verified_archive_sha256 == metadata["archive_sha256"],
                 "archive_changed_during_scan")
@@ -1277,6 +1380,8 @@ def main(argv=None):
         result["targeted_module_path_observations"] = targeted_module_path_observations(facts)
         result["targeted_module_final_observations"] = targeted_module_final_observations(
             facts, roots=DECLARED_PERL_IMAGE_ROOTS)
+        result["ncurses_image_observation"] = {
+            **ncurses_observation, "image_config_id": metadata["image_id"]}
         result["source_targets"] = {"compiled": compiled_target, "positive": positive_target,
                                     "binding": "fixed read-only CI mounts or identical host paths"}
         with os.fdopen(fd, "w", encoding="utf-8") as stream:

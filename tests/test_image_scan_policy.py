@@ -111,6 +111,86 @@ class ImageScanPolicyTests(TestCase):
         self.assertFalse(report["runtime_absence_proven"])
         return {item["path"]: item["status"] for item in report["checks"]}
 
+    def test_ncurses_observation_binds_final_elf_and_dpkg_ownership_without_exception(self):
+        elf = bytearray(64)
+        elf[:6] = b"\x7fELF\x02\x01"
+        elf[18:20] = (62).to_bytes(2, "little")
+        status = b"\n\n".join(
+            (f"Package: {name}\nStatus: install ok installed\n"
+             f"Architecture: {'all' if name == 'ncurses-base' else 'amd64'}\n"
+             f"Version: {version}\n").encode()
+            for name, (version, _) in gate.NCURSES_PACKAGES.items()
+        )
+
+        def observe(*, competing_owner=False, duplicate_status=False, replaced_elf=False,
+                    missing_list=False, wrong_version=False, wrong_arch=False,
+                    invalid_status_utf8=False, invalid_list_utf8=False,
+                    oversized_version=False, whiteout_elf=False, hardlink_elf=False,
+                    linked_parent=False):
+            observed_status = status
+            if wrong_version:
+                observed_status = observed_status.replace(
+                    b"Version: 6.5+20250216-2+pamolive1",
+                    b"Version: 6.5+20250216-2", 1)
+            if wrong_arch:
+                observed_status = observed_status.replace(
+                    b"Architecture: all", b"Architecture: amd64")
+            if invalid_status_utf8:
+                observed_status += b"\xff"
+            if oversized_version:
+                observed_status = observed_status.replace(
+                    b"Version: 6.5+20250216-2+pamolive1",
+                    b"Version: " + b"SECRET_MARKER" * 1000, 1)
+            members = [("usr/bin/infocmp", "file", bytes(elf)),
+                       ("usr/bin/other", "file", bytes(elf)),
+                       ("var/lib/dpkg/status", "file",
+                        observed_status + (b"\n\n" + status.split(b"\n\n", 1)[0]
+                                  if duplicate_status else b""))]
+            for name, (_, path) in gate.NCURSES_PACKAGES.items():
+                if missing_list and name == "libtinfo6":
+                    continue
+                owns = name == "ncurses-bin" or (competing_owner and name == "libtinfo6")
+                members.append((path.lstrip("/"), "file",
+                                (b"/usr/bin/infocmp\n" if owns else b"/.\n") +
+                                (b"\xff" if invalid_list_utf8 and name == "ncurses-bin"
+                                 else b"")))
+            layers = [members]
+            if replaced_elf:
+                layers.append([("usr/bin/infocmp", "symlink", "other")])
+            if whiteout_elf:
+                layers.append([("usr/bin/.wh.infocmp", "file", b"")])
+            if hardlink_elf:
+                layers.append([("usr/bin/infocmp", "hardlink", "usr/bin/other")])
+            if linked_parent:
+                layers.append([("usr/bin", "symlink", "other")])
+            facts = gate.archive_facts(
+                self.layered_module_archive(layers), [],
+                read_paths=gate.NCURSES_OBSERVATION_PATHS)
+            return gate.ncurses_image_observation(facts)
+
+        with patch.object(gate, "NCURSES_INFOCMP_SHA256", hashlib.sha256(elf).hexdigest()):
+            observed = observe()
+            self.assertTrue(observed["expected_final_footprint_observed"])
+            self.assertFalse(observed["authorizes_exception"])
+            self.assertEqual(observed["infocmp"]["sha256"], hashlib.sha256(elf).hexdigest())
+            for options in ({"competing_owner": True}, {"duplicate_status": True},
+                            {"replaced_elf": True}, {"missing_list": True},
+                            {"wrong_version": True}, {"wrong_arch": True},
+                            {"invalid_status_utf8": True}, {"invalid_list_utf8": True},
+                            {"whiteout_elf": True}, {"hardlink_elf": True}):
+                self.assertFalse(observe(**options)["expected_final_footprint_observed"])
+            with self.assertRaises(gate.ScanPolicyError):
+                observe(linked_parent=True)
+            self.assertNotIn("Package: ncurses-bin", json.dumps(observed))
+            oversized = observe(oversized_version=True)
+            self.assertFalse(oversized["expected_final_footprint_observed"])
+            self.assertNotIn("SECRET_MARKER", json.dumps(oversized))
+        self.assertFalse(observe()["expected_final_footprint_observed"])
+
+        self.os["matches"] = [self.match("CVE-2025-69720", name="ncurses-bin",
+                                         source="ncurses")]
+        self.assertFalse(self.evaluate()["passed"])
+
     def add_exception(self):
         self.os["matches"] = [self.match()]
         key, finding = next(iter(gate.high_groups(self.os, "os").items()))
