@@ -779,7 +779,8 @@ jobs:
          github.head_ref == 'agent/p1g-browser-scim-joiner' ||
          github.head_ref == 'agent/p1g-browser-scim-mover' ||
          github.head_ref == 'agent/p1g-browser-scim-cutover' ||
-         github.head_ref == 'agent/p1g-browser-approval-expiry') &&
+         github.head_ref == 'agent/p1g-browser-approval-expiry' ||
+         github.head_ref == 'agent/scim-expiry-inflight-compensation') &&
         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -1182,7 +1183,8 @@ jobs:
            github.head_ref == 'agent/p1g-browser-scim-joiner' ||
            github.head_ref == 'agent/p1g-browser-scim-mover' ||
            github.head_ref == 'agent/p1g-browser-scim-cutover' ||
-           github.head_ref == 'agent/p1g-browser-approval-expiry') &&
+           github.head_ref == 'agent/p1g-browser-approval-expiry' ||
+           github.head_ref == 'agent/scim-expiry-inflight-compensation') &&
           github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 15
         env:
