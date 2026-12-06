@@ -183,6 +183,28 @@ sont ignorés. Leurs empreintes et décisions reposent sur un ancien sujet Debia
 13.8 et ne couvrent pas les 26 High du scan exact de #119. La composition des
 branches sœurs demandera un nouveau build et un triage indépendant.
 
+## Examen de contenu des PR #84 à #93 — 6 décembre 2026
+
+Ces dix têtes divergent de #119, sans migration Django ni schéma PostgreSQL
+annexe. #84 descend de #81 ; #85 et #86 divergent après #84. #86→#87→#88→#89→
+#90 forme la chaîne scan/SSH. #91→#92 part de #77 et ne contient pas #82.
+#93 réunit un cumul de 125 commits et 287 fichiers depuis `main`, mais ne
+contient ni #82, ni #85, ni #83 ; son job portail est rouge. Aucune fusion
+directe du cumul n'est justifiée.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #84 | Deadline absolue TCP/TLS et lectures HTTP Graph (en-têtes, chunks, trailers) : **porter/corriger en priorité comme changement ciblé**. #119 borne la connexion et les lectures autrement, sans wrapper équivalent du parseur d'en-têtes ; refaire des tests adverses. |
+| #85 | glibc backport dans Dockerfile : **reporter/rebaser** après qualification source et vérification ABI/image. |
+| #86–#87 | Disposition ncurses et inventaire ELF dynamique : **réévaluer** sur le scan exact. Le runtime Vault installé est rouge dans la chaîne #87–#90. |
+| #88–#90 | Fixtures SSH, ASGI TLS/WSS et navigateur natif : **reporter et comparer les garanties** aux parcours #119 ; les jobs P1-G de cette chaîne sont ignorés. |
+| #91–#92 | Mesures sandbox Ubuntu et namespace loopback Chromium/PostgreSQL : **reporter et comparer** au navigateur #119 ; 22.04 et la mesure namespace passent, 24.04/26.04 échouent et le parcours P1-G est ignoré. |
+| #93 | Cumul portal/scan/SSH/sandbox : **reporter et décomposer** ; le job portail rouge interdit une fusion directe. |
+
+La deadline Graph #84 relève de la sécurité du transport et ne doit pas être
+perdue dans la convergence. Elle demande une intégration ciblée et une revue
+AppSec indépendantes de la remédiation des paquets image.
+
 ## Décision de convergence
 
 1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
