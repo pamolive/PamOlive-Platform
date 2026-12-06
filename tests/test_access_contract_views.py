@@ -77,6 +77,10 @@ class AccessContractViewsTests(TestCase):
         self.assertContains(detail, "Effet distant incertain")
         self.assertNotContains(detail, "Confirmé sur le système cible")
         self.assertNotContains(detail, "synthetic-private-token")
+        evidence_page = self.client.get(reverse("external-change", args=[change.pk]))
+        self.assertEqual(evidence_page.status_code, 200)
+        self.assertContains(evidence_page, "remote_effect_unresolved")
+        self.assertNotContains(evidence_page, "synthetic-private-token")
 
     def test_another_tenant_cannot_read_any_surface(self):
         self.uncertain_change()
