@@ -129,7 +129,8 @@ def observation_story(event_id, *, actor, organization, comparison_intent_id=Non
                                  "id": decision["id"], "state": str(decision["approved"])})
             for change in contract["execution_attempts"]["items"]:
                 timeline.append({"kind": "provisioning", "at": change["created_at"],
-                                 "id": change["id"], "state": change["status"]})
+                                 "id": change["id"], "state": change["status"],
+                                 "remote_effect_unresolved": change["remote_effect_unresolved"]})
             for proof in contract["confirmed_executions"]["items"]:
                 timeline.append({"kind": "execution", "at": proof["recorded_at"],
                                  "id": proof["id"], "state": proof["kind"]})

@@ -187,4 +187,10 @@ Ces routes utilisent la session du portail et les rôles admin/operator/reviewer
 
 Les interfaces natives et exports partagent les mêmes services et contrôles sous verrou. Un UUID étranger au tenant n'est pas recherché globalement. Une capacité refusée retourne 403, un objet absent du tenant 404, une méthode non admise 405 ; une session absente suit le parcours de connexion. `compare_intent=<UUID>` sur Observe est une comparaison explicite dans le même tenant, sans causalité ni autorisation implicite. Les preuves et limites V7/V8 restent séparées du verdict et de la projection non signée.
 
+Dans la chronologie Observe, une entrée `provisioning` conserve son `state` local et
+porte aussi `remote_effect_unresolved` (booléen) lorsqu'elle est issue d'une
+tentative SCIM du contrat d'accès. `true` avertit que l'effet distant demeure
+incertain ; `false` ne prouve pas l'état actuel du fournisseur. L'interface,
+l'API et l'export affichent le même signal. Connect désactivé masque ces entrées.
+
 `/identities/reconciliation/simulate/` accepte des fixtures synthétiques AD/LDAP/Entra via formulaire ou JSON, avec session, MFA récente, CSRF et Identity/Connect actifs. Ce prévisualiseur ne contacte aucun serveur, n'applique aucune correspondance et ne retire aucun droit. Les nouvelles actions de suivi d'exception sont des formulaires natifs MFA/CSRF ; aucune API de dérogation n'est ajoutée.

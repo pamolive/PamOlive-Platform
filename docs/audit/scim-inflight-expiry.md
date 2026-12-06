@@ -15,6 +15,10 @@ Un troisième scénario montre qu'un retrait confirmé après la perte du worker
 - Le code de transport initial et l'indicateur `write_started` figurent dans les métadonnées de l'événement d'exécution. Ils décrivent une possibilité d'effet, pas une confirmation de l'état du pair.
 - L'index administrateur des connecteurs affiche le nombre d'opérations portant cette preuve et les 100 plus récentes. Le détail de l'opération affiche un avertissement explicite. Ces vues restent bornées à l'organisation et ne modifient pas le verrou de sécurité.
 - Le contrat transverse d'accès expose `remote_effect_unresolved` sur chaque tentative liée, dans l'interface, l'API et l'export. Le champ reste un signal d'incertitude locale ; il ne crée pas une confirmation fournisseur et disparaît de cette projection lorsque Connect est désactivé, conformément à son contrat de module.
+- La chronologie Observe reprend ce signal pour les opérations de provisioning corrélées par une évaluation vérifiée. Le statut local `succeeded` reste affiché avec un avertissement distinct ; l'API et l'export conservent le booléen sans exposer la charge privée des preuves. Connect désactivé supprime ces entrées de la projection.
+
+Sans évaluation vérifiée liant l'observation à la demande, Observe ne présente pas
+la tentative comme corrélée ; l'index Connecteurs reste la voie de diagnostic.
 
 Aucune migration de schéma n'est nécessaire. Les preuves existantes ne sont ni réécrites ni reclassées. Le changement s'appuie sur les correspondances et les protections de destination P0-2 déjà migrées ; la CI PostgreSQL doit vérifier cette hypothèse.
 
