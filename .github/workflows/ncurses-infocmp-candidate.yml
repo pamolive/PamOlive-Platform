@@ -85,11 +85,21 @@ jobs:
           import hashlib, json, os, pathlib
           from deploy.ncurses_remediation import verify_infocmp_payload
           candidate = pathlib.Path(os.environ['CANDIDATE'])
+          if not candidate.is_file() or candidate.is_symlink() or not (0 < candidate.stat().st_size <= 20 * 1024 * 1024):
+              raise SystemExit('Candidate package is missing, linked, empty or oversized')
+          candidate_bytes = candidate.read_bytes()
+          if len(candidate_bytes) != candidate.stat().st_size:
+              raise SystemExit('Candidate package changed during read')
+          artifact_name = candidate.name
+          if artifact_name != 'ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb':
+              raise SystemExit('Unexpected candidate package name')
           receipt = {
               'schema': 'pamolive.ncurses-infocmp-local-candidate.v1',
               'source_revision': os.environ['GITHUB_SHA'],
               'builder_image_id': os.environ['BUILDER_ID'],
-              'candidate_sha256': hashlib.sha256(candidate.read_bytes()).hexdigest(),
+              'candidate_artifact': artifact_name,
+              'candidate_size': len(candidate_bytes),
+              'candidate_sha256': hashlib.sha256(candidate_bytes).hexdigest(),
               'infocmp_elf_sha256': verify_infocmp_payload(pathlib.Path(os.environ['PACKAGE_FS'])),
               'asan_red_green_passed': True,
               'debian_candidate_built': True,
@@ -98,7 +108,9 @@ jobs:
               'release_qualified': False,
               'authorizes_exception': False,
           }
-          pathlib.Path(os.environ['EVIDENCE']).write_text(json.dumps(receipt, sort_keys=True, indent=2) + '\n')
+          evidence = pathlib.Path(os.environ['EVIDENCE'])
+          evidence.write_text(json.dumps(receipt, sort_keys=True, indent=2) + '\n')
+          (evidence.parent / artifact_name).write_bytes(candidate_bytes)
           PY
       - name: Preserve bounded synthetic failure diagnostics
         if: always()

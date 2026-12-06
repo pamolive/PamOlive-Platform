@@ -69,6 +69,11 @@ class NcursesRemediationTests(unittest.TestCase):
         self.assertIn("[ ! -L \"$source\" ]", workflow)
         self.assertIn("asan-output.log", workflow)
         self.assertIn("build-output.log", workflow)
+        self.assertIn("candidate_artifact': artifact_name", workflow)
+        self.assertIn("candidate_size': len(candidate_bytes)", workflow)
+        self.assertIn("candidate_sha256': hashlib.sha256(candidate_bytes).hexdigest()", workflow)
+        self.assertIn("0 < candidate.stat().st_size <= 20 * 1024 * 1024", workflow)
+        self.assertIn("(evidence.parent / artifact_name).write_bytes(candidate_bytes)", workflow)
         self.assertNotIn("docker push", workflow)
 
     def test_asan_reproduction_invokes_strict_report_verifier(self):
