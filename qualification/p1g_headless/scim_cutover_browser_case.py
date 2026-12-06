@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from platform_core.audit import verify_chain
+from platform_core.authorization import recent_authentication
 from platform_core.models import AuditEvent
 from platform_core.tenancy import organization_context
 from platform_modules.access.models import AccessIntent
@@ -185,14 +186,17 @@ class P1GBrowserScimCutover(P1GBrowserSCIM):
             self.assertFalse(self.old_connector.enabled)
             self.old_remove.refresh_from_db()
             self.assertEqual(self.old_remove.binding.connector_id, self.old_connector.pk)
-            with self.assertRaisesMessage(ValidationError, "Destination immuable"):
-                configure_connector(
-                    actor=self.admin,
-                    organization=self.org,
-                    connector_id=self.old_connector.pk,
-                    name=self.old_connector.name,
-                    base_url=self.new_peer.url,
-                )
+            # The direct service probe must carry the same fresh MFA evidence
+            # that the browser supplies to the HTTP route.
+            with recent_authentication(self.admin, self.org, timezone.now().timestamp()):
+                with self.assertRaisesMessage(ValidationError, "Destination immuable"):
+                    configure_connector(
+                        actor=self.admin,
+                        organization=self.org,
+                        connector_id=self.old_connector.pk,
+                        name=self.old_connector.name,
+                        base_url=self.new_peer.url,
+                    )
 
         self.db(verify)
         self.assertEqual(
