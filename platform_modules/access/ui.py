@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, connection, transaction
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -28,7 +28,7 @@ from platform_core.services import (
 )
 from platform_core.tenancy import current_organization, organization_context
 from platform_core.view_access import scoped
-from platform_modules.approvals.services import decide
+from platform_modules.approvals.services import approval_window, decide
 from platform_modules.connectors.models import EventSource
 from platform_modules.connectors.services import create_source, source_from_token
 from platform_modules.identity.models import Credential, ExternalAccount, Grant, Identity, Resource
@@ -528,6 +528,7 @@ def access_home(request):
 def approvals_home(request):
     from platform_modules.governance.policy import approval_requirements
 
+    read_at = timezone.now()
     intents = list(
         AccessIntent.objects.select_related("identity", "resource", "requested_by").order_by(
             "-created_at"
@@ -535,6 +536,7 @@ def approvals_home(request):
     )
     for intent in intents:
         intent.requirements = approval_requirements(intent)
+        intent.approval_window = approval_window(intent, at=read_at)
     return render(
         request,
         "governance/approvals.html",
@@ -546,12 +548,16 @@ def approvals_home(request):
 @require_POST
 def decision(request, object_id):
     get_object_or_404(AccessIntent.objects, pk=object_id)
+    votes = request.POST.getlist("decision")
+    if len(votes) != 1 or votes[0] not in {"approve", "deny"}:
+        return HttpResponseBadRequest("Décision invalide.")
+    vote = votes[0]
     try:
         decide(
             object_id,
             actor=request.user,
             organization=request.organization,
-            approved=request.POST.get("decision") == "approve",
+            approved=vote == "approve",
             comment=request.POST.get("comment", ""),
         )
         messages.success(request, "Décision enregistrée.")

@@ -277,6 +277,70 @@ class ImageScanPolicyTests(TestCase):
         self.assertFalse(gate.conditions_hold([
             {"kind": "absent_path_suffix", "suffix": "/lib/synthetic.so"}], facts))
 
+    def test_targeted_module_observation_is_conservative_and_never_waives_high(self):
+        layer_one = io.BytesIO()
+        with tarfile.open(fileobj=layer_one, mode="w") as inner:
+            data = b"synthetic Pod::Text fixture, not a Perl module"
+            item = tarfile.TarInfo("usr/share/perl/5.40/Pod/Text.pm")
+            item.size = len(data)
+            inner.addfile(item, io.BytesIO(data))
+        layer_two = io.BytesIO()
+        with tarfile.open(fileobj=layer_two, mode="w") as inner:
+            hidden = tarfile.TarInfo("usr/share/perl/5.40/Pod/.wh.Text.pm")
+            hidden.size = 0
+            inner.addfile(hidden, io.BytesIO(b""))
+        archive = self.repo / "synthetic-perl-layers.tar"
+        with tarfile.open(archive, "w") as outer:
+            for name, data in (
+                ("manifest.json", b'[{"Layers":["one.tar","two.tar"]}]'),
+                ("one.tar", layer_one.getvalue()),
+                ("two.tar", layer_two.getvalue()),
+            ):
+                item = tarfile.TarInfo(name)
+                item.size = len(data)
+                outer.addfile(item, io.BytesIO(data))
+
+        facts = gate.archive_facts(archive, [])
+        observed = gate.targeted_module_path_observations(facts)
+        self.assertEqual(observed["schema"], "pamolive.exact-image-module-paths/1")
+        self.assertFalse(observed["authorizes_exception"])
+        self.assertFalse(observed["symlink_resolution_performed"])
+        self.assertFalse(observed["runtime_absence_proven"])
+        checks = {item["suffix"]: item["no_literal_member_with_suffix_in_any_layer"]
+                  for item in observed["checks"]}
+        self.assertFalse(checks["/Pod/Text.pm"])
+        self.assertTrue(checks["/Archive/Tar.pm"])
+        with self.assertRaisesRegex(gate.ScanPolicyError, "module_path_archive_facts"):
+            gate.targeted_module_path_observations((set(), {}))
+
+        self.os["matches"] = [self.match(cve="CVE-2026-82560", name="perl-base", source="perl")]
+        self.assertFalse(self.evaluate(facts)["passed"])
+
+    def test_module_path_observation_does_not_follow_directory_symlink(self):
+        layer = io.BytesIO()
+        with tarfile.open(fileobj=layer, mode="w") as inner:
+            module = tarfile.TarInfo("opt/perl-modules/Text.pm")
+            module.size = 9
+            inner.addfile(module, io.BytesIO(b"synthetic"))
+            alias = tarfile.TarInfo("usr/share/perl5/Pod")
+            alias.type = tarfile.SYMTYPE
+            alias.linkname = "/opt/perl-modules"
+            inner.addfile(alias)
+        archive = self.repo / "synthetic-perl-alias.tar"
+        with tarfile.open(archive, "w") as outer:
+            for name, data in (("manifest.json", b'[{"Layers":["one.tar"]}]'),
+                               ("one.tar", layer.getvalue())):
+                item = tarfile.TarInfo(name)
+                item.size = len(data)
+                outer.addfile(item, io.BytesIO(data))
+
+        observed = gate.targeted_module_path_observations(gate.archive_facts(archive, []))
+        checks = {item["suffix"]: item["no_literal_member_with_suffix_in_any_layer"]
+                  for item in observed["checks"]}
+        self.assertTrue(checks["/Pod/Text.pm"])
+        self.assertFalse(observed["symlink_resolution_performed"])
+        self.assertFalse(observed["runtime_absence_proven"])
+
     def test_archive_layer_manifest_duplicates_paths_and_layer_links_are_refused(self):
         archive = self.repo / "unsafe-outer.tar"
         layer = io.BytesIO()

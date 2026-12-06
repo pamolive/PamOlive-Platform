@@ -605,3 +605,21 @@ class FenceTests(unittest.TestCase):
         )
         self.assertIn("CAPTURED_HELPER_SHA", f.LOADER)
         self.assertIn("CAPTURED_NATIVE_SHA", native.LOADER)
+
+    def test_83_positive_fixture_restores_parent_interpreter_state(self):
+        original_flags = f.sys.flags
+        original_bytecode = f.sys.dont_write_bytecode
+        parent_flags = SimpleNamespace(isolated=0, no_site=0)
+        with (
+            patch.object(f.sys, "flags", parent_flags),
+            patch.object(f.sys, "dont_write_bytecode", False),
+        ):
+            events, written = self.main_model()
+            self.assertTrue(
+                any(isinstance(event, tuple) and event[0] == "execFD" for event in events)
+            )
+            self.assertEqual(len(written), 1)
+            self.assertIs(f.sys.flags, parent_flags)
+            self.assertIs(f.sys.dont_write_bytecode, False)
+        self.assertIs(f.sys.flags, original_flags)
+        self.assertEqual(f.sys.dont_write_bytecode, original_bytecode)

@@ -28,6 +28,7 @@ class AccessContractViewsTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["schema"], "pamolive.access-contract/1")
             self.assertEqual(response.json()["intention"]["id"], str(self.intent.pk))
+            self.assertEqual(response.json()["intention"]["approval_window"], "open")
             self.assertEqual(response["Cache-Control"], "no-store")
             self.assertEqual(response.json()["confirmed_executions"]["items"], [])
         self.assertIn("attachment", response["Content-Disposition"])

@@ -11,6 +11,19 @@ from platform_modules.access.models import AccessIntent
 from .models import ApprovalDecision
 
 
+def approval_window(intent, *, at=None):
+    """Describe vote availability without changing the recorded intent state."""
+    if intent.status != "pending":
+        return "closed"
+    if at is None:
+        at = timezone.now()
+    return "expired" if intent.ends_at <= at else "open"
+
+
+def _decision_time():
+    return timezone.now()
+
+
 @transaction.atomic
 def decide(intent_id, *, actor, organization, approved, comment):
     actor, organization = lock_authorized_actor(
@@ -23,7 +36,7 @@ def decide(intent_id, *, actor, organization, approved, comment):
             raise ValidationError("Le demandeur ne peut pas approuver sa propre demande.")
         if intent.status != "pending":
             raise ValidationError("Cette demande a déjà reçu une décision.")
-        if intent.ends_at <= timezone.now():
+        if intent.ends_at <= _decision_time():
             raise ValidationError("Cette demande est expirée.")
         if ApprovalDecision.objects.filter(intent=intent, reviewer=actor).exists():
             raise ValidationError("Vous avez déjà voté sur cette demande.")
@@ -81,8 +94,14 @@ def decide(intent_id, *, actor, organization, approved, comment):
                 comment=comment, binding=binding,
             )
             decision.scope_hash = scope_hash(intent)
-            decision.signature = decision_signature(decision)
         decision.full_clean()
+        # A trust ceremony or policy check may straddle the deadline after the
+        # first guard. Record the final acceptance instant only while it is live.
+        decision.decided_at = _decision_time()
+        if intent.ends_at <= decision.decided_at:
+            raise ValidationError("Cette demande est expirée.")
+        if intent.fulfillment == "pam":
+            decision.signature = decision_signature(decision)
         decision.save()
         requirements = approval_requirements(intent)
         intent.status = (
@@ -93,7 +112,7 @@ def decide(intent_id, *, actor, organization, approved, comment):
             else "denied"
         )
         if intent.status == "approved":
-            intent.approved_at = timezone.now()
+            intent.approved_at = decision.decided_at
         intent.save(update_fields=["status", "approved_at"])
         if intent.status == "approved" and intent.fulfillment == "iam_group":
             from platform_modules.identity.services import grant_from_approval
