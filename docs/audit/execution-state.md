@@ -1,4 +1,12 @@
-# État de reprise — 5 décembre 2026
+# État de reprise — 6 décembre 2026
+
+## Relevé courant — 6 décembre 2026
+
+- `main` est toujours à `35322327567f141c07fce29c1059bf019605ba48`. Les PR #107 à #111 ciblent `main`, restent en brouillon et portent un contrôle `postgres-and-container` en échec. La PR #121, tête `7c56327ca15e63e1a21884d3acfe226e6f3a96d3`, est empilée sur #120 et ne cible pas directement `main`. Aucun merge, image publiée ou déploiement n'a eu lieu.
+- [CI exacte de #121, run 47651480452](https://github.com/pamolive/PamOlive-Platform/actions/runs/47651480452) : sécurité, contrats source, bibliothèques et navigateur réussis ; 1 859 tests PostgreSQL avec 42 ignorés, zéro échec/erreur, et 139 tests d'annuaire réussis. Les étapes natives, HA, restauration restreinte, migration historique et Compose ont réussi. Le job `postgres-and-container` échoue ensuite au scan de l'image exacte.
+- [Artefact du scan exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/47651480452/artifacts/15989453942) : `passed=false`, 26 groupes High OS non triés, 73 correspondances High OS brutes et zéro correspondance compilée. Les 26 groupes couvrent Expat (7), util-linux (4), SQLite (3), ACL (2), GCC (2), Perl (2), puis cyrus-sasl2, glibc, Kerberos, libX11, libXrender et ncurses (un chacun). Aucune de ces alertes n'est effacée ou automatiquement déclarée inapplicable.
+- GitHub ne rapporte actuellement aucune protection ni ruleset de branche pour `main` (API protection : 404 ; règles de branche : liste vide). La fusion serait techniquement possible malgré la CI rouge, mais ne respecterait pas les gates de livraison du projet. Il faut qualifier individuellement les alertes bloquantes ou corriger les composants sur l'image exacte avant la fusion selon la politique actuelle.
+- La PR #121 conserve en outre une limite fonctionnelle : un effet SCIM distant incertain bloque correctement le transfert mover, mais la procédure indépendante et sûre de résolution générique n'est pas encore livrée. Elle reste en brouillon. Ne pas reprendre la remédiation GCC de la PR #104 dans cet incrément ; poursuivre les corrections indépendantes et la qualification de la supply chain sans affaiblir les contrôles.
 
 ## Référence et phase
 
