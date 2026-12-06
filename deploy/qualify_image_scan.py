@@ -792,6 +792,25 @@ def ncurses_image_observation(facts):
     }
 
 
+def sasl_digestmd5_path_observation(facts):
+    """Literal archive-name diagnostic only; not plugin reachability proof."""
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict),
+            "sasl_path_observation_facts")
+    pattern = "libdigestmd5.so*"
+    return {
+        "schema": "pamolive.sasl-digestmd5-path-observation.v1",
+        "scope": "literal_member_names_in_all_archive_layers; no_runtime_resolution",
+        "no_literal_member_in_any_layer": conditions_hold(
+            [{"kind": "absent_basename_glob", "pattern": pattern}], facts),
+        "final_literal_node_count": sum(
+            fnmatch.fnmatchcase(PurePosixPath(path).name, pattern)
+            for path in facts.final_nodes),
+        "renamed_or_static_code_absence_proven": False,
+        "runtime_mounts_assessed": False,
+        "authorizes_exception": False,
+    }
+
+
 def _final_image_path_status(nodes, sorted_paths, ambiguous, path):
     """Resolve one declared image path, never consulting the host filesystem."""
     if any(path == item or path.startswith(item.rstrip("/") + "/") for item in ambiguous):
@@ -1378,6 +1397,7 @@ def main(argv=None):
             ("scanner_pin", tool_path))}
         result["input_sha256"]["archive"] = verified_archive_sha256
         result["targeted_module_path_observations"] = targeted_module_path_observations(facts)
+        result["sasl_digestmd5_path_observation"] = sasl_digestmd5_path_observation(facts)
         result["targeted_module_final_observations"] = targeted_module_final_observations(
             facts, roots=DECLARED_PERL_IMAGE_ROOTS)
         result["ncurses_image_observation"] = {

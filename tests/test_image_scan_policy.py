@@ -191,6 +191,24 @@ class ImageScanPolicyTests(TestCase):
                                          source="ncurses")]
         self.assertFalse(self.evaluate()["passed"])
 
+    def test_digestmd5_literal_path_observation_keeps_hidden_layer_and_gate(self):
+        clean = gate.archive_facts(self.layered_module_archive([[]]), [])
+        clean_report = gate.sasl_digestmd5_path_observation(clean)
+        self.assertTrue(clean_report["no_literal_member_in_any_layer"])
+        self.assertFalse(clean_report["authorizes_exception"])
+        plugin = "usr/lib/x86_64-linux-gnu/sasl2/libdigestmd5.so.2.0.25"
+        layers = [[(plugin, "file", b"synthetic-plugin")],
+                  [("usr/lib/x86_64-linux-gnu/sasl2/.wh.libdigestmd5.so.2.0.25",
+                    "file", b"")]]
+        hidden = gate.archive_facts(self.layered_module_archive(layers), [])
+        hidden_report = gate.sasl_digestmd5_path_observation(hidden)
+        self.assertFalse(hidden_report["no_literal_member_in_any_layer"])
+        self.assertEqual(hidden_report["final_literal_node_count"], 0)
+        self.assertFalse(hidden_report["authorizes_exception"])
+        self.os["matches"] = [self.match("CVE-2026-107161", name="libsasl2-2",
+                                         source="cyrus-sasl2")]
+        self.assertFalse(self.evaluate(facts=clean)["passed"])
+
     def add_exception(self):
         self.os["matches"] = [self.match()]
         key, finding = next(iter(gate.high_groups(self.os, "os").items()))
