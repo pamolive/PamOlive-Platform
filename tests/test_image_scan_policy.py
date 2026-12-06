@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import io
 import json
+import shlex
 import tarfile
 import tempfile
 from datetime import UTC, datetime, timedelta
@@ -816,6 +817,18 @@ class ImageScanPolicyTests(TestCase):
         self.assertEqual(len(expat_report["blockers"]), 1)
         self.assertEqual(expat_report["blockers"][0]["code"], "untriaged_high")
 
+        expat_result = self.repo / "expat-refused.json"
+        expat_args[expat_args.index("--output") + 1] = str(expat_result)
+        with (
+            patch.object(gate, "TOOL_SHA256", scanner_sha),
+            patch.object(gate, "verify_expat_binding",
+                         side_effect=gate.ScanPolicyError("expat_sbom_binding")),
+        ):
+            self.assertEqual(gate.main(expat_args), 1)
+        self.assertEqual(
+            gate.read_json(expat_result), {"passed": False, "error": "expat_sbom_binding"}
+        )
+
         scanner.write_bytes(b"tampered synthetic release")
         changed = list(args)
         changed[changed.index("--output") + 1] = str(self.repo / "rejected.json")
@@ -823,6 +836,26 @@ class ImageScanPolicyTests(TestCase):
             self.assertEqual(gate.main(changed), 1)
         self.assertEqual(gate.read_json(self.repo / "rejected.json")["error"],
                          "scanner_archive_hash")
+
+    def test_platform_scan_requires_expat_binding_on_the_scanned_bundle(self):
+        root = Path(__file__).resolve().parents[1]
+        script = (root / "deploy/check_image_scan_ci.sh").read_text(encoding="utf-8")
+        scans, separator, policy = script.partition("python -m deploy.qualify_image_scan ")
+        self.assertTrue(separator)
+        self.assertIn('src=$bundle/pamolive-linux-amd64.tar,dst=/image.tar,readonly', scans)
+        self.assertIn('src=$proof/combined.cdx.json,dst=/combined.cdx.json,readonly', scans)
+        self.assertIn("scan os docker-archive /image.tar", scans)
+        self.assertIn("scan compiled sbom /combined.cdx.json", scans)
+        self.assertEqual(shlex.split(policy.replace("\\\n", "")), [
+            "--bundle", "$bundle", "--revision", "$GITHUB_SHA",
+            "--os-report", "$proof/reports/os.json",
+            "--compiled-sbom", "$proof/combined.cdx.json",
+            "--compiled-report", "$proof/reports/compiled.json",
+            "--positive-report", "$proof/reports/positive.json",
+            "--scanner-archive", "$scanner_archive",
+            "--policy", ".github/qualification/image-scan-policy.v1.json",
+            "--verify-expat-binding", "--output", "$proof/policy-result.json",
+        ])
 
     def layered_facts(self, changes, capture_set=False):
         binary = b"\x7fELF\x02\x01" + b"synthetic compiled bytes"
