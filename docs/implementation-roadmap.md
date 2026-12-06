@@ -1,5 +1,42 @@
 # Roadmap d’implémentation et qualification
 
+## Prochaine livraison P1-G — 6 décembre 2026
+
+La convergence [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111)
+reste en brouillon. Les incréments empilés [SSH #114](https://github.com/pamolive/PamOlive-Platform/pull/114),
+[RDP #115](https://github.com/pamolive/PamOlive-Platform/pull/115) et
+[SCIM existant #116](https://github.com/pamolive/PamOlive-Platform/pull/116)
+ont des preuves navigateur et PostgreSQL synthétiques sur leurs SHA respectifs.
+Le [joiner/leaver SCIM #117](https://github.com/pamolive/PamOlive-Platform/pull/117)
+ajoute un compte distant absent, créé désactivé puis activé seulement après
+attribution confirmée, et retiré lors du départ. Son reçu navigateur v2 compte
+deux parcours réussis sur le SHA `0c3e4c0` ; la suite PostgreSQL complète a
+passé avec 1 812 tests, dont 42 ignorés. Le scan de l'image exacte a refusé
+26 groupes High non triés : l'image n'est pas publiable. Le
+[rapport de reprise](audit/execution-state.md) distingue chaque preuve.
+
+Les parcours sur des pairs synthétiques ne qualifient ni un fournisseur réel
+ni P1-G complet. Le scan d'image de #116 a refusé 26 groupes High non triés ;
+aucune image n'est publiable sur cette base. La prochaine tranche fonctionnelle
+indépendante doit couvrir une mobilité ou un refus d'accès jusqu'à son effet
+externe et à sa preuve, sans assimiler une intention locale à une exécution.
+
+La mobilité est le prochain scénario retenu : deux rôles et deux groupes SCIM
+synthétiques distincts. Le parcours doit confirmer le droit initial, refuser
+le nouveau droit avant retrait, constater le retrait distant par lecture,
+puis confirmer l'ajout du nouveau groupe. Les assertions portent aussi sur
+les décisions, opérations externes et preuves, car l'interface d'approbation
+renvoie une redirection même lorsqu'elle refuse une décision. Une organisation
+distincte doit rester sans effet distant ni changement local.
+
+## Lecture Graph des appartenances directes
+
+Une source Graph de laboratoire peut activer explicitement la collecte des groupes
+directs par utilisateur. Les groupes observés restent des faits partiels : ils ne
+créent ni droit ni mandat PAM. La pagination est liée au tenant, au chemin de
+l’utilisateur et à son périmètre, avec budgets de requêtes et de groupes.
+Cette livraison fonctionnelle est indépendante de la qualification de l’image.
+
 ## Livraison du code de développement — 17 novembre 2026
 
 À la demande explicite du propriétaire, la capture Expat APT et ses diagnostics

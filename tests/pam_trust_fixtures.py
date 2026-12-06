@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import secrets
 import tempfile
 import uuid
@@ -202,7 +203,25 @@ class TrustFixture:
             "key_id": "witness",
             "signature": auth.b64encode(self.witness.sign(registry.checkpoint_message(body))),
         }
-        (Path(self.directory.name) / (str(self.org.pk) + ".json")).write_text(json.dumps(document))
+        target = Path(self.directory.name) / (str(self.org.pk) + ".json")
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.directory.name,
+                prefix=".checkpoint-",
+                suffix=".tmp",
+                delete=False,
+            ) as output:
+                temporary = Path(output.name)
+                json.dump(document, output)
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temporary, target)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
         return document
 
     def next_body(self):

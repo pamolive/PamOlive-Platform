@@ -16,13 +16,75 @@ sys.path.insert(0, str(REPO))
 from qualification.p1g_headless import lab_support as support  # noqa: E402
 
 
-def paths():
+def worker_schema(*, native=False, rdp=False, scim=False):
+    if scim:
+        return "pamolive.p1g-scim-browser-worker/5"
+    if rdp:
+        return "pamolive.p1g-rdp-browser-worker/1"
+    return "pamolive.p1g-native-browser-worker/4" if native else "pamolive.p1g-browser-worker/1"
+
+
+def success_state(*, native=False, rdp=False, scim=False):
+    if scim:
+        return "OBSERVED_SYNTHETIC_SCIM_BROWSER_JOURNEYS"
+    if rdp:
+        return "OBSERVED_SYNTHETIC_NATIVE_RDP"
+    return (
+        "OBSERVED_SYNTHETIC_NATIVE_SSH_REVOCATIONS_AND_EXPIRY"
+        if native
+        else "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
+    )
+
+
+def scim_facts_complete(value):
+    return (
+        value.get("single_intent_end_to_end") is True
+        and value.get("synthetic_SCIM_add_remove_confirmed") is True
+        and value.get("synthetic_SCIM_joiner_leaver_confirmed") is True
+        and value.get("synthetic_SCIM_mover_confirmed") is True
+        and value.get("synthetic_SCIM_cutover_confirmed") is True
+        and value.get("synthetic_SCIM_explicit_deny_confirmed") is True
+        and value.get("synthetic_SCIM_expired_vote_refused") is True
+    )
+
+
+def expected_tests(*, native=False, rdp=False, scim=False):
+    return 6 if scim else 4 if native else 1
+
+
+def test_database_name(*, native=False, rdp=False, scim=False, head_ref=""):
+    if scim:
+        return "test_pamolive_p1g_browser_scim"
+    if rdp:
+        return "test_pamolive_p1g_browser_rdp"
+    if native and head_ref in {
+        support.SCIM_CUTOVER_BRANCH, support.CONVERGENCE_REVIEW_BRANCH
+    }:
+        return "test_pamolive_p1g_browser_ssh"
+    return "test_pamolive_p1g_browser"
+
+
+def admitted_report(report, *, native=False, rdp=False, scim=False):
+    return (
+        isinstance(report, dict)
+        and report.get("schema") == worker_schema(native=native, rdp=rdp, scim=scim)
+        and report.get("state") == success_state(native=native, rdp=rdp, scim=scim)
+        and report.get("tests") == expected_tests(native=native, rdp=rdp, scim=scim)
+        and report.get("full_P1G_qualified") is False
+    )
+
+
+def paths(*, native=False, rdp=False, scim=False):
     root = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     name = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
-    return root / ("p1g-private-" + name), root / ("p1g-headless-" + name)
+    suffix = "-scim" if scim else "-rdp" if rdp else "-native" if native else ""
+    return (
+        root / ("p1g-private" + suffix + "-" + name),
+        root / ("p1g-headless" + suffix + "-" + name),
+    )
 
 
-def worker(private):
+def worker(private, *, native=False, rdp=False, scim=False):
     need = support.need
     row = private.lstat()
     need(
@@ -33,7 +95,7 @@ def worker(private):
         "private_worker_directory",
     )
     value = {
-        "schema": "pamolive.p1g-browser-worker/1",
+        "schema": worker_schema(native=native, rdp=rdp, scim=scim),
         "state": "FAILED_OR_UNKNOWN",
         "phase": "TLS_setup",
         "tests": 0,
@@ -52,7 +114,7 @@ def worker(private):
         value["phase"] = "resource_preflight"
         value["resources_before_browser"] = support.resources(private)
         value["phase"] = "chrome_tool_preflight"
-        chrome_preflight = support.tool_pin(Path("/opt/google/chrome/chrome"))
+        chrome_preflight = support.tool_pin(support.SECURE_TARGET)
         value["phase"] = "TLS_setup"
         tls = support.prepare_tls(private, REPO)
         tls["browser_binary_pin"] = chrome_preflight
@@ -66,6 +128,44 @@ def worker(private):
         from qualification.p1g_headless import browser_case
 
         browser_case.TLS.update(tls)
+        if scim:
+            from qualification.p1g_headless.scim_browser_case import P1GBrowserSCIM
+            from qualification.p1g_headless.scim_cutover_browser_case import P1GBrowserScimCutover
+            from qualification.p1g_headless.scim_decision_browser_case import (
+                P1GBrowserScimDenied,
+                P1GBrowserScimExpired,
+            )
+            from qualification.p1g_headless.scim_joiner_browser_case import P1GBrowserScimJoiner
+            from qualification.p1g_headless.scim_mover_browser_case import P1GBrowserScimMover
+
+            cases = (
+                P1GBrowserSCIM,
+                P1GBrowserScimJoiner,
+                P1GBrowserScimMover,
+                P1GBrowserScimCutover,
+                P1GBrowserScimDenied,
+                P1GBrowserScimExpired,
+            )
+        elif rdp:
+            from qualification.p1g_headless.rdp_browser_case import NativeP1GBrowserRDP
+
+            cases = (NativeP1GBrowserRDP,)
+        elif native:
+            from qualification.p1g_headless.native_browser_case import (
+                NativeP1GBrowser,
+                NativeP1GBrowserBindingRevoke,
+                NativeP1GBrowserEndpointDisable,
+                NativeP1GBrowserLeaseExpiry,
+            )
+
+            cases = (
+                NativeP1GBrowser,
+                NativeP1GBrowserEndpointDisable,
+                NativeP1GBrowserBindingRevoke,
+                NativeP1GBrowserLeaseExpiry,
+            )
+        else:
+            cases = (browser_case.P1GBrowser,)
         value["phase"] = "fresh_PostgreSQL_precondition"
         connection = connections["default"]
 
@@ -76,7 +176,15 @@ def worker(private):
                 cursor.execute("SELECT oid FROM pg_database WHERE datname = %s", ["pamolive_p1g"])
                 original = cursor.fetchone()
                 cursor.execute(
-                    "SELECT oid FROM pg_database WHERE datname = %s", ["test_pamolive_p1g_browser"]
+                    "SELECT oid FROM pg_database WHERE datname = %s",
+                    [
+                        test_database_name(
+                            native=native,
+                            rdp=rdp,
+                            scim=scim,
+                            head_ref=os.environ.get("GITHUB_HEAD_REF", ""),
+                        )
+                    ],
                 )
                 exists = cursor.fetchone()
             return version, original, exists
@@ -100,8 +208,16 @@ def worker(private):
 
         runner = DiscoverRunner(verbosity=0, interactive=False, keepdb=False)
         runner.test_runner = PrivateRunner
-        value["phase"] = "browser_increment"
-        failed = runner.run_tests(["qualification.p1g_headless.browser_case.P1GBrowser"])
+        value["phase"] = (
+            "browser_synthetic_SCIM_journey"
+            if scim
+            else "browser_native_RDP"
+            if rdp
+            else "browser_native_SSH"
+            if native
+            else "browser_increment"
+        )
+        failed = runner.run_tests([f"{case.__module__}.{case.__name__}" for case in cases])
         value.update(browser_case.FACTS)
         value["tests"], value["failures"], value["errors"], value["skips"] = (
             result.testsRun,
@@ -113,26 +229,53 @@ def worker(private):
             {
                 int(line)
                 for _, text in result.failures + result.errors
-                for line in re.findall(r'browser_case\.py["\x27], line ([0-9]{1,5})', text)
+                for line in re.findall(
+                    r"(?:native_|rdp_|scim_joiner_|scim_mover_|scim_cutover_|scim_decision_|scim_)?"
+                    r'browser_case\.py["\x27], line ([0-9]{1,5})',
+                    text,
+                )
             }
+        )
+        value["test_error_type_hints"] = sorted(
+            {support.closed_test_error_type(text) for _, text in result.failures + result.errors}
         )
         after = database_state()
         value["fresh_test_database_absent_after_runner"] = after[2] is None
         value["base_database_OID_preserved"] = before[1] == after[1]
         value["TLS"] = {"CA_DER_SHA256": tls["CA_DER_SHA256"], "NSS_commands": tls["NSS_commands"]}
-        value["live_server_thread_closed"] = not browser_case.P1GBrowser.server_thread.is_alive()
+        value["live_server_thread_closed"] = all(
+            not case.server_thread.is_alive() for case in cases
+        )
         need(
             failed == 0
-            and value["tests"] == 1
+            and value["tests"] == len(cases) == expected_tests(native=native, rdp=rdp, scim=scim)
             and not value["skips"]
             and value["SDK_cleanup_completed"] is True
             and value["browser_E2E_executed"] is True
+            and (
+                not native
+                or (
+                    value["native_PAM_transport_observed"] is True
+                    and value["browser_native_stop_and_recording_verified"] is True
+                    and value["browser_native_endpoint_disable_verified"] is True
+                    and value["browser_native_binding_revoke_verified"] is True
+                    and value["browser_native_real_clock_lease_expiry_verified"] is True
+                )
+            )
+            and (
+                not rdp
+                or (
+                    value["native_RDP_transport_observed"] is True
+                    and value["browser_native_RDP_stop_recording_verified"] is True
+                )
+            )
+            and (not scim or scim_facts_complete(value))
             and value["live_server_thread_closed"] is True
             and value["fresh_test_database_absent_after_runner"] is True
             and value["base_database_OID_preserved"] is True,
             "increment_not_complete",
         )
-        value["state"] = "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
+        value["state"] = success_state(native=native, rdp=rdp, scim=scim)
     except BaseException as error:
         value["error_class"] = type(error).__name__
         diagnostic = support.chrome_tool_diagnostic(error, phase=value["phase"])
@@ -143,22 +286,56 @@ def worker(private):
         if existing is not None and existing.FACTS["phase"] != "not_started":
             value.update(existing.FACTS)
     support.fresh_write(private / "worker-report.json", json.dumps(value, indent=2).encode())
-    return 0 if value["state"] == "OBSERVED_SYNTHETIC_INCREMENT_ONLY" else 42
+    expected_state = success_state(native=native, rdp=rdp, scim=scim)
+    return 0 if value["state"] == expected_state else 42
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--native", action="store_true")
+    parser.add_argument("--rdp", action="store_true")
+    parser.add_argument("--scim", action="store_true")
     args = parser.parse_args()
+    support.need(sum((args.native, args.rdp, args.scim)) <= 1, "one_browser_transport_required")
     support.guard(os.environ)
+    if args.native or args.rdp:
+        support.need(os.environ.get("P1G_NATIVE_DISPOSABLE") == "1", "native_disposable_required")
+    if args.rdp:
+        support.need(os.environ.get("P1G_RDP_DISPOSABLE") == "1", "rdp_disposable_required")
+        expected = (
+            Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+            / (
+                "p1g-rdp-peer-"
+                + os.environ["GITHUB_RUN_ID"]
+                + "-"
+                + os.environ["GITHUB_RUN_ATTEMPT"]
+            )
+            / "peer.sock"
+        )
+        actual = Path(os.environ.get("P1G_RDP_SOCKET", ""))
+        parent = expected.parent.lstat()
+        socket_row = expected.lstat()
+        support.need(
+            actual == expected
+            and stat.S_ISDIR(parent.st_mode)
+            and stat.S_IMODE(parent.st_mode) == 0o700
+            and parent.st_uid == os.getuid()
+            and stat.S_ISSOCK(socket_row.st_mode)
+            and stat.S_IMODE(socket_row.st_mode) == 0o600
+            and socket_row.st_uid == os.getuid(),
+            "private_rdp_socket_required",
+        )
+    if args.scim:
+        support.need(os.environ.get("P1G_SCIM_DISPOSABLE") == "1", "scim_disposable_required")
     os.umask(0o077)
-    private, public = paths()
+    private, public = paths(native=args.native, rdp=args.rdp, scim=args.scim)
     support.need(
         REPO == Path(os.environ["RUNNER_TEMP"]).resolve(strict=True) / "p1g-source",
         "committed_source_directory_required",
     )
     if args.worker:
-        return worker(private)
+        return worker(private, native=args.native, rdp=args.rdp, scim=args.scim)
     private.mkdir(mode=0o700)
     public.mkdir(mode=0o700)
     worker_home = private / "worker-home"
@@ -175,6 +352,10 @@ def main():
         "GITHUB_RUN_ATTEMPT",
         "P1G_HEAD_REPOSITORY",
         "PAMOLIVE_P1G_DISPOSABLE",
+        "P1G_NATIVE_DISPOSABLE",
+        "P1G_RDP_DISPOSABLE",
+        "P1G_RDP_SOCKET",
+        "P1G_SCIM_DISPOSABLE",
         "PAMOLIVE_TEST_DATABASE_NAME",
         "DATABASE_URL",
         "RUNNER_TEMP",
@@ -196,13 +377,30 @@ def main():
                 "revision": env["GITHUB_SHA"],
                 "work_seconds": 600,
                 "cleanup_reserve_seconds": 60,
-                "scope": "one_synthetic_UI_increment_not_full_P1G",
+                "scope": (
+                    "six_synthetic_browser_SCIM_journeys_not_full_P1G"
+                    if args.scim
+                    else "one_synthetic_browser_WSS_RDP_case_not_full_P1G"
+                    if args.rdp
+                    else "four_synthetic_browser_WSS_SSH_cases_not_full_P1G"
+                    if args.native
+                    else "one_synthetic_UI_increment_not_full_P1G"
+                ),
             }
         ).encode(),
     )
     try:
         outcome = io_helper.run_capped(
-            [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--worker"],
+            [
+                sys.executable,
+                "-I",
+                "-B",
+                str(Path(__file__).resolve()),
+                "--worker",
+                *(["--native"] if args.native else []),
+                *(["--rdp"] if args.rdp else []),
+                *(["--scim"] if args.scim else []),
+            ],
             env=env,
             cwd=str(REPO),
             timeout=660,
@@ -225,9 +423,13 @@ def main():
             raw = io_helper.read_regular(worker_path, 65536)
             packet = json.loads(raw)
             support.need(
-                packet.get("schema") == "pamolive.p1g-browser-worker/1"
+                packet.get("schema")
+                == worker_schema(native=args.native, rdp=args.rdp, scim=args.scim)
                 and packet.get("state")
-                in {"FAILED_OR_UNKNOWN", "OBSERVED_SYNTHETIC_INCREMENT_ONLY"},
+                in {
+                    "FAILED_OR_UNKNOWN",
+                    success_state(native=args.native, rdp=args.rdp, scim=args.scim),
+                },
                 "worker_diagnostic_shape",
             )
             support.fresh_write(public / "worker-data.json", raw)
@@ -242,10 +444,7 @@ def main():
         raw = io_helper.read_regular(private / "worker-report.json", 65536)
         report = json.loads(raw)
         support.need(
-            report.get("schema") == "pamolive.p1g-browser-worker/1"
-            and report.get("state") == "OBSERVED_SYNTHETIC_INCREMENT_ONLY"
-            and report.get("tests") == 1
-            and report.get("full_P1G_qualified") is False,
+            admitted_report(report, native=args.native, rdp=args.rdp, scim=args.scim),
             "worker_packet_refused",
         )
         support.fresh_write(public / "report.json", raw)

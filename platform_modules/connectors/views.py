@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -8,7 +9,13 @@ from platform_core.view_access import scoped
 from platform_modules.identity.models import ExternalAccount, Resource
 
 from .creation_models import ScimCreationJob
-from .models import AccountBinding, ExternalChange, GroupBinding, ProvisioningConnector
+from .models import (
+    AccountBinding,
+    ExecutionEvidence,
+    ExternalChange,
+    GroupBinding,
+    ProvisioningConnector,
+)
 from .outbound import (
     bind_account,
     bind_group,
@@ -22,6 +29,9 @@ from .scim import IntegrationFailure
 
 @scoped("connectors", roles=("admin",))
 def index(request):
+    unresolved = ExternalChange.objects.filter(
+        proofs__code="remote_effect_unresolved"
+    ).distinct()
     return render(
         request,
         "connectors/index.html",
@@ -32,7 +42,14 @@ def index(request):
             ).order_by("-updated_at")[:100],
             "accounts": AccountBinding.objects.select_related("account", "connector"),
             "groups": GroupBinding.objects.select_related("resource", "connector"),
-            "changes": ExternalChange.objects.select_related("account", "grant").order_by(
+            "changes": ExternalChange.objects.select_related("account", "grant").annotate(
+                remote_effect_unresolved=Exists(ExecutionEvidence.objects.filter(
+                    organization=request.organization, change_id=OuterRef("pk"),
+                    code="remote_effect_unresolved",
+                ))
+            ).order_by("-created_at")[:100],
+            "unresolved_count": unresolved.count(),
+            "unresolved_changes": unresolved.select_related("account", "grant").order_by(
                 "-created_at"
             )[:100],
         },
@@ -166,7 +183,10 @@ def change_detail(request, change_id):
         "connectors/change.html",
         {
             "change": change,
-            "proofs": change.proofs.order_by("recorded_at"),
+            "proofs": change.proofs.defer("observed").order_by("recorded_at"),
+            "remote_effect_unresolved": change.proofs.filter(
+                code="remote_effect_unresolved"
+            ).exists(),
             "role_removal": change.kind == "remove_membership" and is_role_effect(change),
         },
     )

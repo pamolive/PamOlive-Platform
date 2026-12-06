@@ -1,0 +1,78 @@
+# Préparation à la production — état des portes
+
+Relevé du 6 décembre 2026. Références courantes : `main`
+`35322327567f141c07fce29c1059bf019605ba48`, [PR #119 en
+brouillon](https://github.com/pamolive/PamOlive-Platform/pull/119), tête
+`f47e656568abba1a262175ebe0ce10f5ce0aa96a`. Le [run PR
+`47601928560`](https://github.com/pamolive/PamOlive-Platform/actions/runs/47601928560)
+teste le merge synthétique `4b98409a594e1e244d1e6d32cc842e6c5e147c2f`
+avec la base #118. Cette preuve ne qualifie ni `main` ni une future PR réorientée
+directement vers `main`.
+
+## Décision actuelle
+
+**Pas de promotion, de fusion ou de déploiement du candidat #119.** Les jobs
+sécurité, contrats source, bibliothèques et navigateur sont verts ; le job
+PostgreSQL/image est rouge **uniquement au scan final de l'image exacte**. Son
+[rapport](https://github.com/pamolive/PamOlive-Platform/actions/runs/47601928560/artifacts/15968563001)
+compte 26 groupes High OS non triés, 73 correspondances High OS et zéro
+correspondance High compilée. Aucune exception générale ni désactivation du
+scanner n'a été appliquée. L'ID de configuration et l'archive de cette image
+ne constituent pas un digest de manifeste GHCR publiable.
+
+| Porte de l'objectif | État du candidat | Preuve et condition manquante |
+| --- | --- | --- |
+| **A — Convergence** | Incomplète | 95 PR ouvertes dont 94 brouillons au relevé ; #119 contient 81 commits et 90 fichiers depuis `main`. Les anciennes branches divergentes ne sont pas classées comme remplacées. L'API GitHub ne rapporte ni protection classique ni ruleset sur `main`. Revoir le diff cumulé, classifier chaque branche et préparer une protection avant fusion. Voir [convergence](pull-request-convergence.md). |
+| **B — Stabilisation** | Partielle | 1 825 tests PostgreSQL exécutés, 42 ignorés, aucun échec ; 139 tests d'annuaire réussis ; 9 parcours navigateur synthétiques réussis. Migrations, upgrade/rollback sur copie, restauration, Compose et HA ont passé sur le merge #118/#119. La CI globale est rouge et le merge futur avec `main` reste à rejouer. |
+| **C — Sécurité** | Bloquée | P0-1 à P0-4 et l'isolation participent aux suites ; security job vert, SBOM disponible. Les 26 High OS de l'image doivent recevoir une correction ou une disposition précise, justifiée et réévaluée. L'audit indépendant des personnes et des infrastructures réelles reste à faire. |
+| **D — Exploitabilité** | Laboratoire seulement | Installation Compose, migrations, restauration et vérification historique réussies sur données synthétiques en CI. Ni le profil Synology de ce candidat, ni charge, monitoring, rotation des clés, RPO/RTO et reprise multi-hôte ne sont qualifiés ici. |
+| **E — Bêta** | Non atteinte | Dépend des portes A–D, d'une image immuable publiée par digest, de parcours IAM/PAM représentatifs et de limites publiées. `full_P1G_qualified=false` dans les reçus navigateur. |
+| **F — Enterprise production** | Non atteinte | Séparation effective Vault/broker/clés/témoin, HA multi-hôte avec PostgreSQL, charge/DR, revue cryptographique externe et pentest approprié restent à démontrer. Deux conteneurs d'un hôte ne qualifient pas plusieurs VM. |
+
+## Résultats applicables et limites
+
+Le navigateur a exécuté 4 cas SCIM, 4 cas SSH et 1 cas RDP sur le même commit
+avec des bases de test distinctes, supprimées après usage ; l'OID de la base
+initiale est conservé. Les cibles, certificats, comptes et secrets sont
+synthétiques. Le reçu V8 atteste l'acceptation par PamOlive et non la vérité
+d'un collecteur. Aucune intégration réelle à AD, Entra, SCIM, serveur SSH/RDP
+privilégié ou NAS n'est qualifiée par ces essais.
+
+Deux exécutions HA du commit final ont réussi la partition de la base du nœud
+A. Un run précédent (`f7a457b`) a expiré après 15 s lors de l'écriture sur B,
+malgré des lectures B saines. Sa cause est inconnue dans les journaux publics ;
+attente d'un verrou PostgreSQL ou délai de persistance sont des hypothèses,
+pas des constats. Avant de revendiquer une résilience sous partition, reproduire
+sur PostgreSQL synthétique et relever seulement catégories d'attente et nombre
+de bloqueurs, état de l'événement, audit et reçu, sans secret. Ne pas assouplir
+la sonde HA pour la faire passer.
+
+## Opérations préalables à une mise à niveau réelle
+
+1. Qualifier les vulnérabilités High de l'image exacte, la provenance des
+   composants et la politique d'exceptions au cas par cas ; refaire tous les
+   contrôles sur le SHA final. Conserver les preuves d'image et SBOM.
+2. Terminer la revue cumulative de #119 contre `main`, définir la protection
+   GitHub (PR, approbation et checks requis), puis rejouer la CI du merge exact.
+   Préserver les branches divergentes tant que leur contenu n'est pas intégré
+   ou explicitement reporté.
+3. Préparer un digest GHCR immuable après qualification. Vérifier architecture,
+   labels, signature/attestation et pull du digest ; aucun tag `latest` ou
+   `stable` n'est justifié par l'état actuel.
+4. Sur une **copie** de données synthétiques représentatives, exécuter
+   sauvegarde, migration avec rôle restreint, contrôle des preuves historiques
+   V7/V8 et PAM, restauration et retour arrière permis. Après apparition des
+   nouveaux espaces P0-4, ne jamais relancer l'ancien binaire sur la base.
+5. Qualifier les ressources, ports, sauvegardes, permissions de volumes,
+   réseau privé et procédure de reprise de l'environnement cible avant toute
+   écriture. Le [runbook Synology](../synology-runtime-qualification.md) est une
+   préparation, pas un résultat de déploiement de ce candidat.
+6. Obtenir les essais fournisseur et cibles explicitement autorisés, les
+   procédures de commissionnement et de récupération PAM, l'observabilité,
+   les mesures de capacité et la revue humaine indépendante du profil annoncé.
+
+Les rapports historiques de lots antérieurs restent utiles mais ne se
+transfèrent pas automatiquement au commit, à l'image, aux données ou à
+l'environnement de déploiement de #119. La [matrice fonctionnelle](functional-capability-matrix.md)
+précise ce que le code candidat propose sans lui attribuer une qualification
+réelle non obtenue.

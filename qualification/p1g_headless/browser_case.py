@@ -5,6 +5,7 @@ import json
 import os
 import ssl
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +13,7 @@ from unittest.mock import patch
 import pyotp
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.db import connections
 from django.test import override_settings
 from django.test.testcases import LiveServerThread
 from django.urls import reverse
@@ -74,6 +76,7 @@ class TLSLiveServer(LiveServerThread):
 class P1GBrowser(StaticLiveServerTestCase):
     host = "127.0.0.1"
     server_thread_class = TLSLiveServer
+    request_duration = timedelta(minutes=15)
     # Reuse the existing real HTTP password/TOTP/binding/endpoint ceremonies only
     # to PREPARE data. Browser login/enrollment/actions below are independently UI-driven.
     _actor = fixture.IdentityPamJourneyTests._actor
@@ -89,10 +92,31 @@ class P1GBrowser(StaticLiveServerTestCase):
         pass
 
     def _business_counts(self):
-        return tuple(
-            model.unscoped.filter(organization=self.org).count()
-            for model in (AccessIntent, ApprovalDecision, SessionLease, RelayConnection)
+        return self.db(
+            lambda: tuple(
+                model.unscoped.filter(organization=self.org).count()
+                for model in (AccessIntent, ApprovalDecision, SessionLease, RelayConnection)
+            )
         )
+
+    def db(self, operation):
+        """Keep Django ORM outside Playwright's running event loop."""
+
+        def run():
+            with organization_context(self.org):
+                try:
+                    return operation()
+                finally:
+                    connections.close_all()
+
+        return self.db_executor.submit(run).result(timeout=30)
+
+    def db_org(self, organization, operation):
+        def run():
+            with organization_context(organization):
+                return operation()
+
+        return self.db(run)
 
     def setUp(self):
         self.assertFalse(get_user_model().objects.exists())
@@ -103,6 +127,8 @@ class P1GBrowser(StaticLiveServerTestCase):
         self.demo_reviewer = get_user_model().objects.get(username="observe-demo-reviewer")
         self.demo_reviewer.set_password(fixture.PASSWORD)
         self.demo_reviewer.save(update_fields=["password"])
+        self.db_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="p1g-orm")
+        self.addCleanup(self.db_executor.shutdown, wait=True)
         fixture.IdentityPamJourneyTests.setUp(self)
         self.origin = f"https://{support.HOST}:{self.server_thread.port}"
         settings = override_settings(
@@ -133,10 +159,16 @@ class P1GBrowser(StaticLiveServerTestCase):
     def totp(self, actor):
         deadline = time.monotonic() + 35
         while time.monotonic() < deadline:
-            profile = AccountSecurity.objects.get(account=actor)
-            if int(time.time()) // 30 > profile.last_counter and time.time() % 30 <= 27:
-                secret = cipher().decrypt(profile.encrypted_secret.encode()).decode()
-                return pyotp.TOTP(secret).now()
+
+            def fresh_code():
+                profile = AccountSecurity.objects.get(account=actor)
+                if int(time.time()) // 30 > profile.last_counter and time.time() % 30 <= 27:
+                    secret = cipher().decrypt(profile.encrypted_secret.encode()).decode()
+                    return pyotp.TOTP(secret).now()
+                return None
+
+            if code := self.db(fresh_code):
+                return code
             time.sleep(0.1)
         self.fail("fresh_totp_counter_unavailable")
 
@@ -201,7 +233,11 @@ class P1GBrowser(StaticLiveServerTestCase):
         receipt = json.loads(page.locator("#pam-trust-enrollment-json").inner_text())
         self.assertEqual(self._business_counts(), (0, 0, 0, 0))
         person = self.trust.people[actor.pk]
-        self.trust.update(lambda body: body["persons"][person]["authenticators"].append(receipt))
+        self.db(
+            lambda: self.trust.update(
+                lambda body: body["persons"][person]["authenticators"].append(receipt)
+            )
+        )
         # The virtual device stays in this page until context.close; no private-key export/CDP seed.
 
     def confirm(self, page):
@@ -232,23 +268,28 @@ class P1GBrowser(StaticLiveServerTestCase):
         now = timezone.localtime()
         for name, value in (
             ("starts_at", now - timedelta(minutes=1)),
-            ("ends_at", now + timedelta(minutes=15)),
+            ("ends_at", now + self.request_duration),
         ):
             form.locator(f'[name="{name}"]').fill(value.strftime("%Y-%m-%dT%H:%M"))
         page.get_by_role("button", name="Enregistrer", exact=True).click()
         self.assertEqual(self._business_counts(), before)
         self.confirm(page)
-        intent = AccessIntent.objects.get(organization=self.org, requested_by=self.operator)
-        self.assertEqual(intent.status, "pending")
-        self.assertTrue(
-            verify_authorization_evidence(
-                intent.pam_trust["request"],
-                actor=self.operator,
-                organization=self.org,
-                action="request",
-                payload=trust.request_payload(intent, intent.pam_trust["policy"]),
+
+        def verify_request():
+            intent = AccessIntent.objects.get(organization=self.org, requested_by=self.operator)
+            self.assertEqual(intent.status, "pending")
+            self.assertTrue(
+                verify_authorization_evidence(
+                    intent.pam_trust["request"],
+                    actor=self.operator,
+                    organization=self.org,
+                    action="request",
+                    payload=trust.request_payload(intent, intent.pam_trust["policy"]),
+                )
             )
-        )
+            return intent
+
+        intent = self.db(verify_request)
         FACTS["observed_UI_phases"].append("Identity360_form_to_signed_request")
         return intent
 
@@ -260,11 +301,19 @@ class P1GBrowser(StaticLiveServerTestCase):
             form.locator('[name="comment"]').fill("Synthetic browser review of exact scope")
             form.locator('button[name="decision"][value="approve"]').click()
             self.confirm(page)
-            intent.refresh_from_db()
-            self.assertEqual(intent.status, "pending" if index == 0 else "approved")
-            self.assertEqual(approval_requirements(intent)["approved"], index + 1)
-            self.assertFalse(SessionLease.unscoped.filter(organization=self.org).exists())
-        self.assertTrue(all(trust.verified_vote(intent, vote) for vote in intent.decisions.all()))
+
+            def verify_vote():
+                intent.refresh_from_db()
+                self.assertEqual(intent.status, "pending" if index == 0 else "approved")
+                self.assertEqual(approval_requirements(intent)["approved"], index + 1)
+                self.assertFalse(SessionLease.unscoped.filter(organization=self.org).exists())
+
+            self.db(verify_vote)
+        self.assertTrue(
+            self.db(
+                lambda: all(trust.verified_vote(intent, vote) for vote in intent.decisions.all())
+            )
+        )
         FACTS["observed_UI_phases"].append("two_UI_votes_verified_by_existing_P0")
 
     def negative_boundaries(self, page, intent):
@@ -278,16 +327,20 @@ class P1GBrowser(StaticLiveServerTestCase):
             + reverse("identity360-detail", args=["00000000-0000-4000-8000-000000000001"])
         )
         self.assertEqual(response.status, 404)
-        with organization_context(self.org):
+
+        def create_then_delete():
             deleted = Identity.objects.create(
                 organization=self.org, name="Synthetic deleted UI sentinel", kind="human"
             )
             deleted_id = deleted.pk
             deleted.delete()
+            return deleted_id
+
+        deleted_id = self.db_org(self.org, create_then_delete)
         response = page.goto(self.origin + reverse("identity360-detail", args=[deleted_id]))
         self.assertEqual(response.status, 404)
         self.person.status = "suspended"
-        self.person.save(update_fields=["status"])
+        self.db(lambda: self.person.save(update_fields=["status"]))
         try:
             self.goto(page, "identity360-detail", self.person.pk)
             self.assertEqual(
@@ -302,18 +355,20 @@ class P1GBrowser(StaticLiveServerTestCase):
             self.assertEqual(response.status, 404)
         finally:
             self.person.status = "active"
-            self.person.save(update_fields=["status"])
-        active = ModuleActivation.objects.get(organization=self.org, module_key="access")
+            self.db(lambda: self.person.save(update_fields=["status"]))
+        active = self.db(
+            lambda: ModuleActivation.objects.get(organization=self.org, module_key="access")
+        )
         active.enabled = False
-        active.save(update_fields=["enabled"])
+        self.db(lambda: active.save(update_fields=["enabled"]))
         try:
             response = page.goto(self.origin + reverse("record-create", args=["intent"]))
             self.assertEqual(response.status, 403)
         finally:
             active.enabled = True
-            active.save(update_fields=["enabled"])
+            self.db(lambda: active.save(update_fields=["enabled"]))
         self.operator.is_active = False
-        self.operator.save(update_fields=["is_active"])
+        self.db(lambda: self.operator.save(update_fields=["is_active"]))
         try:
             response = page.goto(self.origin + reverse("access-contract-detail", args=[intent.pk]))
             self.assertIn(response.status, (200, 403))
@@ -322,17 +377,18 @@ class P1GBrowser(StaticLiveServerTestCase):
             )
         finally:
             self.operator.is_active = True
-            self.operator.save(update_fields=["is_active"])
+            self.db(lambda: self.operator.save(update_fields=["is_active"]))
         self.assertEqual(self._business_counts(), before)
         FACTS["observed_UI_phases"].append("foreign_disabled_module_inactive_user_refused")
 
     def historical_observe_UI(self, browser):
         self.phase("PC483_PC991_recorded_fixture_UI")
-        actor = get_user_model().objects.get(username="observe-demo-operator")
+        actor = self.db(lambda: get_user_model().objects.get(username="observe-demo-operator"))
         org = self.demo["organizations"][0]
         from platform_core.models import Organization
 
-        _, page = self.login(browser, actor, Organization.objects.get(pk=org["id"]), mfa=False)
+        organization = self.db(lambda: Organization.objects.get(pk=org["id"]))
+        _, page = self.login(browser, actor, organization, mfa=False)
         for story in org["observations"][:2]:
             self.goto(page, "observe-detail", story["event_id"])
             self.visible(page, "Parcours de l’observation")
@@ -355,10 +411,11 @@ class P1GBrowser(StaticLiveServerTestCase):
 
         self.phase("local_grant_review_revocation_UI")
         demo = self.demo["organizations"][0]
-        organization = Organization.objects.get(pk=demo["id"])
-        with organization_context(organization):
+        organization = self.db(lambda: Organization.objects.get(pk=demo["id"]))
+
+        def create_local_grant():
             existing = AccessIntent.objects.get(pk=demo["intent_id"])
-            grant = Grant.objects.create(
+            return Grant.objects.create(
                 organization=organization,
                 identity=existing.identity,
                 account=existing.account,
@@ -368,32 +425,39 @@ class P1GBrowser(StaticLiveServerTestCase):
                 valid_from=timezone.now(),
                 expires_at=timezone.now() + timedelta(minutes=15),
             )
-            _, page = self.login(browser, self.demo_reviewer, organization)
-            self.goto(page, "recertification-home")
-            form = page.locator('form:has(input[name="due_at"])')
-            form.locator('[name="name"]').fill("Synthetic UI frozen-cohort review")
-            form.locator('[name="due_at"]').fill(
-                (timezone.localtime() + timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")
-            )
-            form.locator('[name="owner"]').select_option(str(self.demo_reviewer.pk))
-            with page.expect_navigation(wait_until="domcontentloaded", timeout=15000):
-                form.get_by_role("button", name="Créer la campagne", exact=True).click()
-            review = Review.objects.get(
+
+        grant = self.db_org(organization, create_local_grant)
+        _, page = self.login(browser, self.demo_reviewer, organization)
+        self.goto(page, "recertification-home")
+        form = page.locator('form:has(input[name="due_at"])')
+        form.locator('[name="name"]').fill("Synthetic UI frozen-cohort review")
+        form.locator('[name="due_at"]').fill(
+            (timezone.localtime() + timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")
+        )
+        form.locator('[name="owner"]').select_option(str(self.demo_reviewer.pk))
+        with page.expect_navigation(wait_until="domcontentloaded", timeout=15000):
+            form.get_by_role("button", name="Créer la campagne", exact=True).click()
+        review = self.db_org(
+            organization,
+            lambda: Review.objects.get(
                 grant=grant, campaign__name="Synthetic UI frozen-cohort review"
-            )
-            decision = page.locator(
-                'form[action="' + reverse("grant-review", args=[review.pk]) + '"]'
-            )
-            decision.locator('[name="comment"]').fill("Synthetic actual local revocation via UI")
-            with page.expect_navigation(wait_until="domcontentloaded", timeout=15000):
-                decision.get_by_role("button", name="Retirer le droit", exact=True).click()
+            ),
+        )
+        decision = page.locator('form[action="' + reverse("grant-review", args=[review.pk]) + '"]')
+        decision.locator('[name="comment"]').fill("Synthetic actual local revocation via UI")
+        with page.expect_navigation(wait_until="domcontentloaded", timeout=15000):
+            decision.get_by_role("button", name="Retirer le droit", exact=True).click()
+
+        def verify_revocation():
             grant.refresh_from_db()
             review.refresh_from_db()
             self.assertEqual(grant.status, "revoked")
             self.assertIsNotNone(grant.revoked_at)
             self.assertEqual(review.decision, "revoke")
-            self.visible(page, "Preuve de décision vérifiée.")
             self.assertTrue(verify_chain(organization))
+
+        self.db_org(organization, verify_revocation)
+        self.visible(page, "Preuve de décision vérifiée.")
         FACTS["observed_UI_phases"].append("new_local_grant_frozen_review_and_revocation_UI")
         FACTS["local_revocation"] = {"UI_act_observed": True, "provider_effect_proved": False}
 
@@ -404,11 +468,13 @@ class P1GBrowser(StaticLiveServerTestCase):
         self.assertEqual(self._business_counts(), (1, 2, 0, 0))
         self.goto(pages[0], "audit-log")
         self.visible(pages[0], "access.intent.created.v1")
-        self.assertTrue(verify_chain(self.org))
+        self.assertTrue(self.db(lambda: verify_chain(self.org)))
         self.assertEqual(
-            AuditEvent.objects.filter(
-                organization=self.org, action="approvals.intent.decided.v1"
-            ).count(),
+            self.db(
+                lambda: AuditEvent.objects.filter(
+                    organization=self.org, action="approvals.intent.decided.v1"
+                ).count()
+            ),
             2,
         )
 
@@ -420,9 +486,14 @@ class P1GBrowser(StaticLiveServerTestCase):
         node = Path(
             importlib.metadata.distribution("playwright").locate_file("playwright/driver/node")
         )
-        node_before = support.tool_pin(node, root_owner=False, cap=128 * 1024**2)
+        node_before = support.tool_pin(node, root_owner=False, cap=support.SDK_NODE_BYTES)
+        support.need(
+            node_before["bytes"] == support.SDK_NODE_BYTES
+            and node_before["sha256"] == support.SDK_NODE_SHA256,
+            "SDK_Node_package_bytes",
+        )
         FACTS["SDK_Node_tool"] = node_before
-        binary = Path("/opt/google/chrome/chrome")
+        binary = support.SECURE_TARGET
         before = support.tool_pin(binary)
         self.assertEqual(before, TLS["browser_binary_pin"])
         clean_env = {
@@ -479,7 +550,8 @@ class P1GBrowser(StaticLiveServerTestCase):
             try:
                 playwright.stop()
                 self.assertEqual(
-                    support.tool_pin(node, root_owner=False, cap=128 * 1024**2), node_before
+                    support.tool_pin(node, root_owner=False, cap=support.SDK_NODE_BYTES),
+                    node_before,
                 )
             except Exception:
                 cleanup_errors.append("driver_stop_unknown")

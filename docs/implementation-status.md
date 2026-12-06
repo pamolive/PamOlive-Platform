@@ -1,5 +1,56 @@
 # État réel de l’implémentation
 
+## Incrément SCIM changement de destination — 6 décembre 2026
+
+La [PR #119](https://github.com/pamolive/PamOlive-Platform/pull/119)
+reste en brouillon sur la tête `58145cc`. Le quatrième parcours Chromium
+utilise deux annuaires SCIM HTTPS synthétiques ayant les mêmes identifiants
+distants, mais des destinations et jetons distincts. Il constate le refus
+d'une redirection de l'ancien connecteur vers le nouvel annuaire, le retrait
+historique sur sa destination d'origine, puis une nouvelle configuration,
+approbation et révocation sur le second annuaire. Le [run exact
+#47595351836](https://github.com/pamolive/PamOlive-Platform/actions/runs/47595351836)
+a réussi **4 parcours navigateur, sans échec, erreur ni skip**, et **1 825
+tests PostgreSQL dont 42 ignorés**, sans échec ni erreur ; l'annuaire compte
+139 tests réussis. Le build, les transports natifs, la haute disponibilité,
+la restauration et la migration ont passé, mais le scan final de l'image a
+refusé 26 groupes High OS non triés. L'image n'est ni qualifiée ni publiée.
+Ces essais ne qualifient ni un fournisseur réel, ni un certificat
+remplacé à URL identique, ni P1-G complet. La revue indépendante ne relève
+pas de défaut bloquant nouveau. Voir les [preuves détaillées](audit/p1g-scim-browser-journey.md)
+et l'[état de reprise](audit/execution-state.md).
+
+## Incrément SCIM navigateur — 6 décembre 2026
+
+La [PR #117](https://github.com/pamolive/PamOlive-Platform/pull/117), empilée sur
+[#116](https://github.com/pamolive/PamOlive-Platform/pull/116), ajoute un pair
+HTTPS synthétique pour un compte distant absent. L'interface déclenche
+prévisualisation et confirmation admin sous MFA après deux votes IAM ; le
+worker réel crée le compte désactivé, confirme le groupe avant activation,
+puis confirme la désactivation et le retrait après départ depuis l'interface.
+Le reçu navigateur v2 du SHA `0c3e4c0` contient deux parcours réussis, sans
+échec, erreur ni exclusion. La revue AppSec et la revue Red Team n'ont relevé
+aucun blocage P0/P1 sur cet incrément. La suite PostgreSQL complète a passé
+avec 1 812 tests, dont 42 ignorés ; le scan de l'image exacte a échoué sur
+26 groupes High non triés. P1-G complet et l'image publiable ne sont
+pas qualifiés. Voir les [preuves et limites](audit/p1g-scim-browser-journey.md)
+et l'[état de reprise](audit/execution-state.md).
+
+## Convergence P1-F/P1-G — 5 décembre 2026
+
+La [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111) réunit les
+incréments Graph, retrait de mandat PAM, parcours Identity/PAM et acquisition
+source des PR #107 à #110. Sa [CI intégrée](https://github.com/pamolive/PamOlive-Platform/actions/runs/47537526051)
+a réussi les contrôles de sécurité, source, bibliothèques et navigateur. Les
+1 786 tests PostgreSQL comprennent 42 tests ignorés, sans échec ; les 139 tests
+d'annuaire passent. L'image se construit et passe les contrôles fonctionnels,
+HA, restauration, migration et Compose. Son scan refuse encore 26 groupes High
+non triés, identiques à ceux de la PR #110. La PR reste en brouillon, l'image
+n'est pas publiée et `main` reste à `35322327567f141c07fce29c1059bf019605ba48`.
+Le [rapport de reprise](audit/execution-state.md) conserve les limites exactes
+du navigateur et les preuves du run. Les notes plus anciennes ci-dessous sont
+historiques et ne décrivent pas l'état courant de la livraison.
+
 ## Livraison du code de développement — 17 novembre 2026
 
 À la demande explicite du propriétaire, la capture Expat APT et ses diagnostics
@@ -1123,3 +1174,23 @@ Les quatorze nouveaux tests purs passent sans skip et disposent de leur job CI.
 Les résultats PostgreSQL et scans cités dans ce rapport sont liés à leur SHA ;
 la nouvelle fusion doit recevoir sa propre CI. Aucun déploiement ni image
 nouvelle qualifiée ne résulte de cette publication de code.
+
+## État du candidat P1-F/P1-G — 6 décembre 2026
+
+La [PR #119](https://github.com/pamolive/PamOlive-Platform/pull/119), tête
+`f47e656568abba1a262175ebe0ce10f5ce0aa96a`, regroupe les incréments
+P1-F/P1-G non fusionnés de #107 à #119. Le [run de la PR
+#47601928560](https://github.com/pamolive/PamOlive-Platform/actions/runs/47601928560)
+confirme sur données et cibles synthétiques 4 parcours navigateur SCIM,
+4 SSH et 1 RDP ; 1 825 tests PostgreSQL avec 42 ignorés et aucun échec ;
+139 tests d'annuaire réussis. Les étapes HA, restauration, migration et
+Compose ont passé. Cela ne qualifie pas un fournisseur ni une cible réelle.
+
+L'image de ce merge est **refusée** par 26 groupes High OS non triés. La PR
+reste en brouillon ; `main`, GHCR et le NAS ne reçoivent pas ce candidat.
+Le [relevé d'audit](audit/repository-audit.md), la [matrice des onze
+produits](audit/functional-capability-matrix.md) et les [portes de
+production](audit/production-readiness.md) distinguent le code présent,
+les preuves de laboratoire et les capacités encore absentes. Le prochain
+incrément local prépare un constat d'archive exact pour deux modules Perl ;
+il ne vaut pas exception VEX ni qualification de l'image avant nouvelle CI.

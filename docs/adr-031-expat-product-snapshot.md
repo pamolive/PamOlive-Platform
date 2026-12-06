@@ -60,6 +60,20 @@ dans toutes ses couches, même masqués ensuite par une réécriture/whiteout.
 Tout autre nom physique libexpat/libexpatw.so est également refusé. Cela ne
 prétend pas reconnaître un ancien code arbitrairement renommé et transformé.
 
+Le lecteur de l'archive vérifie aussi la présence et les octets canoniques des
+reçus `source-audit.json`, `sanitizer.json` et `qualification.json` embarqués.
+Il compare les hashes **déclarés dans le reçu** pour quatre fichiers source
+Expat 2.10.0 aux valeurs épinglées, les deux patchs locaux au reçu de
+reconstruction et les neuf cas Python au
+reçu runtime. Les SHA-256 de ces trois fichiers sont restitués avec le hash de
+l'archive examinée. Cela lie les **déclarations** à cette archive et détecte
+une suppression ou une altération des reçus. Une archive fabriquée avec des
+reçus conformes peut encore passer ce seul contrôle ; il n'atteste pas que
+les fichiers source ont été relus par ce vérificateur ni que les binaires ont
+été construits à partir de ces sources ni que le déclencheur géant
+CVE-2026-118370 a été exécuté. `fixed4_admitted`, `product_qualified`
+et `operational_GO` restent faux ; les correspondances scanner sont conservées.
+
 Le SBOM existant est enrichi du paquet source Debian orig distinct de l'archive
 upstream, des deux bibliothèques et des deux extensions avec leurs SHA réels.
 Les relations pyexpat→Expat et _elementtree→pyexpat sont conservées. Le purl
