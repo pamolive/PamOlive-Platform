@@ -793,6 +793,29 @@ class ImageScanPolicyTests(TestCase):
         self.assertEqual(diagnostic["schema"], "pamolive.exact-image-module-paths/2")
         self.assertFalse(diagnostic["runtime_absence_proven"])
         self.assertFalse(diagnostic["authorizes_exception"])
+        self.assertNotIn("expat_binding", result)
+
+        self.os["matches"] = [
+            self.match("CVE-2026-137992", name="libexpat1", version="2.10.0-1+pamolive3",
+                       source="expat")
+        ]
+        write(self.repo / "os-report.json", self.os)
+        expat_result = self.repo / "expat-observed.json"
+        expat_args = [*args, "--verify-expat-binding"]
+        expat_args[expat_args.index("--output") + 1] = str(expat_result)
+        observation = {"authorizes_exception": False}
+        with (
+            patch.object(gate, "TOOL_SHA256", scanner_sha),
+            patch.object(gate, "verify_expat_binding", return_value=observation) as verify,
+        ):
+            self.assertEqual(gate.main(expat_args), 2)
+        verify.assert_called_once_with(archive, self.config_id, gate.hash_file(archive), self.sbom)
+        expat_report = gate.read_json(expat_result)
+        self.assertEqual(expat_report["expat_binding"], observation)
+        self.assertEqual(expat_report["decisions"], [])
+        self.assertEqual(len(expat_report["blockers"]), 1)
+        self.assertEqual(expat_report["blockers"][0]["code"], "untriaged_high")
+
         scanner.write_bytes(b"tampered synthetic release")
         changed = list(args)
         changed[changed.index("--output") + 1] = str(self.repo / "rejected.json")

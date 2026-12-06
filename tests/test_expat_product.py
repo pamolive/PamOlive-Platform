@@ -136,7 +136,7 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
             if name in expat.PATHS[6:9] else json.dumps(value).encode()
         )
     files[expat.PATHS[-1]] = (
-        b"Package: libexpat1\nStatus: install ok installed\n"
+        b"Package: libexpat1\nSource: expat\nStatus: install ok installed\n"
         b"Architecture: amd64\nVersion: 2.10.0-1+pamolive3\n\n"
     )
     if mutate_files:
@@ -263,10 +263,133 @@ class ExpatProductTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def examine(self, raw, image_id):
+    def examine(self, raw, image_id, *, reviewed_rebuild=False):
         path = self.root / "image.tar"
         path.write_bytes(raw)
-        return expat.examine(path, image_id)
+        return expat.examine(path, image_id, reviewed_rebuild=reviewed_rebuild)
+
+    def reviewed_fixture(self):
+        raw, image_id = fixture()
+        ordinary = self.examine(raw, image_id)
+        pins = patch.multiple(
+            expat,
+            REVIEWED_ACTIVE_ELF={k: v["sha256"] for k, v in ordinary["active"].items()},
+            REVIEWED_OLD_ELF=set(ordinary["old_ELF_hashes_absent_all_layers"]),
+            REVIEWED_REBUILD_SHA256=digest(gate.canonical(ordinary["source_rebuild"]).encode()),
+        )
+        return raw, image_id, ordinary, pins
+
+    def test_reviewed_binding_keeps_report_schemas_and_confirms_exact_bytes(self):
+        raw, image_id, ordinary, pins = self.reviewed_fixture()
+        with pins:
+            reviewed = self.examine(raw, image_id, reviewed_rebuild=True)
+        self.assertEqual(reviewed, ordinary)
+        self.assertEqual(reviewed["schema"], "pamolive.expat-product-image/3")
+        self.assertEqual(reviewed["source_rebuild"]["schema"], "pamolive.expat-source-rebuild/3")
+        self.assertFalse(reviewed["fixed4_admitted"])
+        self.assertFalse(reviewed["product_qualified"])
+
+    def test_reviewed_rebuild_refuses_self_consistent_replacements(self):
+        _, _, _, pins = self.reviewed_fixture()
+
+        def change_library(proof, files):
+            row = proof[expat.PATHS[1]]["libexpat.so.1"]
+            replacement = elf(b"synthetic-replacement")
+            files[row["target"]] = replacement
+            row["sha256"] = digest(replacement)
+
+        def change_target(proof, files):
+            row = proof[expat.PATHS[1]]["libexpat.so.1"]
+            new_target = row["alias"] + ".13.2"
+            files[new_target] = files.pop(row["target"])
+            files[row["alias"]] = ("symlink", Path(new_target).name)
+            row["target"] = new_target
+
+        cases = (
+            (lambda proof, _: proof[expat.PATHS[3]]["packages"][0].update(bytes=101),
+             "expat_reviewed_rebuild"),
+            (change_library, "expat_reviewed_ELF"),
+            (change_target, "expat_reviewed_target"),
+            (lambda proof, _: proof[expat.PATHS[0]]["pyexpat"].update(sha256="b" * 64),
+             "expat_reviewed_old_ELF"),
+        )
+        with pins:
+            for mutate, reason in cases:
+                with self.subTest(reason=reason):
+                    raw, image_id = fixture(mutate=mutate)
+                    self.examine(raw, image_id)
+                    with self.assertRaisesRegex(gate.ScanPolicyError, reason):
+                        self.examine(raw, image_id, reviewed_rebuild=True)
+
+    def test_reviewed_rebuild_requires_exact_installed_source_scope(self):
+        _, _, _, pins = self.reviewed_fixture()
+        status = expat.PATHS[-1]
+        cases = (
+            lambda files: files[status].replace(b"Source: expat", b"Source: fake-xml"),
+            lambda files: files[status] + (
+                b"Package: libexpat1-dev\nSource: expat\nStatus: install ok installed\n"
+                b"Architecture: amd64\nVersion: 2.10.0-1+pamolive3\n\n"
+            ),
+        )
+        with pins:
+            for change in cases:
+                with self.subTest(change=change):
+                    raw, image_id = fixture(mutate_files=lambda files: files.update(
+                        {status: change(files)}
+                    ))
+                    self.examine(raw, image_id)
+                    with self.assertRaisesRegex(gate.ScanPolicyError, "expat_reviewed_dpkg_source"):
+                        self.examine(raw, image_id, reviewed_rebuild=True)
+
+    def test_expat_sbom_binding_refuses_archive_hash_projection_and_graph_changes(self):
+        from tests import test_native_sbom as existing
+
+        raw, image_id, report, pins = self.reviewed_fixture()
+        native = existing.NativeSbomTests()
+        native.setUp()
+        report_hash = digest(expat.report_bytes(report))
+        combined = sbom.merge(
+            native.app,
+            native.manifest,
+            native.report,
+            image_digest=image_id,
+            image_digest_kind="image_config",
+            input_hashes={**native.hashes, "expat": report_hash},
+            expat_report=report,
+        )
+        archive_path = self.root / "image.tar"
+        archive_sha = digest(raw)
+        with pins:
+            verified = gate.verify_expat_binding(archive_path, image_id, archive_sha, combined)
+            self.assertEqual(verified, {
+                "image_id": image_id,
+                "archive_sha256": archive_sha,
+                "report_sha256": report_hash,
+                "authorizes_exception": False,
+            })
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_rebuild_archive"):
+                gate.verify_expat_binding(archive_path, image_id, "0" * 64, combined)
+
+            stale = copy.deepcopy(combined)
+            for prop in stale["metadata"]["properties"]:
+                if prop["name"] == "pamolive:sbom:expat-input-sha256":
+                    prop["value"] = "0" * 64
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_sbom_binding"):
+                gate.verify_expat_binding(archive_path, image_id, archive_sha, stale)
+
+            duplicate = copy.deepcopy(combined)
+            duplicate["metadata"]["component"] = {"name": "nested", "components": [
+                {"name": "alternate", "purl": "pkg:deb/debian/libexpat1@old"},
+            ]}
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_sbom_components"):
+                gate.verify_expat_binding(archive_path, image_id, archive_sha, duplicate)
+
+            detached = copy.deepcopy(combined)
+            image_edge = next(row for row in detached["dependencies"]
+                              if row["ref"].startswith(sbom.PREFIX + "image:"))
+            image_edge["dependsOn"].remove(sbom.PREFIX + "expat:2.10.0")
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_sbom_components"):
+                gate.verify_expat_binding(archive_path, image_id, archive_sha, detached)
 
     def test_same_archive_hash_and_active_bytes_are_bound(self):
         raw, image_id = fixture()
