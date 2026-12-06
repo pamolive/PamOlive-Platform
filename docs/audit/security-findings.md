@@ -1,0 +1,46 @@
+# Constats de sécurité — relevé du 6 décembre 2026
+
+## Portée et preuves
+
+Ce relevé porte sur le dépôt `pamolive/PamOlive-Platform`, `main`
+`35322327567f141c07fce29c1059bf019605ba48` et la PR #119 en brouillon,
+tête `f47e656568abba1a262175ebe0ce10f5ce0aa96a`. Le [run CI de la PR
+#119](https://github.com/pamolive/PamOlive-Platform/actions/runs/47601928560)
+teste le merge synthétique `4b98409a594e1e244d1e6d32cc842e6c5e147c2f` avec #118.
+Il ne qualifie pas encore un merge avec `main`.
+
+Les constats ci-dessous utilisent les reçus du run, les fichiers de la branche et
+la revue contradictoire du diff. Ils ne constituent pas un pentest humain, une
+qualification de fournisseur réel ou une vérification d'installation Synology.
+
+## Bloqueurs et risques à suivre
+
+| ID | Niveau et état | Preuve | Action requise |
+| --- | --- | --- | --- |
+| SC-01 | **Bloquant publication / fusion** : 26 groupes High OS non triés dans l'image exacte ; 73 correspondances High brutes, zéro correspondance High compilée. | [Artefact du scan exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/47601928560/artifacts/15968563001), `policy-result.json` : `passed=false`, `all_findings_clear=false`, 26 bloqueurs `untriaged_high`. Paquets source : Expat 7, util-linux 4, SQLite 3, ACL 2, GCC 2, Perl 2, et un chacun pour cyrus-sasl2, glibc, Kerberos, libx11, libxrender et ncurses. | Qualifier chaque couple paquet/CVE sur l'image exacte, appliquer les corrections maintenables ou une décision VEX spécifique et indépendante lorsque justifiée. Garder le scan obligatoire. Ne pas publier l'image en l'état. |
+| SC-02 | **P2 à investiguer**, avec élévation possible si reproduit : écriture B expirée pendant la partition de la base du nœud A. | Le [run `47601250733`](https://github.com/pamolive/PamOlive-Platform/actions/runs/47601250733) a échoué à l'étape HA sur un `TimeoutError` client après 15 s, alors que les lectures de B réussissaient. Deux exécutions HA sur le SHA final `f47e656` ont ensuite réussi (PR et push). L'état de l'événement au timeout n'a pas été conservé dans les preuves publiques. | Reproduire sur PostgreSQL synthétique avec un verrou A maintenu pendant la coupure ; collecter uniquement catégories d'attente, âge de transaction, nombre de bloqueurs, état de l'événement, audit et reçu. Examiner la limite serveur de transaction abandonnée si le verrou est confirmé. Ne pas augmenter le délai de la sonde ni désactiver la partition pour obtenir un vert. |
+| SC-03 | **Risque de gouvernance avant fusion** : l'API GitHub ne rapporte ni protection classique ni ruleset de `main`. | Vérification de l'API GitHub au 6 décembre 2026 : protection classique absente et liste des rulesets vide. La PR #119 est techniquement fusionnable mais `UNSTABLE` et reste en brouillon. | Préparer une protection qui exige revue et contrôles applicables sur le merge exact, sans contournement administrateur ; valider ses effets sur les PR existantes avant activation. Aucune fusion ne doit dépendre de la seule possibilité technique de cliquer sur Merge. |
+| SC-04 | **Limite de qualification**, pas un défaut produit démontré : les parcours SCIM/SSH/RDP sont synthétiques. | Reçu navigateur du [run final](https://github.com/pamolive/PamOlive-Platform/actions/runs/47601928560) : 4 SCIM, 4 SSH et 1 RDP, zéro échec/erreur/skip, bases de test supprimées et OID initial préservé ; `full_P1G_qualified=false`. | Tester les contrats d'intégration et l'exploitation dans des laboratoires explicitement autorisés avant toute affirmation de compatibilité fournisseur, d'architecture HA multi-hôte ou de disponibilité de production. |
+
+## Contrôles qui ont passé sur le SHA final
+
+- Sécurité, contrats source, bibliothèques P2 installées, vérificateur PAM public et
+  runtime Vault installé : jobs verts. Le scan d'image SC-01 reste bloquant.
+- PostgreSQL : **1 825 tests, 42 ignorés, zéro échec ou erreur**. Annuaire :
+  **139 tests réussis**. Les tests ignorés ne sont pas comptés comme réussis.
+- Neuf parcours navigateur synthétiques réussis sur le même SHA, avec suppression
+  des bases de test. L'isolation des organisations et les refus de destination
+  sont exercés dans ces fixtures ; leur portée reste celle de ces scénarios.
+- Build de l'image, protocoles natifs SSH/RDP, restauration restreinte,
+  migration historique, Compose et rattachement SBOM ont passé leurs étapes.
+  Ces réussites ne transforment pas l'image refusée en artefact publiable.
+
+Les preuves P0-1 à P0-4 ne sont pas requalifiées globalement par ce seul relevé.
+Leur conservation est couverte par la suite PostgreSQL applicable ; une revue de
+chaque exigence P0 reste nécessaire avant une revendication de production.
+
+Le constat local ajouté au vérificateur de scan ne porte que sur les noms
+littéraux des membres TAR pour deux modules Perl. Il ne résout pas les liens
+symboliques et ne prouve pas l'absence de code au runtime. Il ne décide aucune
+exception VEX et n'enlève aucun des 26 groupes bloquants ; son reçu doit encore
+être produit par la CI sur l'archive exacte.

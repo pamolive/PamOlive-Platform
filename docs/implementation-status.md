@@ -1174,3 +1174,23 @@ Les quatorze nouveaux tests purs passent sans skip et disposent de leur job CI.
 Les résultats PostgreSQL et scans cités dans ce rapport sont liés à leur SHA ;
 la nouvelle fusion doit recevoir sa propre CI. Aucun déploiement ni image
 nouvelle qualifiée ne résulte de cette publication de code.
+
+## État du candidat P1-F/P1-G — 6 décembre 2026
+
+La [PR #119](https://github.com/pamolive/PamOlive-Platform/pull/119), tête
+`f47e656568abba1a262175ebe0ce10f5ce0aa96a`, regroupe les incréments
+P1-F/P1-G non fusionnés de #107 à #119. Le [run de la PR
+#47601928560](https://github.com/pamolive/PamOlive-Platform/actions/runs/47601928560)
+confirme sur données et cibles synthétiques 4 parcours navigateur SCIM,
+4 SSH et 1 RDP ; 1 825 tests PostgreSQL avec 42 ignorés et aucun échec ;
+139 tests d'annuaire réussis. Les étapes HA, restauration, migration et
+Compose ont passé. Cela ne qualifie pas un fournisseur ni une cible réelle.
+
+L'image de ce merge est **refusée** par 26 groupes High OS non triés. La PR
+reste en brouillon ; `main`, GHCR et le NAS ne reçoivent pas ce candidat.
+Le [relevé d'audit](audit/repository-audit.md), la [matrice des onze
+produits](audit/functional-capability-matrix.md) et les [portes de
+production](audit/production-readiness.md) distinguent le code présent,
+les preuves de laboratoire et les capacités encore absentes. Le prochain
+incrément local prépare un constat d'archive exact pour deux modules Perl ;
+il ne vaut pas exception VEX ni qualification de l'image avant nouvelle CI.
