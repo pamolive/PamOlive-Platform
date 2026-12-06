@@ -39,6 +39,7 @@ class P1GBrowserSCIM(P1GBrowser):
 
     peer_type = SyntheticScimPeer
     prebind_account = True
+    group_bindings = (("reader", "group-1"),)
 
     def setUp(self):
         super().setUp()
@@ -114,10 +115,11 @@ class P1GBrowserSCIM(P1GBrowser):
                 "group-bind",
                 {
                     "resource": str(self.scim_resource.pk),
-                    "entitlement": "reader",
-                    "remote_identifier": "group-1",
+                    "entitlement": entitlement,
+                    "remote_identifier": remote_id,
                 },
             )
+            for entitlement, remote_id in self.group_bindings
         ]
         if self.prebind_account:
             bindings.insert(
@@ -139,7 +141,9 @@ class P1GBrowserSCIM(P1GBrowser):
             AccountBinding.objects.filter(connector=self.connector).count(),
             1 if self.prebind_account else 0,
         )
-        self.assertEqual(GroupBinding.objects.filter(connector=self.connector).count(), 1)
+        self.assertEqual(
+            GroupBinding.objects.filter(connector=self.connector).count(), len(self.group_bindings)
+        )
         page = self._get(self.admin_browser, reverse("provisioning-home"))
         self.assertNotIn(self.peer.token.encode(), page.content)
         self._switch(self.admin_browser, self.other)
@@ -155,7 +159,7 @@ class P1GBrowserSCIM(P1GBrowser):
             self._switch(self.admin_browser, self.org)
         self.assertEqual(self.peer.members(), frozenset())
         self.assertEqual(self.peer.effects(), 0)
-        if self.prebind_account:
+        if type(self) is P1GBrowserSCIM:
             FACTS["synthetic_SCIM_add_remove_confirmed"] = False
 
     def request(self, page):

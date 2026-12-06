@@ -19,6 +19,7 @@ NATIVE_FLOW_BRANCH = "agent/p1g-native-browser-flow"
 NATIVE_RDP_BRANCH = "agent/p1g-native-browser-rdp"
 SCIM_JOURNEY_BRANCH = "agent/p1g-browser-scim-journey"
 SCIM_JOINER_BRANCH = "agent/p1g-browser-scim-joiner"
+SCIM_MOVER_BRANCH = "agent/p1g-browser-scim-mover"
 SECURE_PREFIX = Path("/usr/lib/pamolive-ci-browser")
 SECURE_TARGET = SECURE_PREFIX / "opt/google/chrome/chrome"
 BOUNDED_SHA = "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a"
@@ -78,6 +79,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             NATIVE_RDP_BRANCH,
             SCIM_JOURNEY_BRANCH,
             SCIM_JOINER_BRANCH,
+            SCIM_MOVER_BRANCH,
         }
         and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
     )
@@ -119,7 +121,8 @@ def guard(env, *, platform=sys.platform, uid=None):
             scim_disposable
             and not rdp_disposable
             and event == "pull_request"
-            and env.get("GITHUB_HEAD_REF") in {SCIM_JOURNEY_BRANCH, SCIM_JOINER_BRANCH}
+            and env.get("GITHUB_HEAD_REF")
+            in {SCIM_JOURNEY_BRANCH, SCIM_JOINER_BRANCH, SCIM_MOVER_BRANCH}
             and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser_scim"
         )
         or (

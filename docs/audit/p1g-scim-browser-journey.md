@@ -87,3 +87,39 @@ fixture administrative avant le navigateur. Ce cas ne prouve ni une
 création d'identité locale entièrement pilotée par l'interface, ni la
 compatibilité d'un fournisseur SCIM réel, ni un accès effectif à une
 application tierce.
+
+## Troisième incrément : mobilité entre deux groupes distincts
+
+Le nouveau cas part d'un utilisateur distant synthétique déjà présent, sans
+appartenance. Deux rôles métier sont publiés par le client administratif de la
+fixture et liés à deux groupes différents du **même** connecteur. La demande
+de rôle initial, la décision de mobilité indépendante et les deux votes IAM
+passent par Chromium. Le worker confirme l'ajout du groupe ancien par lecture
+après écriture ; `MoveGrant` rattache ce droit à la décision métier.
+
+Une seconde demande omet l'ancien rôle et choisit le nouveau. Sa décision
+retire le droit local et met en attente le retrait distant. Une tentative de
+vote IAM sur le nouveau droit est refusée : la redirection HTTP seule ne vaut
+pas preuve de refus, donc le test inspecte le message et l'absence de vote,
+de droit et d'opération nouvelle. Le premier PATCH de retrait répond sans
+changer le groupe : la preuve doit rester non confirmée et un second vote
+reste refusé. Une reprise administrative depuis l'interface précède la
+relecture confirmée du retrait. Alors seulement deux votes IAM permettent
+au worker d'ajouter et de relire le nouveau groupe.
+
+Les assertions portent sur les groupes `group-old` et `group-new`, les
+séquences des quatre effets distants (ajout ancien, retrait ancien, ajout
+nouveau, retrait nouveau après recertification), leurs `ExecutionEvidence`,
+les événements d'audit et la chaîne vérifiée. Le test tente aussi, depuis une
+session de l'autre organisation, de lire et de poster les décisions de
+mobilité et d'accès ; ces requêtes doivent être refusées sans effet distant.
+Le pair rejette et compte tout POST : ce scénario de mobilité ne crée aucun
+compte, et aucun jeton ni corps de requête n'est conservé dans ses journaux.
+
+Le reçu de laboratoire v3 exige les trois parcours SCIM et une marque de
+mobilité distincte ; son exécution Chromium sur le SHA de cette branche reste
+à constater. Ce cas ne teste ni la concurrence d'un vrai fournisseur, ni un
+changement de destination, ni l'indépendance d'humains réels. Les rôles et
+correspondances sont préparés par la fixture administrative, pas publiés par
+Chromium. Les tests produit de destination, de concurrence et d'isolation
+restent nécessaires séparément.
