@@ -1,5 +1,14 @@
 # État de reprise — 6 décembre 2026
 
+## Relevé du run direct-main #47657577335
+
+- Lors de ce run, `main` était à `35322327567f141c07fce29c1059bf019605ba48`. La branche `agent/p1fg-convergence-main` et la [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111) portaient `43d238925844e7546115e948e5a01a3998fa4412`. La PR était ouverte, en brouillon, sans fusion ni image publiée.
+- La [CI exacte contre main #47657577335](https://github.com/pamolive/PamOlive-Platform/actions/runs/47657577335) a testé le merge synthétique `f0f8440c24f1900fff7e2d48359f2e75534f1bdd`. Sécurité, contrats source, bibliothèques et navigateur sont verts. Reçus navigateur : UI 1/1, SCIM 6/6, SSH 4/4, RDP 1/1 ; zéro échec, erreur ou skip. PostgreSQL : 1 859 tests, zéro échec, 42 ignorés ; annuaire : 139 réussis. Les étapes image natives, HA, restauration restreinte, migration historique, SBOM et installation Compose sont passées.
+- Le [scan de l'image exacte](https://github.com/pamolive/PamOlive-Platform/actions/runs/47657577335/artifacts/15992745821) est rouge : `passed=false`, 26 groupes High OS non triés, 73 correspondances High OS et zéro correspondance compiled. Le config ID est `sha256:a58f8446aceee926d2c46319d4f3b44743ae5edfb872f0d2ecb54e53aac1f0d5` sur `linux/amd64`. La [matrice exacte](image-high-triage-pr111.md) recense les 26 groupes. Le rapport garde `runtime_absence_proven=false` et `authorizes_exception=false` pour les chemins Perl. Aucune exception VEX ni réduction du seuil n'est appliquée.
+- La PR a été actualisée avec ce verdict. Les conclusions de la revue QA et AppSec sur la convergence n'ont pas identifié de nouveau blocage fonctionnel, mais l'image n'est pas qualifiée. Une preuve Perl plus précise est en revue indépendante dans un worktree isolé ; elle ne permet pas à elle seule de lever les deux alertes. Aucun accès NAS ou production n'a eu lieu.
+
+**Prochaine action :** poursuivre la correction ou la justification individuelle des 26 groupes sur le digest exact, en préservant le scan bloquant. Rejouer ensuite toute la CI de PR avant toute fusion dans `main`.
+
 ## Relevé courant — 6 décembre 2026
 
 - `main` est toujours à `35322327567f141c07fce29c1059bf019605ba48`. Les PR #107 à #111 ciblent `main`, restent en brouillon et portent un contrôle `postgres-and-container` en échec. La PR #121, tête `7c56327ca15e63e1a21884d3acfe226e6f3a96d3`, est empilée sur #120 et ne cible pas directement `main`. Aucun merge, image publiée ou déploiement n'a eu lieu.

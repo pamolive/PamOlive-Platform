@@ -7,6 +7,7 @@ review and executable archive conditions, not a global scanner ignore list.
 
 import argparse
 import base64
+import bisect
 import fnmatch
 import gzip
 import hashlib
@@ -58,6 +59,13 @@ GCC_SOURCES = {
             "7694792ba03256931cbd068b9100d5bcca1d63496434af3c30b56babddd01d90"}},
 }
 TARGETED_MODULE_SUFFIXES = ("/Pod/Text.pm", "/Archive/Tar.pm")
+DECLARED_PERL_IMAGE_ROOTS = (
+    "/usr/share/perl5", "/usr/share/perl/5.40",
+    "/usr/lib/x86_64-linux-gnu/perl-base",
+    "/usr/lib/x86_64-linux-gnu/perl/5.40",
+    "/usr/local/share/perl/5.40.1",
+    "/usr/local/lib/x86_64-linux-gnu/perl/5.40.1",
+)
 
 
 class ScanPolicyError(ValueError):
@@ -98,13 +106,15 @@ class ArchiveFacts(tuple):
     """Preserve the existing (names, files) interface, with an optional sentinel."""
 
     def __new__(cls, names, files, elf_set=None, *, entries=None, contents=None, captured=None,
-                layer_digests=None):
+                layer_digests=None, final_nodes=None, ambiguous_nodes=None):
         value = super().__new__(cls, (names, files))
         value.elf_set = elf_set
         value.entries = entries
         value.contents = contents
         value.captured = captured
         value.layer_digests = layer_digests
+        value.final_nodes = final_nodes
+        value.ambiguous_nodes = ambiguous_nodes
         return value
 
     def __getnewargs__(self):
@@ -353,6 +363,8 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
     capture_set = reject_cjson_elf or bool(forbidden_elf_sha256) or bool(read_paths) or any(
         item.get("kind") == "elf_set" for item in conditions)
     names, elves, entries = set(), {}, {}
+    final_nodes, ambiguous_nodes = {}, set()
+    final_index, terminal = {}, object()
     captured = {}
     # Hardlinks retain bytes even after their original path is removed. Track
     # immutable content snapshots and link groups, never filesystem links.
@@ -366,7 +378,44 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                    for dependencies in hardlink_dependencies.values()
                    for dependency in dependencies)
 
+    def index_final(path):
+        branch = final_index
+        for component in PurePosixPath(path).parts[1:]:
+            branch = branch.setdefault(component, {})
+        branch[terminal] = True
+
+    def invalidate_final(path, *, preserve=()):
+        parts = PurePosixPath(path).parts[1:]
+        branch = final_index
+        lineage = []
+        for component in parts:
+            child = branch.get(component)
+            if child is None:
+                return
+            lineage.append((branch, component))
+            branch = child
+
+        def discard_subtree(node, current):
+            if terminal in node and current not in preserve:
+                final_nodes.pop(current, None)
+                ambiguous_nodes.discard(current)
+                del node[terminal]
+            for component, child in list(node.items()):
+                if component is terminal:
+                    continue
+                descendant = current.rstrip("/") + "/" + component
+                if discard_subtree(child, descendant):
+                    del node[component]
+            return not node
+
+        if discard_subtree(branch, path):
+            for parent, component in reversed(lineage):
+                del parent[component]
+                if parent:
+                    break
+
     def invalidate(path, *, preserve=()):
+        invalidate_final(path, preserve=preserve)
         for mapping in (elves, entries, captured):
             for existing in list(mapping):
                 if existing not in preserve and (existing == path or existing.startswith(
@@ -418,6 +467,8 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                         names.add(name)
                         pure = PurePosixPath(name)
                         blocked = any(str(parent) in non_directories for parent in pure.parents)
+                        final_blocked = any(final_nodes.get(str(parent), {}).get("type")
+                                            not in (None, "directory") for parent in pure.parents)
                         # We do not emulate writes through directory symlinks. Such
                         # archives cannot establish a complete final-ELF sentinel.
                         require(not capture_set or not blocked, "elf_set_ambiguous_ancestor")
@@ -432,11 +483,24 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                             # OCI whiteouts hide LOWER layers, independent of TAR
                             # order. New files from this same layer must survive.
                             invalidate(target, preserve=touched)
+                            if final_blocked:
+                                ambiguous_nodes.add(target)
+                                index_final(target)
                             non_directories = {path for path in non_directories
                                 if path in touched or not (path == target or path.startswith(
                                     target.rstrip("/") + "/"))}
                             continue
                         touched.add(name)
+                        if final_blocked:
+                            ambiguous_nodes.add(name)
+                            index_final(name)
+                        else:
+                            if member.isdir():
+                                if final_nodes.get(name, {}).get("type") not in (
+                                        None, "directory"):
+                                    invalidate_final(name, preserve=touched - {name})
+                                final_nodes[name] = {"type": "directory"}
+                                index_final(name)
                         if member.isdir():
                             elves.pop(name, None)
                             entries.pop(name, None)
@@ -455,7 +519,29 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                                     "elf_set_hardlink_replacement")
                         require(not capture_set or not masks_current_dependency(name),
                                 "elf_set_hardlink_replacement")
+                        link = member.linkname if member.issym() or member.islnk() else None
+                        valid_link = (isinstance(link, str) and 0 < len(link) <= 4096
+                                      and "\x00" not in link and "\\" not in link)
+                        hardlink_target = "/" + link.lstrip("/") if member.islnk() and valid_link \
+                            else None
+                        source = final_nodes.get(str(PurePosixPath(hardlink_target))) \
+                            if hardlink_target is not None else None
+                        hardlink_present = (source is not None and (
+                            source["type"] == "file" or source["type"] == "hardlink" and
+                            source.get("present") is True))
                         invalidate(name)
+                        if final_blocked:
+                            ambiguous_nodes.add(name)
+                            index_final(name)
+                        else:
+                            final_nodes[name] = {
+                                "type": "symlink" if member.issym() else
+                                        "hardlink" if member.islnk() else
+                                        "file" if member.isfile() else "unknown",
+                                "target": link if valid_link else None,
+                                "present": hardlink_present if member.islnk() else None,
+                            }
+                            index_final(name)
                         if capture_set or name in ancestors:
                             non_directories.add(name)
                         if blocked:
@@ -543,7 +629,8 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                         entries=entries if capture_set else None,
                         contents={name: {key: item[key] for key in ("sha256", "class", "machine")}
                                   for name, item in contents.items()} if capture_set else None,
-                        captured=captured, layer_digests=layer_digests)
+                        captured=captured, layer_digests=layer_digests,
+                        final_nodes=final_nodes, ambiguous_nodes=ambiguous_nodes)
 
 
 
@@ -608,6 +695,82 @@ def targeted_module_path_observations(facts):
             }
             for suffix in TARGETED_MODULE_SUFFIXES
         ],
+    }
+
+
+def _final_image_path_status(nodes, sorted_paths, ambiguous, path):
+    """Resolve one declared image path, never consulting the host filesystem."""
+    if any(path == item or path.startswith(item.rstrip("/") + "/") for item in ambiguous):
+        return "indeterminate"
+    pending = list(PurePosixPath(path).parts[1:])
+    resolved, visited = [], set()
+    followed_link = False
+    hops = 0
+    while pending:
+        part = pending.pop(0)
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not resolved:
+                return "indeterminate"
+            resolved.pop()
+            continue
+        resolved.append(part)
+        current = "/" + "/".join(resolved)
+        if any(current == item or current.startswith(item.rstrip("/") + "/")
+               for item in ambiguous):
+            return "indeterminate"
+        node = nodes.get(current)
+        if node is None:
+            prefix = current.rstrip("/") + "/"
+            index = bisect.bisect_left(sorted_paths, prefix)
+            if index < len(sorted_paths) and sorted_paths[index].startswith(prefix):
+                continue
+            return "indeterminate" if followed_link else "absent"
+        kind = node["type"]
+        if kind == "symlink":
+            hops += 1
+            marker = (current, tuple(pending))
+            if hops > 16 or marker in visited or not node.get("target"):
+                return "indeterminate"
+            visited.add(marker)
+            target = node["target"]
+            resolved = [] if target.startswith("/") else resolved[:-1]
+            pending = list(PurePosixPath(target).parts) + pending
+            if pending and pending[0] == "/":
+                pending.pop(0)
+            if len(pending) + len(resolved) > 512:
+                return "indeterminate"
+            followed_link = True
+        elif pending and kind != "directory":
+            return "indeterminate" if followed_link or kind == "unknown" else "absent"
+        elif not pending:
+            if kind == "file" or kind == "hardlink" and node.get("present"):
+                return "present"
+            return "indeterminate" if kind in ("unknown", "hardlink") else "absent"
+    return "absent"
+
+
+def targeted_module_final_observations(facts, *, roots):
+    """Diagnostic of final nodes at finite declared paths; not Perl @INC proof."""
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict) and
+            isinstance(facts.ambiguous_nodes, set), "module_final_archive_facts")
+    require(isinstance(roots, (list, tuple)) and 1 <= len(roots) <= 16 and
+            all(isinstance(root, str) and root != "/" and
+                checked_path(root) == root for root in roots), "module_declared_roots")
+    paths = sorted({root.rstrip("/") + suffix for root in roots
+                    for suffix in TARGETED_MODULE_SUFFIXES})
+    sorted_paths = sorted(facts.final_nodes)
+    return {
+        "schema": "pamolive.exact-image-module-paths/2",
+        "scope": "final_nodes_at_declared_image_paths_only",
+        "declared_roots": list(roots),
+        "symlink_resolution_performed": True,
+        "runtime_absence_proven": False,
+        "authorizes_exception": False,
+        "checks": [{"path": path, "status": _final_image_path_status(
+            facts.final_nodes, sorted_paths, facts.ambiguous_nodes, path)}
+            for path in paths],
     }
 
 
@@ -1112,6 +1275,8 @@ def main(argv=None):
             ("scanner_pin", tool_path))}
         result["input_sha256"]["archive"] = verified_archive_sha256
         result["targeted_module_path_observations"] = targeted_module_path_observations(facts)
+        result["targeted_module_final_observations"] = targeted_module_final_observations(
+            facts, roots=DECLARED_PERL_IMAGE_ROOTS)
         result["source_targets"] = {"compiled": compiled_target, "positive": positive_target,
                                     "binding": "fixed read-only CI mounts or identical host paths"}
         with os.fdopen(fd, "w", encoding="utf-8") as stream:

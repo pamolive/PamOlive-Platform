@@ -74,6 +74,43 @@ class ImageScanPolicyTests(TestCase):
                             config_id=self.config_id, config_bytes=self.config,
                             facts=facts or (set(), {}), repo=self.repo, now=self.now)
 
+    def layered_module_archive(self, layers):
+        parts = []
+        for index, members in enumerate(layers):
+            stream = io.BytesIO()
+            with tarfile.open(fileobj=stream, mode="w") as inner:
+                for name, kind, payload in members:
+                    item = tarfile.TarInfo(name)
+                    if kind == "file":
+                        item.size = len(payload)
+                        inner.addfile(item, io.BytesIO(payload))
+                    elif kind in ("symlink", "hardlink"):
+                        item.type = tarfile.SYMTYPE if kind == "symlink" else tarfile.LNKTYPE
+                        item.linkname = payload
+                        inner.addfile(item)
+                    elif kind == "directory":
+                        item.type = tarfile.DIRTYPE
+                        inner.addfile(item)
+                    else:
+                        raise AssertionError(kind)
+            parts.append((f"{index}.tar", stream.getvalue()))
+        archive = self.repo / "module-image.tar"
+        manifest = json.dumps([{"Layers": [name for name, _ in parts]}]).encode()
+        with tarfile.open(archive, mode="w") as outer:
+            for name, data in [("manifest.json", manifest), *parts]:
+                item = tarfile.TarInfo(name)
+                item.size = len(data)
+                outer.addfile(item, io.BytesIO(data))
+        return archive
+
+    def final_module_status(self, layers, *, root="/usr/share/perl5"):
+        facts = gate.archive_facts(self.layered_module_archive(layers), [])
+        report = gate.targeted_module_final_observations(facts, roots=[root])
+        self.assertEqual(report["schema"], "pamolive.exact-image-module-paths/2")
+        self.assertFalse(report["authorizes_exception"])
+        self.assertFalse(report["runtime_absence_proven"])
+        return {item["path"]: item["status"] for item in report["checks"]}
+
     def add_exception(self):
         self.os["matches"] = [self.match()]
         key, finding = next(iter(gate.high_groups(self.os, "os").items()))
@@ -341,6 +378,88 @@ class ImageScanPolicyTests(TestCase):
         self.assertFalse(observed["symlink_resolution_performed"])
         self.assertFalse(observed["runtime_absence_proven"])
 
+    def test_final_module_observation_resolves_direct_and_aliased_modules(self):
+        path = "/usr/share/perl5/Pod/Text.pm"
+        for layers in (
+            [[("usr/share/perl5/Pod/Text.pm", "file", b"synthetic")]],
+            [[("opt/modules/Text.pm", "file", b"synthetic"),
+              ("usr/share/perl5/Pod", "symlink", "/opt/modules")]],
+            [[("usr/lib/pod/Text.pm", "file", b"synthetic"),
+              ("usr/share/perl5/Pod", "symlink", "../../lib/pod")]],
+            [[("opt/module", "file", b"synthetic"),
+              ("usr/share/perl5/Pod/Text.pm", "hardlink", "opt/module")]],
+        ):
+            with self.subTest(layers=layers):
+                self.assertEqual(self.final_module_status(layers)[path], "present")
+        self.assertEqual(self.final_module_status([[]])[path], "absent")
+
+    def test_final_module_observation_honors_whiteout_opaque_and_replacement(self):
+        module = ("usr/share/perl5/Pod/Text.pm", "file", b"synthetic")
+        path = "/usr/share/perl5/Pod/Text.pm"
+        for mask in ("usr/share/perl5/Pod/.wh.Text.pm",
+                     "usr/share/perl5/Pod/.wh..wh..opq"):
+            with self.subTest(mask=mask):
+                self.assertEqual(self.final_module_status([[module], [(mask, "file", b"")]])[
+                    path], "absent")
+        self.assertEqual(self.final_module_status([[module], [
+            module, ("usr/share/perl5/Pod/.wh.Text.pm", "file", b"")]])[path], "present")
+        self.assertEqual(self.final_module_status([[module], [
+            ("usr/share/perl5/Pod", "symlink", "/opt/missing")]])[path],
+            "indeterminate")
+        self.assertEqual(self.final_module_status([[module], [
+            ("usr/share/perl5/Pod", "symlink", "/opt/modules"),
+            ("opt/modules/Text.pm", "file", b"synthetic-new")]])[path], "present")
+
+    def test_final_module_observation_fails_closed_on_link_cycles_and_escape(self):
+        path = "/usr/share/perl5/Pod/Text.pm"
+        for target in ("../Pod", "../../../../outside", "/opt/missing"):
+            with self.subTest(target=target):
+                self.assertEqual(self.final_module_status([[
+                    ("usr/share/perl5/Pod", "symlink", target)]])[path],
+                    "indeterminate")
+        self.os["matches"] = [
+            self.match(cve=cve, name="perl-base", source="perl")
+            for cve in ("CVE-2026-82560", "CVE-2026-9538")
+        ]
+        facts = gate.archive_facts(self.layered_module_archive([[]]), [])
+        gate.targeted_module_final_observations(facts, roots=["/usr/share/perl5"])
+        result = self.evaluate(facts)
+        self.assertFalse(result["passed"])
+        self.assertEqual({item["finding"]["vulnerability_id"] for item in result["blockers"]},
+                         {"CVE-2026-82560", "CVE-2026-9538"})
+
+    def test_final_module_observation_bounds_links_and_preserves_hardlink_inode(self):
+        path = "/usr/share/perl5/Pod/Text.pm"
+        chain = [(f"opt/link-{index}", "symlink", f"/opt/link-{index + 1}")
+                 for index in range(17)]
+        chain += [("opt/link-17", "file", b"synthetic"),
+                  ("usr/share/perl5/Pod/Text.pm", "symlink", "/opt/link-0")]
+        self.assertEqual(self.final_module_status([chain])[path], "indeterminate")
+        self.assertEqual(self.final_module_status([[
+            ("opt/original", "file", b"synthetic"),
+            ("usr/share/perl5/Pod/Text.pm", "hardlink", "opt/original"),
+        ], [("opt/.wh.original", "file", b"")]])[path], "present")
+        self.assertEqual(self.final_module_status([[
+            ("opt/modules/Text.pm", "file", b"synthetic"),
+            ("usr/share/perl5/Pod", "symlink", "/opt/modules"),
+            ("usr/share/perl5/Pod/Text.pm", "file", b"ambiguous"),
+        ]])[path], "indeterminate")
+        invalid_chain = self.final_module_status([[
+            ("usr/share/perl5/Pod/Text.pm", "hardlink", "opt/missing"),
+            ("usr/share/perl5/Archive/Tar.pm", "hardlink",
+             "usr/share/perl5/Pod/Text.pm"),
+        ]])
+        self.assertEqual(invalid_chain[path], "indeterminate")
+        self.assertEqual(invalid_chain["/usr/share/perl5/Archive/Tar.pm"], "indeterminate")
+        valid_chain = self.final_module_status([[
+            ("opt/original", "file", b"synthetic"),
+            ("usr/share/perl5/Pod/Text.pm", "hardlink", "opt/original"),
+            ("usr/share/perl5/Archive/Tar.pm", "hardlink",
+             "usr/share/perl5/Pod/Text.pm"),
+        ], [("opt/.wh.original", "file", b"")]])
+        self.assertEqual(valid_chain[path], "present")
+        self.assertEqual(valid_chain["/usr/share/perl5/Archive/Tar.pm"], "present")
+
     def test_archive_layer_manifest_duplicates_paths_and_layer_links_are_refused(self):
         archive = self.repo / "unsafe-outer.tar"
         layer = io.BytesIO()
@@ -521,6 +640,10 @@ class ImageScanPolicyTests(TestCase):
         self.assertTrue(result["passed"])
         self.assertEqual(result["config_id"], self.config_id)
         self.assertEqual(result["input_sha256"]["archive"], gate.hash_file(archive))
+        diagnostic = result["targeted_module_final_observations"]
+        self.assertEqual(diagnostic["schema"], "pamolive.exact-image-module-paths/2")
+        self.assertFalse(diagnostic["runtime_absence_proven"])
+        self.assertFalse(diagnostic["authorizes_exception"])
         scanner.write_bytes(b"tampered synthetic release")
         changed = list(args)
         changed[changed.index("--output") + 1] = str(self.repo / "rejected.json")
