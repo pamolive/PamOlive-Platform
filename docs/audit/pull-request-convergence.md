@@ -35,6 +35,19 @@ Parmi les **39 PR #80–#103 et #105–#119**, toutes en brouillon au relevé, d
 
 Ce classement porte sur l'ascendance et les diffs inspectés, pas sur une preuve de remplacement de toutes les fonctionnalités. Aucun des 95 dossiers ouverts ne doit être fermé pour seul motif d'ancienneté, de titre semblable ou de nombre de PR.
 
+## Examen de contenu des PR #25 et #26 — 6 décembre 2026
+
+Ces deux branches divergent de #119 depuis `main 3532232`, sans migration
+Django. #25 ajoute des checkpoints bornés au diagnostic Expat natif, absents
+du candidat ; son job spécialisé `capture` est `REFUSED_OR_UNKNOWN` et
+PostgreSQL est rouge. **Reporter** ce diagnostic de laboratoire jusqu'à
+résolution et qualification, sans l'importer comme contrôle produit. #26
+ajoute un workflow isolé de mesure des métadonnées publiques du runner, épinglé
+sur `main 3532232` ; son job `observe` est vert mais PostgreSQL rouge. **Le
+conserver comme mesure de laboratoire** ; une réutilisation sur #119 exige
+une nouvelle révision source et des empreintes revues. Aucun des deux ne
+qualifie le candidat.
+
 ## Examen de contenu des PR #27 à #33 — 6 décembre 2026
 
 Les sept têtes divergent de `main` et de #119 ; leurs commits ne sont pas
@@ -224,8 +237,8 @@ diverge de #102 : aucune inclusion par titre ne doit être présumée.
 | #102 | Instrumentation des wheels dans l'image : **corriger/rebaser** en préservant les preuves propres à #101. |
 | #103 | Code de retrait de mandat `sessions.py`, `views.py` et `config/urls.py` identique octet pour octet à #119, mais test navigateur distinct et job portail rouge : **redondance partielle conditionnelle** après comparaison/portage du test et intégration du candidat. |
 
-Le classement de #27 à #103 ne clôt aucune PR. Les PR #25–#26 et les
-incréments #105–#119 doivent encore être confrontés au résultat final et aux
+Le classement de #25 à #103 ne clôt aucune PR. Les incréments #105–#119
+doivent encore être confrontés au résultat final et aux
 preuves du merge exact avec `main` ; #104 reste différée à la demande du
 propriétaire.
 
