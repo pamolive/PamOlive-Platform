@@ -340,6 +340,11 @@ class SynologyPreparationTests(TestCase):
             ("PYTHONUSERBASE", "/tmp"),
             ("PYTHONUNKNOWN", "synthetic"),
             ("GLIBC_TUNABLES", "synthetic"),
+            ("SASL_PATH", "/tmp/synthetic-plugins"),
+            ("SASL_CONF_PATH", ""),
+            ("SASL_CONFDIR", "/tmp/synthetic-conf"),
+            ("SASL_PLUGINDIR", "/tmp/synthetic-plugins"),
+            ("SASL_DBNAME", "/tmp/synthetic-db"),
         ):
             plan = copy.deepcopy(self.plan)
             plan["services"]["web"]["environment"][name] = value
@@ -470,7 +475,9 @@ class PureRuntimeProfileTests(TestCase):
             ],
         }
         validate_image_runtime(config)
-        for name in ("LD_FUTURE_FLAG", "PYTHONINSPECT", "XDG_UNKNOWN", "FONTCONFIG_UNKNOWN"):
+        for name in ("LD_FUTURE_FLAG", "PYTHONINSPECT", "XDG_UNKNOWN", "FONTCONFIG_UNKNOWN",
+                     "SASL_PATH", "SASL_CONF_PATH", "SASL_CONFDIR", "SASL_PLUGINDIR",
+                     "SASL_DBNAME"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 validate_image_runtime({**config, "Env": config["Env"] + [name + "=synthetic"]})
         for path in ("/tmp:/usr/bin", "/usr/local/bin::/usr/bin", "/usr/local/bin:."):

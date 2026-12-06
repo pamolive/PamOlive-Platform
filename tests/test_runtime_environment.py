@@ -218,12 +218,19 @@ class RuntimeEnvironmentTests(TestCase):
             "PYTHON_FUTURE_SWITCH",
             "GLIBC_TUNABLES",
             "GIO_EXTRA_MODULES",
+            "SASL_PATH",
+            "SASL_CONF_PATH",
+            "SASL_CONFDIR",
+            "SASL_PLUGINDIR",
+            "SASL_DBNAME",
         ):
             with self.subTest(name=name), self.assertRaises(SystemExit):
                 application_environment({name: "/tmp/synthetic"})
 
     def test_unknown_loader_names_are_refused_even_when_empty(self):
-        for name in ("LD_UNKNOWN", "PYTHONUNKNOWN", "LD_PRELOAD"):
+        for name in ("LD_UNKNOWN", "PYTHONUNKNOWN", "LD_PRELOAD",
+                     "SASL_PATH", "SASL_CONF_PATH", "SASL_CONFDIR",
+                     "SASL_PLUGINDIR", "SASL_DBNAME"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 validate_launch_environment({name: ""})
         for environment in ({"PYTHONUNBUFFERED": "0"}, {"PYTHONDONTWRITEBYTECODE": "0"}):
@@ -277,6 +284,8 @@ class RuntimeEnvironmentTests(TestCase):
             ("DISPLAY", ""),
             ("FONTCONFIG_FILE", "/tmp/f"),
             ("LD_PRELOAD", ""),
+            ("SASL_PATH", ""),
+            ("SASL_PLUGINDIR", "/tmp/synthetic"),
             ("XDG_CONFIG_HOME", "/tmp"),
             ("LC_TIME", "C.UTF-8"),
         ):
