@@ -348,6 +348,7 @@ class P1GBrowserScimMover(P1GBrowserSCIM):
         )
         self.goto(pages[0], "access-contract-detail", self.new_intent.pk)
         self.visible(pages[0], "add_membership")
+        self.phase("SCIM_mover_cross_tenant_browser_POST_refused")
         _, foreign_page = self.login(browser, self.admin, self.other)
         response = foreign_page.goto(
             self.origin + reverse("mover-detail", args=[self.new_proposal.pk])
@@ -369,11 +370,28 @@ class P1GBrowserScimMover(P1GBrowserSCIM):
                 {"decision": "approve", "comment": "foreign access vote"},
             ),
         ):
-            denied = foreign_page.context.request.post(
-                self.origin + route,
-                form=fields,
-                headers={"X-CSRFToken": csrf, "Referer": self.origin + route},
-            )
+            with foreign_page.expect_navigation(
+                wait_until="domcontentloaded", timeout=15000
+            ) as navigation:
+                foreign_page.evaluate(
+                    """({action, fields, csrf}) => {
+                      const form = document.createElement('form');
+                      form.method = 'POST';
+                      form.action = action;
+                      for (const [name, value] of Object.entries({
+                        ...fields, csrfmiddlewaretoken: csrf
+                      })) {
+                        const input = document.createElement('input');
+                        input.name = name;
+                        input.value = value;
+                        form.appendChild(input);
+                      }
+                      document.body.appendChild(form);
+                      form.submit();
+                    }""",
+                    {"action": self.origin + route, "fields": fields, "csrf": csrf},
+                )
+            denied = navigation.value
             self.assertEqual(denied.status, 404)
         self.assertEqual(
             self.db(lambda: ExternalChange.unscoped.filter(organization=self.other).count()), 0
