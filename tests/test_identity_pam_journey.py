@@ -493,6 +493,43 @@ class IdentityPamJourneyTests(TestCase):
         self.assertEqual(len(contract["approval_decisions"]["items"]), 2)
         return contract
 
+    def test_malformed_pam_vote_does_not_consume_action_proof_or_create_decision(self):
+        intent = self._request()
+        reviewer, browser = self.reviewers[0]
+        path = reverse("intent-decide", args=[intent.pk])
+        ceremony = self._begin(
+            browser,
+            path,
+            {"decision": "approve", "comment": "Synthetic signed scope review"},
+        )
+        finished = self._finish(browser, ceremony)
+        self.assertEqual(finished.status_code, 200)
+        verified = finished.json()
+        for value in ("unknown", ["approve", "deny"]):
+            with self.subTest(value=value):
+                response = self._post(
+                    browser,
+                    path,
+                    {
+                        "decision": value,
+                        "comment": "Synthetic signed scope review",
+                        "_pam_trust_proof": verified["proof"],
+                    },
+                )
+                self.assertEqual(response.status_code, 400)
+                intent.refresh_from_db()
+                self.assertEqual(intent.status, "pending")
+                self.assertFalse(intent.decisions.exists())
+                self.assertIsNone(
+                    PAMTrustAuthorization.unscoped.get(pk=verified["authorization"]).consumed_at
+                )
+        response = self._resume(browser, verified)
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNotNone(
+            PAMTrustAuthorization.unscoped.get(pk=verified["authorization"]).consumed_at
+        )
+        self.assertTrue(intent.decisions.filter(reviewer=reviewer, approved=True).exists())
+
     def test_identity360_signed_request_votes_ticket_stop_and_audit(self):
         entry = self._entry()
         rejected = self.browser.post(entry, self._fields(), secure=True)

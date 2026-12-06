@@ -3,8 +3,10 @@
 import json
 import time
 from datetime import timedelta
+from unittest.mock import patch
 
 import pyotp
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -13,7 +15,12 @@ from django.utils import timezone
 from platform_core.access_contract import build_access_contract
 from platform_core.audit import verify_chain
 from platform_core.authorization import recent_authentication
-from platform_core.models import AccountSecurity, ModuleActivation, OrganizationMembership
+from platform_core.models import (
+    AccountSecurity,
+    AuditEvent,
+    ModuleActivation,
+    OrganizationMembership,
+)
 from platform_core.security import cipher, verify_mfa
 from platform_core.services import install_module
 from platform_core.tenancy import organization_context
@@ -21,10 +28,12 @@ from platform_modules.access.evidence import verify_evaluation
 from platform_modules.access.models import AccessIntent
 from platform_modules.access.provenance import verify_provenance_receipt
 from platform_modules.access.services import create_record, ingest_event
+from platform_modules.approvals.models import ApprovalDecision
 from platform_modules.approvals.services import decide
 from platform_modules.connectors.models import ExternalChange
 from platform_modules.connectors.outbound import configure_connector, process_changes, retry_change
 from platform_modules.connectors.services import create_source
+from platform_modules.governance.services import publish_policy
 from platform_modules.identity.identity360 import build_identity360
 from platform_modules.identity.models import Grant
 from platform_modules.identity.services import revoke_grant
@@ -72,6 +81,108 @@ class IdentityJourneyContractTests(ScimCreationFixture, TestCase):
                 approved=True,
                 comment="Independent synthetic reviewer decision",
             )
+
+    def test_unknown_vote_value_cannot_silently_deny_pending_intent(self):
+        intent = self.request_access()
+        self.client.force_login(self.reviewer)
+        session = self.client.session
+        session["organization_id"] = str(self.org.pk)
+        session["mfa_verified_at"] = time.time()
+        session.save()
+        before = AuditEvent.objects.filter(
+            organization=self.org, action="approvals.intent.decided.v1"
+        ).count()
+
+        for fields in (
+            {"decision": "garbage"},
+            {"decision": ""},
+            {},
+            {"decision": ["approve", "deny"]},
+        ):
+            with self.subTest(fields=fields):
+                response = self.client.post(
+                    reverse("intent-decide", args=[intent.pk]),
+                    {"comment": "Synthetic malformed decision", **fields},
+                )
+                intent.refresh_from_db()
+                self.assertEqual(intent.status, "pending")
+                self.assertEqual(response.status_code, 400)
+        self.assertFalse(ApprovalDecision.objects.filter(intent=intent).exists())
+        self.assertIsNone(intent.provisioned_grant_id)
+        self.assertFalse(Grant.objects.filter(organization=self.org).exists())
+        self.assertFalse(ExternalChange.objects.filter(account=intent.account).exists())
+        self.assertEqual(process_changes(self.org), 0)
+        self.assertEqual(self.server.state["effects"], 0)
+        self.assertEqual(
+            AuditEvent.objects.filter(
+                organization=self.org, action="approvals.intent.decided.v1"
+            ).count(),
+            before,
+        )
+
+    def test_explicit_second_vote_denies_without_scim_effect(self):
+        install_module("governance", actor=self.admin, organization=self.org)
+        with self.assurance(self.admin):
+            publish_policy(
+                {
+                    "min_reviewers": 2,
+                    "critical_reviewers": 2,
+                    "require_external_contract": True,
+                    "supplier_sponsor_required": True,
+                },
+                actor=self.admin,
+                organization=self.org,
+            )
+        second = get_user_model().objects.create_user("second-synthetic-reviewer")
+        OrganizationMembership.objects.create(
+            organization=self.org, account=second, role="reviewer"
+        )
+        AccountSecurity.objects.create(
+            account=second,
+            encrypted_secret=cipher().encrypt(pyotp.random_base32().encode()).decode(),
+        )
+        intent = self.request_access()
+
+        for actor, vote, status in (
+            (self.reviewer, "approve", "pending"),
+            (second, "deny", "denied"),
+        ):
+            self.client.force_login(actor)
+            session = self.client.session
+            session["organization_id"] = str(self.org.pk)
+            session["mfa_verified_at"] = time.time()
+            session.save()
+            response = self.client.post(
+                reverse("intent-decide", args=[intent.pk]),
+                {"decision": vote, "comment": "Synthetic independent scope review"},
+            )
+            self.assertEqual(response.status_code, 302)
+            intent.refresh_from_db()
+            self.assertEqual(intent.status, status)
+            self.assertIsNone(intent.provisioned_grant_id)
+            self.assertFalse(ExternalChange.objects.filter(account=intent.account).exists())
+
+        decisions = list(ApprovalDecision.objects.filter(intent=intent).order_by("decided_at"))
+        self.assertEqual([row.approved for row in decisions], [True, False])
+        self.assertEqual({row.reviewer_id for row in decisions}, {self.reviewer.pk, second.pk})
+        contract = self.read(intent)
+        self.assertEqual(contract["intention"]["status"], "denied")
+        self.assertEqual(len(contract["approval_decisions"]["items"]), 2)
+        for section in ("local_grant", "provisioned_right", "confirmed_executions"):
+            self.assertEqual(contract[section]["items"], [])
+        self.assertFalse(Grant.objects.filter(organization=self.org).exists())
+        with patch("platform_modules.connectors.scim.socket.create_connection") as connect:
+            self.assertEqual(process_changes(self.org), 0)
+        connect.assert_not_called()
+        self.assertEqual(self.server.state["effects"], 0)
+        self.assertEqual(self.server.state["members"], set())
+        self.assertEqual(
+            AuditEvent.objects.filter(
+                organization=self.org, action="approvals.intent.decided.v1"
+            ).count(),
+            2,
+        )
+        self.assertTrue(verify_chain(self.org))
 
     def read(self, intent):
         return build_access_contract(intent.pk, actor=self.operator, organization=self.org)

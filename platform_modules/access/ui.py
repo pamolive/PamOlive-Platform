@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, connection, transaction
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -546,12 +546,16 @@ def approvals_home(request):
 @require_POST
 def decision(request, object_id):
     get_object_or_404(AccessIntent.objects, pk=object_id)
+    votes = request.POST.getlist("decision")
+    if len(votes) != 1 or votes[0] not in {"approve", "deny"}:
+        return HttpResponseBadRequest("Décision invalide.")
+    vote = votes[0]
     try:
         decide(
             object_id,
             actor=request.user,
             organization=request.organization,
-            approved=request.POST.get("decision") == "approve",
+            approved=vote == "approve",
             comment=request.POST.get("comment", ""),
         )
         messages.success(request, "Décision enregistrée.")
