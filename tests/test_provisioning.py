@@ -1,5 +1,6 @@
 import ipaddress
 import json
+import socket
 import ssl
 import tempfile
 import threading
@@ -124,7 +125,16 @@ class ScimHandler(BaseHTTPRequestHandler):
                 state["active"] = operation["value"]
             elif self.path.endswith("/Groups/group-1"):
                 if operation["op"] == "add":
-                    state["members"].add(operation["value"][0]["value"])
+                    member = operation["value"][0]["value"]
+                    if state.pop("hold_next_add", False):
+                        state.setdefault("pending_adds", []).append(member)
+                        # The peer accepted work, but the response is lost
+                        # before the caller can learn the outcome. The pending
+                        # write may be applied after a later negative read.
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                        self.connection.close()
+                        return
+                    state["members"].add(member)
                 else:
                     value = json.loads(operation["path"].split(" eq ", 1)[1][:-1])
                     state["members"].discard(value)
@@ -387,15 +397,16 @@ class ProvisioningTests(TestCase):
         previous = move("old-retry", "Support")
         approve(previous)
         addition = ExternalChange.objects.get(kind="add_membership")
-        self.server.state.update(patch_attempts=0, fail_group_read_after_patch=True)
+        self.server.state.update(patch_attempts=0, hold_next_add=True, pending_adds=[])
         self.assertEqual(process_changes(self.org, limit=1), 1)
         addition.refresh_from_db()
         self.assertEqual(addition.status, "retry")
-        self.assertTrue(addition.proofs.filter(code="remote_http_503").exists())
+        self.assertTrue(addition.proofs.filter(code="network_error").exists())
         self.assertTrue(addition.proofs.filter(code="remote_effect_unresolved").exists())
-        self.assertFalse(addition.proofs.get(code="remote_http_503").confirmed)
+        self.assertFalse(addition.proofs.get(code="network_error").confirmed)
         self.assertEqual(self.server.state["patch_attempts"], 1)
-        self.assertEqual(self.server.state["members"], {"user-1"})
+        self.assertEqual(self.server.state["members"], set())
+        self.assertEqual(self.server.state["pending_adds"], ["user-1"])
 
         replacement = move("new-retry", "Operations")
         self.assertEqual(process_changes(self.org, limit=1), 1)
@@ -411,7 +422,16 @@ class ProvisioningTests(TestCase):
         )
         with self.assertRaisesMessage(ValidationError, "ancien retrait SCIM"):
             approve(replacement)
-        self.assertEqual(self.server.state["patch_attempts"], 2)
+        self.assertEqual(self.server.state["patch_attempts"], 1)
+        # The peer applies the already accepted old PATCH after its negative
+        # read-back. The local authorization remains blocked despite that read.
+        self.server.state["members"].add(self.server.state["pending_adds"].pop())
+        self.server.state["effects"] += 1
+        self.assertEqual(self.server.state["members"], {"user-1"})
+        self.assertFalse(withdrawals_ready(self.identity.pk))
+        with self.assertRaisesMessage(ValidationError, "ancien retrait SCIM"):
+            approve(replacement)
+        self.assertEqual(self.server.state["pending_adds"], [])
         self.assertFalse(ExternalChange.unscoped.filter(organization=self.other).exists())
         self.assertTrue(verify_chain(self.org))
 
