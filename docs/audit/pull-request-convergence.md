@@ -56,6 +56,35 @@ Les sept PR sont signalées `UNSTABLE` par GitHub au relevé. Les statuts
 « redondance conditionnelle » ne justifient aucune fermeture maintenant ; le
 contenu doit encore être comparé à l'arbre final fusionné.
 
+## Examen de contenu des PR #34 à #43 — 6 décembre 2026
+
+Ces dix têtes divergent de #119 à partir de `main 3532232`. Aucune ne crée de
+migration Django numérotée, mais #34–#40/#43 touchent les preuves et la
+restauration du témoin PostgreSQL séparé. Les branches #34→#35→#36→#37→#38→
+#39→#40→#43 forment une chaîne d'ascendance ; elle doit être revue comme un
+cumul et non comme huit changements interchangeables. #34 part de #32 avant
+son dernier commit, donc un rebase explicite est requis. Les jobs PostgreSQL
+historiques de ces PR sont rouges ; #43 a une sécurité verte, sans validation
+globale.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #34 | Témoin W1 mTLS et deux PostgreSQL : **reporter** ; jalon inclus dans #43 mais base #32 incomplète. |
+| #35 | Fence miroir et révocation Vault : **reporter** ; vérifier le cumul avant tout remplacement par #43. |
+| #36 | Lecture des reçus historiques via codec, HTTP, registre et service : **reporter**. |
+| #37 | Redémarrage fermé en lecture seule du témoin : **reporter**. |
+| #38 | Restauration logique PostgreSQL : **reporter** ; requalifier les reçus historiques. |
+| #39 | Reprise après arrêt du cluster : **reporter** ; vérifier l'ordre des checkpoints. |
+| #40 | PITR/WAL sur point nommé : **reporter** ; vérifier reprise et compatibilité WAL. |
+| #43 | Archive d'audit après PITR : **reporter et rebaser après #32**, puis qualifier la chaîne entière avec ses tests et preuves. |
+| #41 | Laboratoire de quatorze paquets Debian 13.8 Kerberos/glibc, sans Dockerfile produit : **reporter comme preuve candidate** ; #41 est ancêtre de #42. |
+| #42 | Modifie Dockerfile, contexte, SBOM et CI pour paquets Debian officiels : **corriger/rebaser sur #119**, puis reconstruire et scanner l'image exacte. Sa recette Kerberos diffère de celle déjà présente dans #119 ; vérifier provenance et ABI avant intégration. |
+
+Le fait qu'une PR antérieure soit ancêtre de #43 ou de #42 ne vaut ni équivalence
+avec #119 ni autorisation de la fermer. #42 pourrait traiter des findings de
+l'image, mais ses checks PostgreSQL/image sont rouges et le remplacement de la
+recette Kerberos doit être comparé au mécanisme officiel actuellement utilisé.
+
 ## Décision de convergence
 
 1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
