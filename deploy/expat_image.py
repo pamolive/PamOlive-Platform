@@ -22,6 +22,9 @@ PATHS = [
         "source-rebuild.json",
         "snapshot.json",
         "runtime-product/RUNTIME.json",
+        "source-audit.json",
+        "sanitizer.json",
+        "qualification.json",
     )
 ]
 PATHS.append("/var/lib/dpkg/status")
@@ -128,6 +131,16 @@ LOCAL_BACKPORT_PROOF = {
     "product_qualified": False,
     "operational_go": False,
 }
+SOURCE_AUDIT_HASHES = {
+    "lib/xmlparse.c": "9443794afe78dfab5cccf27e803b30359a55dbf9eaadbd54297522b72356833c",
+    "Changes": "b200119004e21b89102f35b551bcdd26a479d0b882c98435e6b53e08ca75dd39",
+    "tests/acc_tests.c": "b14268ec3f20b830742b66ee0144dd9264f70de5371de651ab34346f24a80c1b",
+    "tests/alloc_tests.c": "0ae93e47a57c670beec81b899108a2691f0a46af74a389762c41aff53ddfa8b9",
+}
+PYTHON_CASES = [
+    "utf8", "latin1", "charrefs", "quadratic", "attributes", "entities", "external",
+    "capsule-first", "capsule-last",
+]
 
 
 def check_source_rebuild(value):
@@ -150,6 +163,47 @@ def check_source_rebuild(value):
         "expat_local_rebuild_packages",
     )
     gate.require(value.get("fixed4_admitted") is False, "expat_local_rebuild_authority")
+
+
+def check_embedded_receipts(source_audit, sanitizer, qualification, source_rebuild, runtime):
+    """Validate bounded DATA receipts, not source-to-binary or CVE admission."""
+    gate.require(gate.canonical(source_audit) == gate.canonical({
+        "local_backports": LOCAL_BACKPORT_PROOF,
+        "equal_source_hashes": SOURCE_AUDIT_HASHES,
+        "overflow_checks": "source only; no huge trigger executed",
+        "crypto_or_runtime_proved": False,
+    }), "expat_source_audit_receipt")
+    gate.require(gate.canonical(sanitizer) == gate.canonical({
+        "schema": "pamolive.expat-sanitizer/2",
+        "local_backports": LOCAL_BACKPORT_PROOF,
+        "test_only_source_delta": "two actual-local size_t static assertions",
+        "UBSan": True,
+        "full_huge_attribute_trigger_executed": False,
+        "installed_in_runtime": False,
+        "fixed4_admitted": False,
+    }), "expat_sanitizer_receipt")
+    gate.require(gate.canonical(qualification) == gate.canonical({
+        "native_fixture": True,
+        "wide_exported_C_regression": True,
+        "wide_CXX_exported_ABI_smoke": True,
+        "full_CXX_suite_claimed": False,
+        "python_cases": PYTHON_CASES,
+        "cpython_stdlib": ["test_pyexpat", "test_xml_etree", "test_xml_etree_c"],
+        "fixed4_admitted": False,
+        "remaining": [
+            "full upstream narrow/wide logs",
+            "ABI comparison",
+            "UBSan source build on bounded attribute corpus",
+            "exact-image inventory/new scan and consumers",
+        ],
+    }), "expat_qualification_receipt")
+    gate.require(runtime.get("cases") == PYTHON_CASES and
+                 source_rebuild.get("local_backports") == source_audit["local_backports"] ==
+                 sanitizer["local_backports"] and
+                 source_rebuild.get("tests") == ["build/check", "buildw/tests/check"] and
+                 source_rebuild.get("full_CXX_suite_claimed") is False and
+                 source_rebuild.get("local_build_attestation") is False,
+                 "expat_receipt_lineage")
 
 
 def identity(info):
@@ -182,7 +236,11 @@ def examine(archive, expected_image_id):
         facts = gate.archive_facts(
             None, [{"kind": "elf_set"}], read_paths=PATHS, archive_stream=stream
         )
+        gate.require(all(name in facts.captured for name in PATHS), "expat_receipt_missing")
         data = {name: gate.json_bytes(facts.captured[name]) for name in PATHS[:-1]}
+        for name in PATHS[6:9]:
+            expected = (json.dumps(data[name], sort_keys=True, indent=2) + "\n").encode()
+            gate.require(facts.captured[name] == expected, "expat_receipt_encoding")
         check_package(facts.captured[PATHS[-1]])
         old, active = data[PATHS[0]], data[PATHS[1]]
         gate.require(set(old) == set(active) == KEYS, "expat_ABI_closure")
@@ -240,6 +298,9 @@ def examine(archive, expected_image_id):
             "expat_runtime_receipt",
         )
         check_source_rebuild(data[PATHS[3]])
+        check_embedded_receipts(
+            data[PATHS[6]], data[PATHS[7]], data[PATHS[8]], data[PATHS[3]], runtime
+        )
         snapshot = data[PATHS[4]]
         gate.require(
             snapshot["metadata_equal"] is True and snapshot["base_origin_attested"] is False,
@@ -271,6 +332,10 @@ def examine(archive, expected_image_id):
         "python_build": build,
         "snapshot": snapshot,
         "runtime": runtime,
+        "embedded_receipts_sha256": {
+            name.removeprefix(PREFIX): hashlib.sha256(facts.captured[name]).hexdigest()
+            for name in PATHS[6:9]
+        },
         "native_report_metadata_attested": False,
         "fixed4_admitted": False,
         "product_qualified": False,

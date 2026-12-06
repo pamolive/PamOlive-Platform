@@ -44,7 +44,7 @@ def tar_bytes(files):
     return out.getvalue()
 
 
-def fixture(extra_layers=(), mutate=None):
+def fixture(extra_layers=(), mutate=None, mutate_files=None):
     active, before, files = {}, {}, {}
     for key in expat.KEYS:
         alias = expat.MODULES.get(key, "/usr/lib/x86_64-linux-gnu/" + key)
@@ -67,6 +67,9 @@ def fixture(extra_layers=(), mutate=None):
         "schema": "pamolive.expat-source-rebuild/2",
         "local_backports": copy.deepcopy(expat.LOCAL_BACKPORT_PROOF),
         "fixed4_admitted": False,
+        "tests": ["build/check", "buildw/tests/check"],
+        "full_CXX_suite_claimed": False,
+        "local_build_attestation": False,
         "packages": [
             {
                 "package": name,
@@ -86,17 +89,53 @@ def fixture(extra_layers=(), mutate=None):
         expat.PATHS[5]: {
             "schema": "pamolive.expat-runtime/2",
             "package_version": "2.10.0-1+pamolive2",
+            "cases": list(expat.PYTHON_CASES),
             "fixed4_admitted": False,
+        },
+        expat.PATHS[6]: {
+            "local_backports": copy.deepcopy(expat.LOCAL_BACKPORT_PROOF),
+            "equal_source_hashes": dict(expat.SOURCE_AUDIT_HASHES),
+            "overflow_checks": "source only; no huge trigger executed",
+            "crypto_or_runtime_proved": False,
+        },
+        expat.PATHS[7]: {
+            "schema": "pamolive.expat-sanitizer/2",
+            "local_backports": copy.deepcopy(expat.LOCAL_BACKPORT_PROOF),
+            "test_only_source_delta": "two actual-local size_t static assertions",
+            "UBSan": True,
+            "full_huge_attribute_trigger_executed": False,
+            "installed_in_runtime": False,
+            "fixed4_admitted": False,
+        },
+        expat.PATHS[8]: {
+            "native_fixture": True,
+            "wide_exported_C_regression": True,
+            "wide_CXX_exported_ABI_smoke": True,
+            "full_CXX_suite_claimed": False,
+            "python_cases": list(expat.PYTHON_CASES),
+            "cpython_stdlib": ["test_pyexpat", "test_xml_etree", "test_xml_etree_c"],
+            "fixed4_admitted": False,
+            "remaining": [
+                "full upstream narrow/wide logs",
+                "ABI comparison",
+                "UBSan source build on bounded attribute corpus",
+                "exact-image inventory/new scan and consumers",
+            ],
         },
     }
     if mutate:
         mutate(proof, files)
     for name, value in proof.items():
-        files[name] = json.dumps(value).encode()
+        files[name] = (
+            (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
+            if name in expat.PATHS[6:9] else json.dumps(value).encode()
+        )
     files[expat.PATHS[-1]] = (
         b"Package: libexpat1\nStatus: install ok installed\n"
         b"Architecture: amd64\nVersion: 2.10.0-1+pamolive2\n\n"
     )
+    if mutate_files:
+        mutate_files(files)
     layers = [*extra_layers, tar_bytes(files)]
     config = {
         "os": "linux",
@@ -230,8 +269,64 @@ class ExpatProductTests(unittest.TestCase):
         self.assertEqual(result["archive_sha256"], digest(raw))
         self.assertEqual(result["image_id"], image_id)
         self.assertEqual(len(result["old_ELF_hashes_absent_all_layers"]), 4)
+        self.assertEqual(set(result["embedded_receipts_sha256"]), {
+            "source-audit.json", "sanitizer.json", "qualification.json"
+        })
         self.assertFalse(result["fixed4_admitted"])
         self.assertFalse(result["product_qualified"])
+
+    def test_embedded_receipts_missing_or_mutated_refuse(self):
+        mutations = (
+            (lambda proof, _: proof.pop(expat.PATHS[6]), "expat_receipt_missing"),
+            (lambda proof, _: proof.pop(expat.PATHS[7]), "expat_receipt_missing"),
+            (lambda proof, _: proof.pop(expat.PATHS[8]), "expat_receipt_missing"),
+            (lambda proof, _: proof[expat.PATHS[6]]["equal_source_hashes"].update(
+                {"Changes": "0" * 64}), "expat_source_audit_receipt"),
+            (lambda proof, _: proof[expat.PATHS[6]].update(crypto_or_runtime_proved=0),
+                "expat_source_audit_receipt"),
+            (lambda proof, _: proof[expat.PATHS[7]].update(UBSan=False),
+                "expat_sanitizer_receipt"),
+            (lambda proof, _: proof[expat.PATHS[7]].update(UBSan=1),
+                "expat_sanitizer_receipt"),
+            (lambda proof, _: proof[expat.PATHS[8]].update(native_fixture=False),
+                "expat_qualification_receipt"),
+            (lambda proof, _: proof[expat.PATHS[8]].update(native_fixture=1),
+                "expat_qualification_receipt"),
+            (lambda proof, _: proof[expat.PATHS[5]].update(cases=[]),
+                "expat_receipt_lineage"),
+        )
+        for mutate, error in mutations:
+            with self.subTest(error=error, mutate=mutate):
+                raw, image_id = fixture(mutate=mutate)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.examine(raw, image_id)
+
+    def test_embedded_receipt_byte_mutation_refuses(self):
+        for name in expat.PATHS[6:9]:
+            with self.subTest(name=name):
+                raw, image_id = fixture(mutate_files=lambda files: files.update({
+                    name: files[name].replace(b"  ", b" ")
+                }))
+                with self.assertRaisesRegex(ValueError, "expat_receipt_encoding"):
+                    self.examine(raw, image_id)
+
+    def test_replaced_dso_and_competing_alias_refuse_with_receipts_intact(self):
+        changes = (
+            (lambda _, files: files.update({
+                "/usr/lib/x86_64-linux-gnu/libexpat.so.1.13.1": elf(b"replaced")
+            }), "expat_active_bytes"),
+            (lambda _, files: files.update({
+                "/usr/lib/x86_64-linux-gnu/libexpat.so.1": ("symlink", "other.so")
+            }), "expat_provider_alias"),
+            (lambda _, files: files.update({
+                "/opt/alternate/libexpat.so.1.13.1": elf(b"competing")
+            }), "expat_other_physical_provider"),
+        )
+        for mutate, error in changes:
+            with self.subTest(error=error, mutate=mutate):
+                raw, image_id = fixture(mutate=mutate)
+                with self.assertRaisesRegex(ValueError, error):
+                    self.examine(raw, image_id)
 
     def test_old_hidden_ELF_refuses_before_logical_overwrite(self):
         hidden = tar_bytes({expat.MODULES["pyexpat"]: elf(b"old-pyexpat")})
