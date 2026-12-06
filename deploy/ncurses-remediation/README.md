@@ -36,6 +36,13 @@ on `llvm-symbolizer`, which is absent from the confined builder. It rejects
 timeouts, a missing summary, a different object or line, and writes within the
 buffer. The patched binary must exit successfully without any ASan report.
 
+Source preparation uses `umask 077`. Debian's signed `debian/rules` invokes
+`chmod -x` without an explicit user class while packaging examples; GNU chmod
+applies the process umask to that form. The package build alone runs under
+`umask 022` inside a work directory created as mode 0700, so that Debian's
+packaging command can remove all executable bits without widening access to
+the public signed inputs or to the runner workspace.
+
 For a disposable Debian trixie builder, first obtain the six pinned files
 listed in `deploy.ncurses_remediation.MATERIALS` from the Debian and upstream
 archives, and provide trusted keyrings. Install standard ncurses build

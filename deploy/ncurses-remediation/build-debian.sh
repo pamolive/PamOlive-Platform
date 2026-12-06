@@ -72,7 +72,10 @@ entry = b"""ncurses (6.5+20250216-2+pamolive1) trixie; urgency=medium
 changelog.write_bytes(entry + original)
 PY
 
-(cd "$source_dir" && DEB_BUILD_OPTIONS=parallel=2 DEB_BUILD_PROFILES= dpkg-buildpackage -B -us -uc)
+# Debian rules uses `chmod -x` without an explicit user class for examples.
+# GNU chmod consults the umask in that form. Keep private preparation at 077,
+# then use the normal package-build mask only inside the 0700 work directory.
+(cd "$source_dir" && umask 022 && DEB_BUILD_OPTIONS=parallel=2 DEB_BUILD_PROFILES= dpkg-buildpackage -B -us -uc)
 candidate="$workdir/ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb"
 test -f "$candidate" && test ! -L "$candidate" || {
     echo "expected ncurses-bin candidate missing or linked" >&2; exit 1;
