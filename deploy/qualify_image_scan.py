@@ -57,6 +57,7 @@ GCC_SOURCES = {
         "harfbuzz_10.2.0-1+deb13u1.debian.tar.xz":
             "7694792ba03256931cbd068b9100d5bcca1d63496434af3c30b56babddd01d90"}},
 }
+TARGETED_MODULE_SUFFIXES = ("/Pod/Text.pm", "/Archive/Tar.pm")
 
 
 class ScanPolicyError(ValueError):
@@ -589,6 +590,27 @@ def conditions_hold(conditions, facts):
     return True
 
 
+def targeted_module_path_observations(facts):
+    """Record literal TAR member names, not runtime module availability."""
+    require(isinstance(facts, ArchiveFacts), "module_path_archive_facts")
+    return {
+        "schema": "pamolive.exact-image-module-paths/1",
+        "scope": "all_archive_layers_including_later_whiteouts",
+        "symlink_resolution_performed": False,
+        "runtime_absence_proven": False,
+        "authorizes_exception": False,
+        "checks": [
+            {
+                "suffix": suffix,
+                "no_literal_member_with_suffix_in_any_layer": conditions_hold(
+                    [{"kind": "absent_path_suffix", "suffix": suffix}], facts
+                ),
+            }
+            for suffix in TARGETED_MODULE_SUFFIXES
+        ],
+    }
+
+
 def json_bytes(raw, maximum=2 * 1024**2):
     require(isinstance(raw, bytes) and len(raw) <= maximum, "archive_json_budget")
     value = json.loads(raw, object_pairs_hook=pairs)
@@ -1079,13 +1101,17 @@ def main(argv=None):
                          config_id=metadata["image_id"], config_bytes=config, facts=facts,
                          repo=repo, archive=archive)
         result["krb5_official"] = official_krb5
-        require(hash_file(archive) == metadata["archive_sha256"], "archive_changed_during_scan")
+        verified_archive_sha256 = hash_file(archive)
+        require(verified_archive_sha256 == metadata["archive_sha256"],
+                "archive_changed_during_scan")
         result["input_sha256"] = {name: hash_file(path) for name, path in (
-            ("qualified_image", bundle / qualified_image.METADATA), ("archive", archive),
+            ("qualified_image", bundle / qualified_image.METADATA),
             ("os_report", args.os_report), ("compiled_report", args.compiled_report),
             ("positive_report", args.positive_report), ("compiled_sbom", args.compiled_sbom),
             ("positive_fixture", control_path), ("policy", policy_path),
             ("scanner_pin", tool_path))}
+        result["input_sha256"]["archive"] = verified_archive_sha256
+        result["targeted_module_path_observations"] = targeted_module_path_observations(facts)
         result["source_targets"] = {"compiled": compiled_target, "positive": positive_target,
                                     "binding": "fixed read-only CI mounts or identical host paths"}
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
