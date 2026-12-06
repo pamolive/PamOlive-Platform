@@ -145,6 +145,19 @@ Elles ne créent aucune autorisation. Le contrat est une lecture non signée et
 ne remplace pas les preuves historiques V7/V8. Une confirmation est un résultat
 enregistré à une date, sans assertion d'inventaire distant actuel.
 
+Dans `intention`, `status` reste l'état enregistré, tandis que
+`approval_window` est un état calculé à `generated_at` : `open` pour une
+demande en attente encore votable, `expired` si sa date de fin est passée,
+`closed` pour une demande déjà décidée ou révoquée. Ce champ de lecture
+additionnel ne modifie ni les décisions historiques ni la garde transactionnelle
+du service d'approbation. Une fenêtre `open` n'est pas une autorisation de voter :
+les rôles, la politique, l'authentification et l'état sont revérifiés sous verrou.
+Le service vérifie aussi l'échéance juste avant d'enregistrer un vote :
+`decided_at` est cet instant d'acceptation, et une cérémonie PAM qui traverse
+l'échéance est annulée avec sa preuve d'action dans la même transaction.
+Le commit de la transaction peut suivre cet instant ; les accès et attributions
+vérifient encore leur propre fenêtre au moment de leur exécution.
+
 Les collections indiquent `availability`, `items` et `truncated` ; une section
 `module_disabled` ne signifie pas qu'aucune activité historique n'existe. La
 projection n'expose ni jeton, ni ciphertext, ni configuration de cible, ni

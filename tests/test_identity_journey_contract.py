@@ -167,6 +167,7 @@ class IdentityJourneyContractTests(ScimCreationFixture, TestCase):
         self.assertEqual({row.reviewer_id for row in decisions}, {self.reviewer.pk, second.pk})
         contract = self.read(intent)
         self.assertEqual(contract["intention"]["status"], "denied")
+        self.assertEqual(contract["intention"]["approval_window"], "closed")
         self.assertEqual(len(contract["approval_decisions"]["items"]), 2)
         for section in ("local_grant", "provisioned_right", "confirmed_executions"):
             self.assertEqual(contract[section]["items"], [])
@@ -181,6 +182,80 @@ class IdentityJourneyContractTests(ScimCreationFixture, TestCase):
                 organization=self.org, action="approvals.intent.decided.v1"
             ).count(),
             2,
+        )
+        self.assertTrue(verify_chain(self.org))
+
+    def test_expired_pending_intent_is_not_offered_for_approval(self):
+        install_module("governance", actor=self.admin, organization=self.org)
+        with self.assurance(self.admin):
+            publish_policy(
+                {
+                    "min_reviewers": 2,
+                    "critical_reviewers": 2,
+                    "require_external_contract": True,
+                    "supplier_sponsor_required": True,
+                },
+                actor=self.admin,
+                organization=self.org,
+            )
+        second = get_user_model().objects.create_user("expired-synthetic-reviewer")
+        OrganizationMembership.objects.create(
+            organization=self.org, account=second, role="reviewer"
+        )
+        AccountSecurity.objects.create(
+            account=second,
+            encrypted_secret=cipher().encrypt(pyotp.random_base32().encode()).decode(),
+        )
+        intent = self.request_access()
+        self.approve(intent)
+        intent.refresh_from_db()
+        self.assertEqual(intent.status, "pending")
+        self.assertEqual(intent.decisions.count(), 1)
+        AccessIntent.objects.filter(pk=intent.pk).update(
+            ends_at=timezone.now() - timedelta(seconds=1)
+        )
+
+        self.client.force_login(second)
+        session = self.client.session
+        session["organization_id"] = str(self.org.pk)
+        session["mfa_verified_at"] = time.time()
+        session.save()
+        page = self.client.get(reverse("approvals-home"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Demande expirée")
+        self.assertNotContains(page, f'action="{reverse("intent-decide", args=[intent.pk])}"')
+        detail = self.client.get(reverse("access-contract-detail", args=[intent.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "Fenêtre d’approbation")
+        self.assertContains(detail, "Expirée")
+        for route in ("api-access-contract", "access-contract-export"):
+            response = self.client.get(reverse(route, args=[intent.pk]))
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["intention"]["status"], "pending")
+            self.assertEqual(response.json()["intention"]["approval_window"], "expired")
+            self.assertEqual(len(response.json()["approval_decisions"]["items"]), 1)
+
+        audit_before = AuditEvent.objects.filter(
+            organization=self.org, action="approvals.intent.decided.v1"
+        ).count()
+        response = self.client.post(
+            reverse("intent-decide", args=[intent.pk]),
+            {"decision": "approve", "comment": "Late synthetic approval"},
+        )
+        self.assertEqual(response.status_code, 302)
+        intent.refresh_from_db()
+        self.assertEqual(intent.status, "pending")
+        self.assertEqual(intent.decisions.count(), 1)
+        self.assertIsNone(intent.provisioned_grant_id)
+        self.assertFalse(Grant.objects.filter(organization=self.org).exists())
+        self.assertFalse(ExternalChange.objects.filter(account=intent.account).exists())
+        self.assertEqual(process_changes(self.org), 0)
+        self.assertEqual(self.server.state["effects"], 0)
+        self.assertEqual(
+            AuditEvent.objects.filter(
+                organization=self.org, action="approvals.intent.decided.v1"
+            ).count(),
+            audit_before,
         )
         self.assertTrue(verify_chain(self.org))
 

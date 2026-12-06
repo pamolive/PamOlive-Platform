@@ -11,6 +11,7 @@ from platform_modules.access.evidence import verify_evaluation
 from platform_modules.access.models import AccessEvaluation, AccessIntent
 from platform_modules.access.provenance_status import verified_origin_status
 from platform_modules.approvals.models import ApprovalDecision
+from platform_modules.approvals.services import approval_window
 from platform_modules.connectors.models import ExecutionEvidence, ExternalChange
 from platform_modules.governance.models import ApprovalPolicyRevision
 from platform_modules.identity.models import Grant
@@ -166,6 +167,7 @@ def build_access_contract(intent_id, *, actor, organization, limit=100):
         intent = AccessIntent.objects.select_related("identity", "account", "resource").get(
             pk=intent_id
         )
+        read_at = timezone.now()
         available = {
             key: module_available(organization, key)
             for key in ("approvals", "governance", "connectors", "pam")
@@ -174,11 +176,12 @@ def build_access_contract(intent_id, *, actor, organization, limit=100):
             "schema": SCHEMA,
             "product_mapping_version": PRODUCT_MAPPING_VERSION,
             "organization_id": str(organization.pk),
-            "generated_at": _time(timezone.now()),
+            "generated_at": _time(read_at),
             "read_only": True,
             "optional_sections": available,
             "intention": {
                 "id": str(intent.pk), "status": intent.status,
+                "approval_window": approval_window(intent, at=read_at),
                 "identity_id": str(intent.identity_id), "account_id": _id(intent.account_id),
                 "resource_id": str(intent.resource_id), "requested_by_id": intent.requested_by_id,
                 "method": intent.method, "fulfillment": intent.fulfillment,

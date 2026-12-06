@@ -530,6 +530,46 @@ class IdentityPamJourneyTests(TestCase):
         )
         self.assertTrue(intent.decisions.filter(reviewer=reviewer, approved=True).exists())
 
+    def test_vote_crossing_expiry_rolls_back_pam_action_proof(self):
+        intent = self._request()
+        reviewer, browser = self.reviewers[0]
+        path = reverse("intent-decide", args=[intent.pk])
+        ceremony = self._begin(
+            browser,
+            path,
+            {"decision": "approve", "comment": "Synthetic deadline crossing"},
+        )
+        finished = self._finish(browser, ceremony)
+        self.assertEqual(finished.status_code, 200)
+        verified = finished.json()
+        with patch(
+            "platform_modules.approvals.services._decision_time",
+            side_effect=[
+                intent.ends_at - timedelta(seconds=1),
+                intent.ends_at + timedelta(seconds=1),
+            ],
+        ) as clock:
+            response = self._resume(browser, verified)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(clock.call_count, 2)
+        self.assertFalse(intent.decisions.exists())
+        self.assertFalse(
+            AuditEvent.objects.filter(
+                organization=self.org, action="approvals.intent.decided.v1"
+            ).exists()
+        )
+        self.assertIsNone(
+            PAMTrustAuthorization.unscoped.get(pk=verified["authorization"]).consumed_at
+        )
+        intent.refresh_from_db()
+        self.assertEqual(intent.status, "pending")
+        response = self._resume(browser, verified)
+        self.assertEqual(response.status_code, 302)
+        self.assertIsNotNone(
+            PAMTrustAuthorization.unscoped.get(pk=verified["authorization"]).consumed_at
+        )
+        self.assertTrue(intent.decisions.filter(reviewer=reviewer, approved=True).exists())
+
     def test_identity360_signed_request_votes_ticket_stop_and_audit(self):
         entry = self._entry()
         rejected = self.browser.post(entry, self._fields(), secure=True)
