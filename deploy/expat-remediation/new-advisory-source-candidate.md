@@ -14,7 +14,7 @@ after the two existing local backports. The local patches apply in this order:
 | Advisory | Upstream PR and merge | Local patch SHA-256 |
 | --- | --- | --- |
 | CVE-2026-137992 | [#1537](https://github.com/libexpat/libexpat/pull/1537), `ae1ada35c87169f48202ac37b007c27c92cc5a61` | `9cd6b667103b698b540f58c4fc06ecbc2f47c8e66060bd3793eeeebc3fc0dd85` |
-| CVE-2026-141595 | [#1535](https://github.com/libexpat/libexpat/pull/1535), `d6febd894fd9e1df62af203d16bd478f7e7e50b4` | `c4a24f8c8357174f2bc0c35be439150880b72be46f81608810fabe9ea933e8e1` |
+| CVE-2026-141595 | [#1535](https://github.com/libexpat/libexpat/pull/1535), `d6febd894fd9e1df62af203d16bd478f7e7e50b4` | `79f199e93e452c0a0f1b550aa4d1d1d79085814258164dc3001c8ec4a11f7412` |
 | CVE-2026-141596 | [#1545](https://github.com/libexpat/libexpat/pull/1545), `c878885fe8fbee8b63ab2d7068be70c83cd7f1b4` | `fb290adc9d38fa50458d5d7b6d15cc499c92d7027bd85d667943dd42ca6c998e` |
 
 The PR diff SHA-256 values and every intermediate source-file preimage and
@@ -32,6 +32,14 @@ unified diffs contained whitespace-only context lines were rendered with zero
 context, with explicit counts in every hunk header; every touched source file
 still requires its exact preimage and postimage hash, and the final source
 bytes are unchanged.
+
+The first native Linux product build found that three upstream tests in #1535
+call `XML_Parse_SINGLE_BYTES`, which is not defined by the Expat 2.10.0 test
+harness. The rebased patch uses the existing `_XML_Parse_SINGLE_BYTES` helper
+for those three calls. That helper retains the `g_chunkSize` streaming matrix,
+including one-byte chunks; the test bodies and registrations remain intact.
+Only the patch hash, `basic_tests.c` postimage and dependent wide-test pins
+change. The source revision alone does not close the native build gate.
 
 The new pure tests check source and patch tampering, order, intermediate
 hashes, LF preservation, and unique registration of the upstream regression

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,6 +73,10 @@ class NewAdvisorySourceCandidateTests(unittest.TestCase):
             with self.subTest(source=name):
                 self.assertNotIn(b"\r\n", body)
         basic = made["expat/tests/basic_tests.c"]
+        patch = candidate.capture_patches()["CVE-2026-141595.patch"]
+        self.assertEqual(patch.count(b"+  if (_XML_Parse_SINGLE_BYTES("), 3)
+        self.assertIsNone(re.search(rb"(?<!_)XML_Parse_SINGLE_BYTES\(", patch))
+        self.assertIsNone(re.search(rb"(?<!_)XML_Parse_SINGLE_BYTES\(", basic))
         self.assertEqual(basic.count(
             b"tcase_add_test(tc_basic, test_many_implied_attributes_many_tags);"), 1)
         misc = made["expat/tests/misc_tests.c"]
@@ -79,6 +84,26 @@ class NewAdvisorySourceCandidateTests(unittest.TestCase):
                      b"test_misc_cdata_entity_suspend_malformed"):
             self.assertEqual(misc.count(b"START_TEST(" + case + b")"), 1)
             self.assertEqual(misc.count(b"tcase_add_test(tc_misc, " + case + b");"), 1)
+
+    def test_debian_210_helper_keeps_single_byte_streaming_semantics(self):
+        candidate.pinned_inputs(test_models.MATERIALS)
+        debian = (test_models.MATERIALS / "expat_2.10.0.orig.tar.gz").read_bytes()
+        upstream = (test_models.MATERIALS / "expat-2.10.0.tar.gz").read_bytes()
+        for name in ("common.c", "common.h", "runtests.c"):
+            path = "tests/" + name
+            exact = source_audit.member(debian, "libexpat-R_2_10_0/expat/" + path)
+            released = source_audit.member(upstream, "expat-2.10.0/" + path)
+            self.assertEqual(exact, released)
+            if name == "common.c":
+                self.assertIn(b"_XML_Parse_SINGLE_BYTES(XML_Parser parser", exact)
+                self.assertIn(b"const int chunksize = g_chunkSize;", exact)
+                self.assertIn(b"for (; len > chunksize; len -= chunksize, s += chunksize)", exact)
+                self.assertIn(b"XML_Parse(parser, s, chunksize, XML_FALSE)", exact)
+                self.assertIn(b"return XML_Parse(parser, s, len, isFinal);", exact)
+            elif name == "common.h":
+                self.assertIn(b"extern enum XML_Status _XML_Parse_SINGLE_BYTES(", exact)
+            else:
+                self.assertIn(b"for (g_chunkSize = 0; g_chunkSize <= 5; g_chunkSize++)", exact)
 
     def test_exact_files_are_applied_in_both_source_layouts(self):
         original = candidate.pinned_inputs(test_models.MATERIALS)

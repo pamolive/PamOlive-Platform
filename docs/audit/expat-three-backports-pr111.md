@@ -15,7 +15,7 @@ avis ci-dessous visent du code encore présent dans cette image :
 | CVE | Cause | Correctif amont | Patch local SHA-256 |
 | --- | --- | --- | --- |
 | 2026-137992 | Déclarations `#IMPLIED` ou `#REQUIRED` dupliquées et coût quadratique de `storeAtts` | [#1537](https://github.com/libexpat/libexpat/pull/1537) | `9cd6b667103b698b540f58c4fc06ecbc2f47c8e66060bd3793eeeebc3fc0dd85` |
-| 2026-141595 | Parcours répété des attributs sans valeur pour chaque balise | [#1535](https://github.com/libexpat/libexpat/pull/1535) | `c4a24f8c8357174f2bc0c35be439150880b72be46f81608810fabe9ea933e8e1` |
+| 2026-141595 | Parcours répété des attributs sans valeur pour chaque balise | [#1535](https://github.com/libexpat/libexpat/pull/1535) | `79f199e93e452c0a0f1b550aa4d1d1d79085814258164dc3001c8ec4a11f7412` |
 | 2026-141596 | Suspension dans CDATA d'une entité interne et état de parseur invalide | [#1545](https://github.com/libexpat/libexpat/pull/1545) | `fb290adc9d38fa50458d5d7b6d15cc499c92d7027bd85d667943dd42ca6c998e` |
 
 Le nouveau paquet porte `2.10.0-1+pamolive3`. Il part des mêmes archives Expat
@@ -24,6 +24,14 @@ trois patchs ci-dessus **dans cet ordre**. Chaque étape refuse une préimage,
 une empreinte de patch ou une postimage divergente ; l'application n'accepte ni
 fuzz ni second passage. Les signatures des archives originales ne couvrent pas
 les cinq modifications locales.
+
+Le premier build Linux a refusé la compilation des tests du patch 141595 :
+trois appels utilisaient `XML_Parse_SINGLE_BYTES`, absent du banc 2.10.0.
+Le port local emploie `_XML_Parse_SINGLE_BYTES`, déjà défini par cette version.
+Sa boucle conserve `g_chunkSize` de 0 à 5 et transmet les blocs non finaux à
+`XML_Parse(..., XML_FALSE)` ; le cas à un octet reste donc couvert. Les corps
+de test et les enregistrements restent présents. Un nouveau build Linux doit
+encore confirmer leur exécution native.
 
 La construction Debian et le parcours UBSan appliquent tous deux cette
 séquence. Le parcours UBSan retire d'abord ses deux assertions de type

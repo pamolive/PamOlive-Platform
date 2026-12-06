@@ -145,7 +145,7 @@ NEW_ADVISORY_PROOF = {
     ),
     "local_patches": {
         "CVE-2026-137992.patch": "9cd6b667103b698b540f58c4fc06ecbc2f47c8e66060bd3793eeeebc3fc0dd85",
-        "CVE-2026-141595.patch": "c4a24f8c8357174f2bc0c35be439150880b72be46f81608810fabe9ea933e8e1",
+        "CVE-2026-141595.patch": "79f199e93e452c0a0f1b550aa4d1d1d79085814258164dc3001c8ec4a11f7412",
         "CVE-2026-141596.patch": "fb290adc9d38fa50458d5d7b6d15cc499c92d7027bd85d667943dd42ca6c998e",
     },
     "source_files": {
@@ -159,7 +159,7 @@ NEW_ADVISORY_PROOF = {
         },
         "expat/tests/basic_tests.c": {
             "pre_sha256": "441a7e5b3919758896b4f46396b0cac774dc109693b5108a07eb122060fa72ca",
-            "post_sha256": "af684c15b1e7829f29e210250323b7b0dc32c4d6f2cae5ef28b1cdc0c7e581a3",
+            "post_sha256": "2ce9634b8982ca5ade33146669c1370fff8bc145f6d19c9fd50e1713b431377a",
         },
         "expat/tests/misc_tests.c": {
             "pre_sha256": "828923bf773317386dff577ccf26c0e2b04d3b6762fdd633bbe6324214a13dcf",
