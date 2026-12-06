@@ -475,7 +475,7 @@ class RuntimeEnvironmentTests(TestCase):
         environment["SECRET_KEY"] = "s" * 64
         environment["PAMOLIVE_ENCRYPTION_KEY"] = "e" * 64
         with (
-            patch.dict(os.environ, environment, clear=True),
+            patch.object(os, "environ", environment),
             patch.object(os, "geteuid", return_value=0, create=True),
             patch.object(runtime, "children", []),
             patch.object(runtime, "stopping", False),
