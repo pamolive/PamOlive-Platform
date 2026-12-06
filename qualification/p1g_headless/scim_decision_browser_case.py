@@ -136,9 +136,24 @@ class P1GBrowserScimExpired(_ScimRefusal):
         self.goto(second, "access-contract-detail", intent.pk)
         self.visible(second, "Expirée")
         for route in ("api-access-contract", "access-contract-export"):
-            response = second.context.request.get(self.origin + reverse(route, args=[intent.pk]))
-            self.assertEqual(response.status, 200)
-            contract = response.json()
+            # The disposable CA is installed in Chromium's NSS store. Read
+            # through that authenticated browser origin, not Playwright's
+            # separate API request client with a different TLS trust store.
+            response = second.evaluate(
+                """async path => {
+                    const response = await fetch(path, {
+                        credentials: 'same-origin', redirect: 'error', cache: 'no-store'
+                    });
+                    return {
+                        status: response.status,
+                        contentDisposition: response.headers.get('content-disposition'),
+                        contract: await response.json()
+                    };
+                }""",
+                reverse(route, args=[intent.pk]),
+            )
+            self.assertEqual(response["status"], 200)
+            contract = response["contract"]
             self.assertEqual(contract["intention"]["approval_window"], "expired")
             decisions = contract["approval_decisions"]["items"]
             self.assertEqual(len(decisions), 1)
@@ -147,7 +162,7 @@ class P1GBrowserScimExpired(_ScimRefusal):
             self.assertEqual(decisions[0]["reviewer_id"], self.reviewers[0][0].pk)
             self.assertIs(decisions[0]["approved"], True)
             if route == "access-contract-export":
-                self.assertIn("attachment", response.headers["content-disposition"])
+                self.assertIn("attachment", response["contentDisposition"])
 
         self.goto(second, "approvals-home")
         before_audit = self.db(
