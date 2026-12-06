@@ -17,7 +17,8 @@ WORKDIR /source
 COPY --from=ncurses-materials /materials /materials
 COPY deploy/ncurses_remediation.py /source/deploy/ncurses_remediation.py
 COPY deploy/ncurses-remediation/ /source/deploy/ncurses-remediation/
-RUN --network=none sh deploy/ncurses-remediation/build-debian.sh /materials /work/build \
+RUN --network=none test ! -e /work && mkdir -m 0700 /work \
+    && sh deploy/ncurses-remediation/build-debian.sh /materials /work/build \
       /materials/keyring-extract/usr/share/keyrings/debian-keyring.gpg \
       /materials/keyring-extract/usr/share/keyrings/debian-maintainers.gpg \
       /materials/ncurses-upstream.gpg \

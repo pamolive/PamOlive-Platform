@@ -185,7 +185,7 @@ IDENTITY_FIELDS = ("dev", "ino", "mode", "uid", "gid", "nlink", "size", "mtime_n
 # Finite current-profile policy: never parse arbitrary future .dockerignore rules.
 PROFILE_ID = "pamolive-current-dockerignore-typed-dirs-v2"
 DOCKERIGNORE_SHA = "5ae994f8624c68308c7b6070364db7371c63a719fd1efe818f891624ae387d87"
-DOCKERFILE_SHA = "e8704c0fff8e7bbfead4d53bf7324cfdd4c4d19e7c7cf60308428c864c32fc58"
+DOCKERFILE_SHA = "7e4184a32e202d2f1c5104882db64fc57b7f4805fc3463abcc27cac2b599273c"
 ROOT_FILES = frozenset(
     {
         "Dockerfile",
