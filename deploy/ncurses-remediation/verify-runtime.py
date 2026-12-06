@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
-from deploy.ncurses_remediation import adversarial_terminfo  # noqa: E402
+from deploy.ncurses_remediation import adversarial_terminfo  # noqa: E402, I001
 
 
 VERSION = "6.5+20250216-2+pamolive1"
