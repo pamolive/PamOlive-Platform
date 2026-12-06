@@ -118,6 +118,8 @@ jobs:
           copy_log "$RUNNER_TEMP/ncurses-work/asan/tic.err" tic-diagnostic.log
           copy_log "$RUNNER_TEMP/ncurses-work/asan/old-configure.log" old-configure.log
           copy_log "$RUNNER_TEMP/ncurses-work/asan/new-configure.log" new-configure.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/old/config.log" old-config-detail.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/new/config.log" new-config-detail.log
           copy_log "$RUNNER_TEMP/ncurses-work/asan/old-make.log" old-make.log
           copy_log "$RUNNER_TEMP/ncurses-work/asan/new-make.log" new-make.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
