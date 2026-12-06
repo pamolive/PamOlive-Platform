@@ -1,0 +1,8 @@
+# Disposable source-qualification builder, never a PamOlive runtime image.
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+ENV DEBIAN_FRONTEND=noninteractive PYTHONDONTWRITEBYTECODE=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      autoconf-dickey build-essential clang debhelper dpkg-dev fakeroot \
+      g++-multilib gpgv libgpm-dev patch pkgconf xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
