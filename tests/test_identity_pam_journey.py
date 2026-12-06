@@ -212,16 +212,20 @@ class IdentityPamJourneyTests(TestCase):
         self._switch(browser, self.org)
         page = self._get(browser, reverse("account-security"))
         self.assertFalse(page.context["enabled"])
-        code = pyotp.TOTP(page.context["secret"]).now()
-        response = self._post(
-            browser,
-            reverse("account-security"),
-            {
-                "password": PASSWORD,
-                "code": code,
-                "freshness_minutes": 5,
-            },
-        )
+        enrollment_at = timezone.now()
+        code = pyotp.TOTP(page.context["secret"]).at(enrollment_at)
+        # A slow CI runner can cross the TOTP interval between generation and
+        # the request. Exercise real verification at one fixed instant.
+        with patch("platform_core.security.timezone.now", return_value=enrollment_at):
+            response = self._post(
+                browser,
+                reverse("account-security"),
+                {
+                    "password": PASSWORD,
+                    "code": code,
+                    "freshness_minutes": 5,
+                },
+            )
         self.assertTemplateUsed(response, "security/resume.html")
         self.assertIn("mfa_verified_at", browser.session)
         return actor, browser

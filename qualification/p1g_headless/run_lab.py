@@ -50,6 +50,16 @@ def expected_tests(*, native=False, rdp=False, scim=False):
     return 4 if native or scim else 1
 
 
+def test_database_name(*, native=False, rdp=False, scim=False, head_ref=""):
+    if scim:
+        return "test_pamolive_p1g_browser_scim"
+    if rdp:
+        return "test_pamolive_p1g_browser_rdp"
+    if native and head_ref == support.SCIM_CUTOVER_BRANCH:
+        return "test_pamolive_p1g_browser_ssh"
+    return "test_pamolive_p1g_browser"
+
+
 def admitted_report(report, *, native=False, rdp=False, scim=False):
     return (
         isinstance(report, dict)
@@ -158,11 +168,12 @@ def worker(private, *, native=False, rdp=False, scim=False):
                 cursor.execute(
                     "SELECT oid FROM pg_database WHERE datname = %s",
                     [
-                        "test_pamolive_p1g_browser_scim"
-                        if scim
-                        else "test_pamolive_p1g_browser_rdp"
-                        if rdp
-                        else "test_pamolive_p1g_browser"
+                        test_database_name(
+                            native=native,
+                            rdp=rdp,
+                            scim=scim,
+                            head_ref=os.environ.get("GITHUB_HEAD_REF", ""),
+                        )
                     ],
                 )
                 exists = cursor.fetchone()
@@ -357,7 +368,7 @@ def main():
                 "work_seconds": 600,
                 "cleanup_reserve_seconds": 60,
                 "scope": (
-                    "three_synthetic_browser_SCIM_journeys_not_full_P1G"
+                    "four_synthetic_browser_SCIM_journeys_not_full_P1G"
                     if args.scim
                     else "one_synthetic_browser_WSS_RDP_case_not_full_P1G"
                     if args.rdp

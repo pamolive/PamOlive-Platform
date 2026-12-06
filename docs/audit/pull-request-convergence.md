@@ -27,6 +27,14 @@ main 3532232
 
 Ce graphe indique une inclusion de commits, pas une qualification. Les anciennes PR restent traçables tant que leur successeur n'est pas intégré et vérifié sur `main`.
 
+## Inventaire des autres PR ouvertes
+
+La revue en lecture seule des **55 PR #25–#79** a comparé chaque tête avec `main` et #119 : aucune n'est intégrée à `main` par ascendance et toutes divergent de #119. Il existe des chaînes internes, notamment #27→#30→#31, #28→#73→#74→#77, #32/#42/#43→#44, #44/#49/#58→#59, #59→#60/#72 et #72→#75→#76→#78. Ces inclusions ne prouvent pas l'équivalence fonctionnelle de leurs diffs. #25, #26, #29, #33 et #79 gardent des trajectoires distinctes. #27 est la seule PR non brouillon de ce groupe ; sa CI PostgreSQL échoue et elle n'est pas un candidat de fusion validé.
+
+Parmi les **39 PR #80–#103 et #105–#119**, toutes en brouillon au relevé, deux chaînes natives restent séparées du candidat P1-F/G : #80→#81→#84→#85→#96→#100→#102 et #84→#86→#87→#88→#89→#90→#93→#95. Les couples #94/#96, #99/#100, #101/#102, #103/#108 et #105/#107 divergent malgré des sujets communs. #104 reste différée à la demande du propriétaire. La PR #119 ne contient donc pas automatiquement les travaux des anciennes branches natives ou P2.
+
+Ce classement porte sur l'ascendance et les diffs inspectés, pas sur une preuve de remplacement de toutes les fonctionnalités. Aucun des 95 dossiers ouverts ne doit être fermé pour seul motif d'ancienneté, de titre semblable ou de nombre de PR.
+
 ## Décision de convergence
 
 1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
@@ -34,4 +42,4 @@ Ce graphe indique une inclusion de commits, pas une qualification. Les anciennes
 3. Après qualification de l'image et revue du diff cumulé, envisager de cibler `main` directement avec #119. Cette modification de base devra déclencher une nouvelle CI sur le merge exact avec `main` ; les résultats obtenus contre #118 ne seront pas réattribués au nouveau merge.
 4. N'envisager la fusion qu'après CI applicable verte, revue et vérification des migrations, preuves de sécurité et contenu publié. Vérifier ensuite `main` et seulement alors classer les PR antérieures comme intégrées ou remplacées.
 
-L'API disponible n'a pas confirmé de protection classique ni de ruleset sur `main`. Une possibilité technique de fusion ne vaut donc pas validation : les portes de revue et de sécurité restent obligatoires. Les autres PR ouvertes n'ont pas encore été classées individuellement dans ce relevé ; leur conservation est délibérée.
+L'API disponible n'a pas confirmé de protection classique ni de ruleset sur `main`. Une possibilité technique de fusion ne vaut donc pas validation : les portes de revue et de sécurité restent obligatoires. Le contenu fonctionnel des branches divergentes doit encore être comparé avant toute déclaration de remplacement ; leur conservation est délibérée.

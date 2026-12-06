@@ -116,7 +116,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             rdp_disposable
             and not scim_disposable
             and event == "pull_request"
-            and env.get("GITHUB_HEAD_REF") == NATIVE_RDP_BRANCH
+            and env.get("GITHUB_HEAD_REF") in {NATIVE_RDP_BRANCH, SCIM_CUTOVER_BRANCH}
             and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser_rdp"
         )
         or (
@@ -135,6 +135,18 @@ def guard(env, *, platform=sys.platform, uid=None):
         or (
             not rdp_disposable
             and not scim_disposable
+            and env.get("GITHUB_EVENT_NAME") == "pull_request"
+            and env.get("GITHUB_HEAD_REF") == SCIM_CUTOVER_BRANCH
+            and env.get("P1G_NATIVE_DISPOSABLE") == "1"
+            and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser_ssh"
+        )
+        or (
+            not rdp_disposable
+            and not scim_disposable
+            and not (
+                env.get("GITHUB_HEAD_REF") == SCIM_CUTOVER_BRANCH
+                and env.get("P1G_NATIVE_DISPOSABLE") == "1"
+            )
             and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser"
         ),
         "fresh_test_database_required",

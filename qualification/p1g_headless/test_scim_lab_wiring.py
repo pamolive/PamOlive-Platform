@@ -77,11 +77,110 @@ class SCIMLabWiringTests(unittest.TestCase):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 lab_support.guard({**accepted, **override}, platform="linux", uid=1001)
 
+    def test_cutover_native_ssh_requires_its_own_database_and_pr(self):
+        accepted = self.environment()
+        del accepted["P1G_SCIM_DISPOSABLE"]
+        accepted.update(
+            GITHUB_HEAD_REF=lab_support.SCIM_CUTOVER_BRANCH,
+            P1G_NATIVE_DISPOSABLE="1",
+            PAMOLIVE_TEST_DATABASE_NAME="test_pamolive_p1g_browser_ssh",
+        )
+        lab_support.guard(accepted, platform="linux", uid=1001)
+        self.assertEqual(
+            run_lab.test_database_name(native=True, head_ref=lab_support.SCIM_CUTOVER_BRANCH),
+            accepted["PAMOLIVE_TEST_DATABASE_NAME"],
+        )
+        for override in (
+            {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser"},
+            {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser_scim"},
+            {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser_rdp"},
+            {"GITHUB_HEAD_REF": lab_support.SCIM_MOVER_BRANCH},
+            {"GITHUB_EVENT_NAME": "push"},
+            {"P1G_NATIVE_DISPOSABLE": "0"},
+            {"P1G_SCIM_DISPOSABLE": "1"},
+            {"P1G_RDP_DISPOSABLE": "1"},
+            {"P1G_HEAD_REPOSITORY": "other/repository"},
+        ):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                lab_support.guard({**accepted, **override}, platform="linux", uid=1001)
+        self.assertEqual(
+            run_lab.test_database_name(native=True, head_ref=lab_support.NATIVE_FLOW_BRANCH),
+            "test_pamolive_p1g_browser",
+        )
+
+    def test_cutover_rdp_keeps_the_existing_rdp_database_and_guard(self):
+        accepted = self.environment()
+        del accepted["P1G_SCIM_DISPOSABLE"]
+        accepted.update(
+            GITHUB_HEAD_REF=lab_support.SCIM_CUTOVER_BRANCH,
+            P1G_NATIVE_DISPOSABLE="1",
+            P1G_RDP_DISPOSABLE="1",
+            PAMOLIVE_TEST_DATABASE_NAME="test_pamolive_p1g_browser_rdp",
+        )
+        for branch in (lab_support.NATIVE_RDP_BRANCH, lab_support.SCIM_CUTOVER_BRANCH):
+            with self.subTest(branch=branch):
+                lab_support.guard(
+                    {**accepted, "GITHUB_HEAD_REF": branch}, platform="linux", uid=1001
+                )
+                self.assertEqual(
+                    run_lab.test_database_name(rdp=True, head_ref=branch),
+                    accepted["PAMOLIVE_TEST_DATABASE_NAME"],
+                )
+        for override in (
+            {"GITHUB_HEAD_REF": lab_support.SCIM_JOURNEY_BRANCH},
+            {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser_ssh"},
+            {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser"},
+            {"GITHUB_EVENT_NAME": "push"},
+            {"P1G_SCIM_DISPOSABLE": "1"},
+            {"P1G_HEAD_REPOSITORY": "other/repository"},
+        ):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                lab_support.guard({**accepted, **override}, platform="linux", uid=1001)
+
+    def test_cutover_workflow_wires_scim_ssh_and_rdp_on_one_head(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(
+            encoding="utf-8"
+        )
+
+        def step(name):
+            start = workflow.index("      - name: " + name)
+            end = workflow.find("      - name: ", start + 1)
+            return workflow[start:] if end < 0 else workflow[start:end]
+
+        cutover = "agent/p1g-browser-scim-cutover"
+        scim = step(
+            "Exercise synthetic browser SCIM membership, joiner, mover and cutover journeys"
+        )
+        self.assertIn("github.head_ref == '" + cutover + "'", scim)
+        self.assertIn("PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser_scim", scim)
+        self.assertIn("run_lab.py\" --scim", scim)
+
+        production = step("Build the sealed production image for the disposable native SSH sidecar")
+        ssh = step("Exercise browser to WSS to a disposable SSH target")
+        for body in (production, ssh):
+            self.assertNotIn("github.head_ref != '" + cutover + "'", body)
+            self.assertIn("github.head_ref != 'agent/p1g-browser-scim-mover'", body)
+        self.assertIn("'test_pamolive_p1g_browser_ssh'", ssh)
+        self.assertIn("run_lab.py\" --native", ssh)
+
+        rdp_image = step("Build and verify the sealed test-only RDP image")
+        rdp = step("Exercise browser to WSS to a disposable RDP target")
+        for body in (rdp_image, rdp):
+            self.assertIn("github.head_ref == 'agent/p1g-native-browser-rdp'", body)
+            self.assertIn("github.head_ref == '" + cutover + "'", body)
+            self.assertIn(
+                "github.event.pull_request.head.repo.full_name == github.repository", body
+            )
+        self.assertIn("PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser_rdp", rdp)
+        self.assertIn("run_lab.py\" --rdp", rdp)
+
     def test_scim_report_and_paths_are_distinct(self):
         self.assertEqual(run_lab.expected_tests(scim=True), 4)
         self.assertEqual(run_lab.expected_tests(native=True), 4)
         self.assertEqual(run_lab.expected_tests(rdp=True), 1)
         self.assertEqual(run_lab.expected_tests(), 1)
+        self.assertEqual(run_lab.test_database_name(), "test_pamolive_p1g_browser")
+        self.assertEqual(run_lab.test_database_name(scim=True), "test_pamolive_p1g_browser_scim")
         self.assertEqual(run_lab.worker_schema(scim=True), "pamolive.p1g-scim-browser-worker/4")
         self.assertEqual(
             run_lab.success_state(scim=True), "OBSERVED_SYNTHETIC_SCIM_BROWSER_JOURNEYS"
