@@ -35,6 +35,27 @@ Parmi les **39 PR #80–#103 et #105–#119**, toutes en brouillon au relevé, d
 
 Ce classement porte sur l'ascendance et les diffs inspectés, pas sur une preuve de remplacement de toutes les fonctionnalités. Aucun des 95 dossiers ouverts ne doit être fermé pour seul motif d'ancienneté, de titre semblable ou de nombre de PR.
 
+## Examen de contenu des PR #27 à #33 — 6 décembre 2026
+
+Les sept têtes divergent de `main` et de #119 ; leurs commits ne sont pas
+ancêtres du candidat. `git cherry` les marque propres à leurs branches. Aucun
+de ces sept diffs ne crée une migration Django numérotée. Ce constat Git ne
+prouve pas l'absence de conflit fonctionnel après intégration.
+
+| PR | Contenu propre vérifié | Classement et condition |
+| --- | --- | --- |
+| #27 | Documentation et test du garde APT Expat. Le test exact de restauration du parent manquait au SHA `8f2b237` ; son invariant a été repris localement dans `test_83_positive_fixture_restores_parent_interpreter_state` (22 tests du fichier réussis, CI du futur commit encore absente). | **Absorption conditionnelle** après revue et CI du nouveau SHA ; sa CI PostgreSQL historique est rouge. Ne pas fusionner directement. |
+| #28 | ADR-036 et laboratoire d'un bundle Chromium authentifié, dont douze fichiers absents de #119. | **Reporter et réévaluer** : le banc navigateur #119 suit un autre contrat ; aucune équivalence démontrée. |
+| #29 | Matériaux source OpenSSL et ADR-037 ; 77 fichiers absents de #119, pins de confiance/build incomplets et conflit QUIC déclaré. | **Reporter** jusqu'à résolution de provenance et de composition ; ne pas l'utiliser comme remédiation de l'image. |
+| #30 | UI des connecteurs et contrat de parcours Identity ; deux fichiers sont identiques dans #119, qui enrichit aussi le template. | **Redondance conditionnelle** seulement après intégration et vérification de #119 sur `main`. |
+| #31 | Helper d'approbations enregistrées et UI ; helper présent dans #119, dont le contrat d'accès ajoute aussi le cache d'activation. | **Redondance conditionnelle** après comparaison finale des tests et intégration de #119. |
+| #32 | Laboratoire Vault wheel installé/PostgreSQL ; vingt fichiers absents de #119, sans appelant ni migration Django. | **Reporter/rebaser séparément** ; sa CI historique PostgreSQL est rouge. |
+| #33 | Adaptateur OpenBao et ADR-030 ; quatorze fichiers absents de #119. Sa base avec #32 précède deux commits propres ajoutés à #32. | **Reporter puis rebaser sur #32 actuel** ; qualifier mTLS, ACL, rotation et restauration avant toute prétention produit. |
+
+Les sept PR sont signalées `UNSTABLE` par GitHub au relevé. Les statuts
+« redondance conditionnelle » ne justifient aucune fermeture maintenant ; le
+contenu doit encore être comparé à l'arbre final fusionné.
+
 ## Décision de convergence
 
 1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
