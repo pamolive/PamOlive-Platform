@@ -778,7 +778,8 @@ jobs:
          github.head_ref == 'agent/p1g-browser-scim-journey' ||
          github.head_ref == 'agent/p1g-browser-scim-joiner' ||
          github.head_ref == 'agent/p1g-browser-scim-mover' ||
-         github.head_ref == 'agent/p1g-browser-scim-cutover') &&
+         github.head_ref == 'agent/p1g-browser-scim-cutover' ||
+         github.head_ref == 'agent/p1g-browser-approval-expiry') &&
         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -1174,13 +1175,14 @@ jobs:
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
         run: '"$RUNNER_TEMP/p1g-venv/bin/python" -I -B "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/run_lab.py"'
-      - name: Exercise synthetic browser SCIM membership, joiner, mover and cutover journeys
+      - name: Exercise synthetic browser SCIM membership, joiner, mover, cutover and refusal journeys
         if: >-
           github.event_name == 'pull_request' &&
           (github.head_ref == 'agent/p1g-browser-scim-journey' ||
            github.head_ref == 'agent/p1g-browser-scim-joiner' ||
            github.head_ref == 'agent/p1g-browser-scim-mover' ||
-           github.head_ref == 'agent/p1g-browser-scim-cutover') &&
+           github.head_ref == 'agent/p1g-browser-scim-cutover' ||
+           github.head_ref == 'agent/p1g-browser-approval-expiry') &&
           github.event.pull_request.head.repo.full_name == github.repository
         timeout-minutes: 15
         env:
