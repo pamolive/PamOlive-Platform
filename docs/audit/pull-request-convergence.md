@@ -132,6 +132,34 @@ d'un job source. Les chemins témoins ont leurs propres risques de reçus,
 archives et restauration ; SASL, Cairo/Pango/FreeRDP et Kerberos exigent une
 vérification d'ABI et de provenance de l'image recomposée.
 
+## Examen de contenu des PR #64 à #73 — 6 décembre 2026
+
+#64→#65→#66→#67→#68→#69→#70→#71→#72 forment une chaîne d'ascendance
+réelle de 93 commits depuis `main`. #73 est une branche Chrome séparée issue
+de #28. Toutes divergent de #119 ; aucune n'ajoute de migration Django ni de
+schéma applicatif. Les jobs source OpenSSL, Kerberos, util-linux et métadonnées
+Chrome sont verts dans leurs laboratoires, mais les jobs PostgreSQL/image des
+dix PR sont rouges et les parcours P1-G sont ignorés dans la chaîne #64–#72.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #64 | Laboratoire OpenSSL 3.5.9 et sept correctifs : **reporter comme preuve source** pour le sujet exact. |
+| #65 | Kerberos u2 backport installé avec runtime/SDK : **corriger/rebaser** sur le Kerberos officiel différent de #119 ; vérifier ABI et image. |
+| #66 | Laboratoire source util-linux : **reporter comme preuve**, sans présumer l'installation produit. |
+| #67 | OpenSSL runtime/SDK installé : **corriger/rebaser**, puis vérifier provenance, ABI, TLS et image exacte. |
+| #68 | Politique Grype des backports : **réévaluer** chaque sujet et condition sur le nouveau scan, sans copier les décisions. |
+| #69 | util-linux dans Dockerfile : **corriger/rebaser** avec contrôle des pré-dépendances dpkg, couches et SBOM. |
+| #70–#72 | Décisions SQLite, Expat/util-linux puis ACL/SASL : **réévaluer individuellement** sur l'image exacte, avec analyste, reviewers et échéances frais. |
+| #73 | Mesure de métadonnées Chrome signées, issue de #28 : **reporter/rebaser** si sa preuve distincte est requise pour le navigateur #119 ; le parcours navigateur était ignoré dans sa CI. |
+
+La politique de #72 contient 68 entrées, dont 30 `fixed_by_backport`, 3
+`code_not_present` et encore 35 `untriaged` ; ses premières décisions expirent
+le 7 décembre 2026. Ses empreintes et son sujet image ne sont pas ceux du
+dernier scan #119. Il serait incorrect de la porter comme un ensemble de
+waivers. Le numéro ADR-036 de #73/Chrome entre aussi en collision avec celui
+de #50/SQLite. L'intégration doit traiter les versions, ABI, SDK, couches,
+SBOM et nouvelles données Grype avant toute disposition.
+
 ## Décision de convergence
 
 1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
