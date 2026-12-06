@@ -85,6 +85,30 @@ avec #119 ni autorisation de la fermer. #42 pourrait traiter des findings de
 l'image, mais ses checks PostgreSQL/image sont rouges et le remplacement de la
 recette Kerberos doit être comparé au mécanisme officiel actuellement utilisé.
 
+## Examen de contenu des PR #44 à #53 — 6 décembre 2026
+
+Toutes divergent de #119 depuis `main 3532232`, sans migration Django numérotée.
+Leur CI PostgreSQL/image est rouge, même si des jobs source spécialisés passent.
+La chaîne ne se réduit pas à un seul successeur : #49 (témoin) et #53
+(packaging SQLite/ACL) sont des branches sœurs après #46.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #44 | Cumul de quarante commits regroupant Vault, témoin et Debian runtime : **reporter et rebaser par lots**, pas de fusion directe de ce gros diff. |
+| #45 | Liaison archive/verdict au run et à la tentative Actions dans `release_evidence.py` : **rebaser et corriger** sur le pipeline courant ; le job d'attestation release est ignoré sur PR. |
+| #46 | Authentification des octets Debian runtime/SDK et pins de contexte : **rebaser après décision de recette Debian**, sans importer isolément sur le Kerberos officiel différent de #119. |
+| #47–#49 | Ancre externe signée, stockage/restauration et transfert synthétique entre runners : **reporter puis rebaser la tête #49** ; les jobs de restauration témoin ignorés en PR ne prouvent pas la garde externe. #47/#48 ne deviennent redondantes qu'après validation de #49 intégré. |
+| #50–#51 | SQLite 3.54.1 reconstruit de source Forky, puis installé dans le Dockerfile Trixie : **reporter #50 comme preuve source ; rebaser/corriger #51** avec validation ABI et scan exact. |
+| #52–#53 | ACL 2.4 reconstruit puis installé, avec inventaire ELF : **reporter #52 comme preuve source ; rebaser/corriger #53**. #53 contient #50–#52 mais les anciennes API par chemin et le graphe final restent à vérifier. |
+
+Avant toute composition, résoudre un conflit de numérotation documentaire :
+#28 et #50 utilisent chacun ADR-036 pour Chrome et SQLite ; #29 et #52
+utilisent chacun ADR-037 pour OpenSSL et ACL. Le nouveau numéro devra être
+attribué avec un lien de remplacement, sans écraser un ADR divergent. Les
+diffs Dockerfile, pins, SBOM, provenance et restauration doivent être comparés
+au candidat #119 sur une nouvelle image exacte ; la réussite d'un laboratoire
+source ne suffit pas à valider son installation produit.
+
 ## Décision de convergence
 
 1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
