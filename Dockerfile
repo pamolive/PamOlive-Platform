@@ -1,5 +1,27 @@
 ARG LIBPQ_DEBIAN_VERSION=17.12-0+deb13u1
 ARG JANSSON_DEBIAN_VERSION=2.14-2+b3
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS ncurses-materials
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpg=2.4.7-21+deb13u1+b5 && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY deploy/ncurses_remediation.py /source/deploy/ncurses_remediation.py
+COPY deploy/ncurses-remediation/ /source/deploy/ncurses-remediation/
+RUN sh deploy/ncurses-remediation/acquire-public.sh /materials
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS ncurses-source-builder
+ENV DEBIAN_FRONTEND=noninteractive PYTHONDONTWRITEBYTECODE=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      autoconf-dickey build-essential clang libclang-rt-dev debhelper dpkg-dev fakeroot \
+      g++-multilib gpgv libgpm-dev patch pkgconf xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY --from=ncurses-materials /materials /materials
+COPY deploy/ncurses_remediation.py /source/deploy/ncurses_remediation.py
+COPY deploy/ncurses-remediation/ /source/deploy/ncurses-remediation/
+RUN --network=none sh deploy/ncurses-remediation/build-debian.sh /materials /work/build \
+      /materials/keyring-extract/usr/share/keyrings/debian-keyring.gpg \
+      /materials/keyring-extract/usr/share/keyrings/debian-maintainers.gpg \
+      /materials/ncurses-upstream.gpg \
+    && echo 'd2ea7bb3f4a482e5f6162c4d9f9b120615da766952c309799c1416bea5f61090  /work/build/ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb' | sha256sum --check --status
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS expat-prepared
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential binutils patch gpg=2.4.7-21+deb13u1+b5 dpkg-dev debhelper autoconf automake libtool pkg-config docbook-to-man docbook2x libexpat1-dev=2.9.0-1~deb13u1 ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY deploy/expat-remediation/ /opt/expat4/
@@ -92,6 +114,13 @@ FROM expat-runtime AS runtime-build
 ARG JANSSON_DEBIAN_VERSION
 ARG LIBPQ_DEBIAN_VERSION
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends libcairo2 libpng16-16t64 libjpeg62-turbo libpango-1.0-0 libpangocairo-1.0-0 libssh2-1t64 libssl3t64 libjansson4=${JANSSON_DEBIAN_VERSION} libkrb5-3 libgssapi-krb5-2 libicu76 liburiparser1 zlib1g fonts-dejavu-core libldap2 libsasl2-2 libpq5=${LIBPQ_DEBIAN_VERSION} && rm -rf /var/lib/apt/lists/*
+COPY --from=ncurses-source-builder /work/build/ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb /tmp/pamolive-ncurses-bin.deb
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2' \
+    && echo 'd2ea7bb3f4a482e5f6162c4d9f9b120615da766952c309799c1416bea5f61090  /tmp/pamolive-ncurses-bin.deb' | sha256sum --check --status \
+    && dpkg --install /tmp/pamolive-ncurses-bin.deb \
+    && test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2+pamolive1' \
+    && echo '06a15e9ba1dfbe0f1223e10292f0220a9d98d3c3577cd27b025e7c15ab275b39  /usr/bin/infocmp' | sha256sum --check --status \
+    && rm /tmp/pamolive-ncurses-bin.deb
 COPY --from=freerdp-builder /opt/pamolive-freerdp/lib /opt/pamolive-freerdp/lib
 COPY --from=freerdp-builder /opt/pamolive-freerdp/share/pamolive-freerdp /opt/pamolive-freerdp/share/pamolive-freerdp
 COPY --from=guacd-builder /opt/pamolive-guac /opt/pamolive-guac
@@ -118,6 +147,7 @@ COPY platform_modules/ ./platform_modules/
 COPY templates/ ./templates/
 COPY tests/ ./tests/
 COPY third_party/ ./third_party/
+RUN --network=none python -I -B deploy/ncurses-remediation/verify-runtime.py
 RUN python deploy/native_inventory.py --capture --output /opt/pamolive-native-manifest.json
 RUN python deploy/krb5_official.py verify --output /tmp/krb5-verification.json && rm /tmp/krb5-verification.json
 RUN python manage.py collectstatic --noinput
