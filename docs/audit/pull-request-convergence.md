@@ -109,6 +109,29 @@ diffs Dockerfile, pins, SBOM, provenance et restauration doivent être comparés
 au candidat #119 sur une nouvelle image exacte ; la réussite d'un laboratoire
 source ne suffit pas à valider son installation produit.
 
+## Examen de contenu des PR #54 à #63 — 6 décembre 2026
+
+Ces dix têtes divergent de #119 depuis `main 3532232`, sans migration Django
+numérotée. #59 contient par ascendance #49, #53 et #54–#58 ; #63 contient à
+son tour #59→#60→#61→#62→#63. Le diff de #59 atteint 69 commits et 165 fichiers
+depuis `main`, dont 120 absents de #119 : le fusionner comme un bloc cacherait
+les décisions de packaging et de témoin. Les laboratoires spécialisés ont des
+jobs verts, mais `postgres-and-container` est rouge sur les dix PR ; les
+attestations de release sont ignorées sur les PR.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #54–#55 | Laboratoire source Cyrus SASL puis installation dans l'image avec contrôles LDAP/PG : **reporter #54 comme preuve ; corriger/rebaser #55** sur le Dockerfile courant et refaire ABI, transports et scan exact. |
+| #56–#58 | Bibliothèques X11 corrigées comme repli, puis laboratoire Cairo sans X et intégration headless : **reporter #56/#57 comme preuves alternatives ; corriger/rebaser #58** avec vérification FreeRDP/Pango/NLA/SSH et scan exact. |
+| #59 | Cumul Cairo, témoin et autres bibliothèques : **reporter/rebaser par sous-lots**, sans fusion directe. |
+| #60–#62 | Rotation signée des checkpoints, stockage atomique des révisions puis CLI de garde : **reporter avec la chaîne témoin**, dans cet ordre. Le contrôle de restauration témoin est ignoré sur ces PR. |
+| #63 | Laboratoire de backport MIT Kerberos Trixie u2, sans installation produit : **reporter ou porter uniquement le laboratoire** après comparaison avec le Kerberos officiel u2 déjà présent dans #119 ; la CVE ciblée reste ouverte dans l'image. |
+
+Aucune de ces branches ne prouve une correction produit par le seul succès
+d'un job source. Les chemins témoins ont leurs propres risques de reçus,
+archives et restauration ; SASL, Cairo/Pango/FreeRDP et Kerberos exigent une
+vérification d'ABI et de provenance de l'image recomposée.
+
 ## Décision de convergence
 
 1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
