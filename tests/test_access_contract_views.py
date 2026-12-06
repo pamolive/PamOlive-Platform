@@ -81,6 +81,9 @@ class AccessContractViewsTests(TestCase):
         self.assertEqual(evidence_page.status_code, 200)
         self.assertContains(evidence_page, "remote_effect_unresolved")
         self.assertNotContains(evidence_page, "synthetic-private-token")
+        proofs = list(evidence_page.context["proofs"])
+        self.assertEqual(len(proofs), 1)
+        self.assertIn("observed", proofs[0].get_deferred_fields())
 
     def test_another_tenant_cannot_read_any_surface(self):
         self.uncertain_change()

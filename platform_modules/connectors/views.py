@@ -183,7 +183,7 @@ def change_detail(request, change_id):
         "connectors/change.html",
         {
             "change": change,
-            "proofs": change.proofs.order_by("recorded_at"),
+            "proofs": change.proofs.defer("observed").order_by("recorded_at"),
             "remote_effect_unresolved": change.proofs.filter(
                 code="remote_effect_unresolved"
             ).exists(),
