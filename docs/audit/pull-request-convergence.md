@@ -205,6 +205,30 @@ La deadline Graph #84 relève de la sécurité du transport et ne doit pas être
 perdue dans la convergence. Elle demande une intégration ciblée et une revue
 AppSec indépendantes de la remédiation des paquets image.
 
+## Examen de contenu des PR #94 à #103 — 6 décembre 2026
+
+Toutes divergent de #119 depuis `main 3532232`, sans migration Django. Le
+job PostgreSQL/image est rouge sur chacune et aucun parcours P1-G n'est
+qualifié par leur CI. Les chaînes prouvées sont #95→#96→#100→#102,
+#97→#98→#99 et #95→#103. #94 diverge de #96, #99 diverge de #100 et #101
+diverge de #102 : aucune inclusion par titre ne doit être présumée.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #94 | Laboratoire OpenSSL DANE, job spécialisé rouge : **réparer et reporter**. |
+| #95 | Portail RDP, job dédié vert mais image rouge : **comparer puis reporter** face au parcours RDP distinct de #119. |
+| #96 | Candidat glibc/OpenSSL de 129 commits et 315 fichiers : **décomposer/rebaser**, sans fusion globale. |
+| #97–#99 | Laboratoires ACL tar, sed et coreutils, jobs spécialisés verts : **conserver comme preuves** ; #99 n'est pas ancêtre de #100, et ADR-037 collisionne avec un autre sujet. |
+| #100 | Consommateurs ACL installés : **corriger/rebaser** sur l'image #119 avec ABI, inventaire et scan exact. |
+| #101 | Preuve de compilation Python native : **conserver et comparer** ; sa branche diverge de #102. |
+| #102 | Instrumentation des wheels dans l'image : **corriger/rebaser** en préservant les preuves propres à #101. |
+| #103 | Code de retrait de mandat `sessions.py`, `views.py` et `config/urls.py` identique octet pour octet à #119, mais test navigateur distinct et job portail rouge : **redondance partielle conditionnelle** après comparaison/portage du test et intégration du candidat. |
+
+Le classement de #27 à #103 ne clôt aucune PR. Les PR #25–#26 et les
+incréments #105–#119 doivent encore être confrontés au résultat final et aux
+preuves du merge exact avec `main` ; #104 reste différée à la demande du
+propriétaire.
+
 ## Décision de convergence
 
 1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
