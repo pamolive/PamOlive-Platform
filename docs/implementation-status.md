@@ -1,5 +1,21 @@
 # État réel de l’implémentation
 
+## Incrément SCIM navigateur — 6 décembre 2026
+
+La [PR #117](https://github.com/pamolive/PamOlive-Platform/pull/117), empilée sur
+[#116](https://github.com/pamolive/PamOlive-Platform/pull/116), ajoute un pair
+HTTPS synthétique pour un compte distant absent. L'interface déclenche
+prévisualisation et confirmation admin sous MFA après deux votes IAM ; le
+worker réel crée le compte désactivé, confirme le groupe avant activation,
+puis confirme la désactivation et le retrait après départ depuis l'interface.
+Le reçu navigateur v2 du SHA `0c3e4c0` contient deux parcours réussis, sans
+échec, erreur ni exclusion. La revue AppSec et la revue Red Team n'ont relevé
+aucun blocage P0/P1 sur cet incrément. La suite PostgreSQL complète a passé
+avec 1 812 tests, dont 42 ignorés ; le scan de l'image exacte a échoué sur
+26 groupes High non triés. P1-G complet et l'image publiable ne sont
+pas qualifiés. Voir les [preuves et limites](audit/p1g-scim-browser-journey.md)
+et l'[état de reprise](audit/execution-state.md).
+
 ## Convergence P1-F/P1-G — 5 décembre 2026
 
 La [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111) réunit les

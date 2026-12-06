@@ -46,12 +46,22 @@ class SCIMLabWiringTests(unittest.TestCase):
         existing["PAMOLIVE_TEST_DATABASE_NAME"] = "test_pamolive_p1g_browser"
         lab_support.guard(existing, platform="linux", uid=1001)
 
+    def test_joiner_branch_uses_the_same_disposable_scim_database(self):
+        accepted = self.environment()
+        accepted["GITHUB_HEAD_REF"] = lab_support.SCIM_JOINER_BRANCH
+        lab_support.guard(accepted, platform="linux", uid=1001)
+        accepted["PAMOLIVE_TEST_DATABASE_NAME"] = "test_pamolive_p1g_browser"
+        with self.assertRaises(ValueError):
+            lab_support.guard(accepted, platform="linux", uid=1001)
+
     def test_scim_report_and_paths_are_distinct(self):
+        self.assertEqual(run_lab.expected_tests(scim=True), 2)
+        self.assertEqual(run_lab.expected_tests(native=True), 4)
+        self.assertEqual(run_lab.expected_tests(rdp=True), 1)
+        self.assertEqual(run_lab.expected_tests(), 1)
+        self.assertEqual(run_lab.worker_schema(scim=True), "pamolive.p1g-scim-browser-worker/2")
         self.assertEqual(
-            run_lab.worker_schema(scim=True), "pamolive.p1g-scim-browser-worker/1"
-        )
-        self.assertEqual(
-            run_lab.success_state(scim=True), "OBSERVED_SYNTHETIC_SCIM_BROWSER_JOURNEY"
+            run_lab.success_state(scim=True), "OBSERVED_SYNTHETIC_SCIM_BROWSER_JOURNEYS"
         )
         with tempfile.TemporaryDirectory() as root:
             with patch.dict(
@@ -62,12 +72,25 @@ class SCIMLabWiringTests(unittest.TestCase):
         self.assertEqual(private, Path(root) / "p1g-private-scim-123-1")
         self.assertEqual(public, Path(root) / "p1g-headless-scim-123-1")
 
-    def test_scim_success_requires_both_exact_observed_facts(self):
+    def test_scim_host_accepts_two_tests_and_refuses_one_or_overstated_scope(self):
+        report = {
+            "schema": run_lab.worker_schema(scim=True),
+            "state": run_lab.success_state(scim=True),
+            "tests": 2,
+            "full_P1G_qualified": False,
+        }
+        self.assertTrue(run_lab.admitted_report(report, scim=True))
+        self.assertFalse(run_lab.admitted_report({**report, "tests": 1}, scim=True))
+        self.assertFalse(run_lab.admitted_report({**report, "full_P1G_qualified": True}, scim=True))
+        self.assertFalse(run_lab.admitted_report(report, native=True))
+
+    def test_scim_success_requires_both_independent_journeys(self):
         self.assertTrue(
             run_lab.scim_facts_complete(
                 {
                     "single_intent_end_to_end": True,
                     "synthetic_SCIM_add_remove_confirmed": True,
+                    "synthetic_SCIM_joiner_leaver_confirmed": True,
                 }
             )
         )
@@ -75,8 +98,19 @@ class SCIMLabWiringTests(unittest.TestCase):
             {},
             {"single_intent_end_to_end": True},
             {"synthetic_SCIM_add_remove_confirmed": True},
-            {"single_intent_end_to_end": 1, "synthetic_SCIM_add_remove_confirmed": True},
-            {"single_intent_end_to_end": True, "synthetic_SCIM_add_remove_confirmed": "true"},
+            {"synthetic_SCIM_joiner_leaver_confirmed": True},
+            {
+                "single_intent_end_to_end": 1,
+                "synthetic_SCIM_add_remove_confirmed": True,
+                "synthetic_SCIM_joiner_leaver_confirmed": True,
+            },
+            {
+                "single_intent_end_to_end": True,
+                "synthetic_SCIM_add_remove_confirmed": "true",
+                "synthetic_SCIM_joiner_leaver_confirmed": True,
+            },
+            {"single_intent_end_to_end": True, "synthetic_SCIM_add_remove_confirmed": True},
+            {"single_intent_end_to_end": True, "synthetic_SCIM_joiner_leaver_confirmed": True},
         ):
             with self.subTest(facts=facts):
                 self.assertFalse(run_lab.scim_facts_complete(facts))

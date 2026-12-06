@@ -18,6 +18,7 @@ CONVERGENCE_REVIEW_BRANCH = "agent/p1fg-convergence-main"
 NATIVE_FLOW_BRANCH = "agent/p1g-native-browser-flow"
 NATIVE_RDP_BRANCH = "agent/p1g-native-browser-rdp"
 SCIM_JOURNEY_BRANCH = "agent/p1g-browser-scim-journey"
+SCIM_JOINER_BRANCH = "agent/p1g-browser-scim-joiner"
 SECURE_PREFIX = Path("/usr/lib/pamolive-ci-browser")
 SECURE_TARGET = SECURE_PREFIX / "opt/google/chrome/chrome"
 BOUNDED_SHA = "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a"
@@ -25,8 +26,17 @@ SDK_VERSION = "1.65.2"
 SDK_NODE_BYTES = 150_348_872
 SDK_NODE_SHA256 = "d931c649850ffa7155b8ceffb400dc916ef325866e509cc52ae36e33e8fbb9a9"
 TEST_ERROR_TYPES = frozenset(
-    {"AssertionError", "DatabaseError", "DoesNotExist", "IntegrityError", "OperationalError",
-     "ProgrammingError", "SynchronousOnlyOperation", "TimeoutError", "ValueError"}
+    {
+        "AssertionError",
+        "DatabaseError",
+        "DoesNotExist",
+        "IntegrityError",
+        "OperationalError",
+        "ProgrammingError",
+        "SynchronousOnlyOperation",
+        "TimeoutError",
+        "ValueError",
+    }
 )
 
 
@@ -59,9 +69,15 @@ def guard(env, *, platform=sys.platform, uid=None):
     allowed = event == "push" and env.get("GITHUB_REF") == "refs/heads/" + BRANCH
     allowed |= (
         event == "pull_request"
-        and env.get("GITHUB_HEAD_REF") in {
-            BRANCH, EVIDENCE_REVIEW_BRANCH, CONVERGENCE_REVIEW_BRANCH,
-            NATIVE_FLOW_BRANCH, NATIVE_RDP_BRANCH, SCIM_JOURNEY_BRANCH,
+        and env.get("GITHUB_HEAD_REF")
+        in {
+            BRANCH,
+            EVIDENCE_REVIEW_BRANCH,
+            CONVERGENCE_REVIEW_BRANCH,
+            NATIVE_FLOW_BRANCH,
+            NATIVE_RDP_BRANCH,
+            SCIM_JOURNEY_BRANCH,
+            SCIM_JOINER_BRANCH,
         }
         and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
     )
@@ -103,11 +119,12 @@ def guard(env, *, platform=sys.platform, uid=None):
             scim_disposable
             and not rdp_disposable
             and event == "pull_request"
-            and env.get("GITHUB_HEAD_REF") == SCIM_JOURNEY_BRANCH
+            and env.get("GITHUB_HEAD_REF") in {SCIM_JOURNEY_BRANCH, SCIM_JOINER_BRANCH}
             and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser_scim"
         )
         or (
-            not rdp_disposable and not scim_disposable
+            not rdp_disposable
+            and not scim_disposable
             and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser"
         ),
         "fresh_test_database_required",
