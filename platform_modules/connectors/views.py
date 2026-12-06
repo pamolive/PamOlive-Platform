@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -8,7 +9,13 @@ from platform_core.view_access import scoped
 from platform_modules.identity.models import ExternalAccount, Resource
 
 from .creation_models import ScimCreationJob
-from .models import AccountBinding, ExternalChange, GroupBinding, ProvisioningConnector
+from .models import (
+    AccountBinding,
+    ExecutionEvidence,
+    ExternalChange,
+    GroupBinding,
+    ProvisioningConnector,
+)
 from .outbound import (
     bind_account,
     bind_group,
@@ -35,9 +42,12 @@ def index(request):
             ).order_by("-updated_at")[:100],
             "accounts": AccountBinding.objects.select_related("account", "connector"),
             "groups": GroupBinding.objects.select_related("resource", "connector"),
-            "changes": ExternalChange.objects.select_related("account", "grant").order_by(
-                "-created_at"
-            )[:100],
+            "changes": ExternalChange.objects.select_related("account", "grant").annotate(
+                remote_effect_unresolved=Exists(ExecutionEvidence.objects.filter(
+                    organization=request.organization, change_id=OuterRef("pk"),
+                    code="remote_effect_unresolved",
+                ))
+            ).order_by("-created_at")[:100],
             "unresolved_count": unresolved.count(),
             "unresolved_changes": unresolved.select_related("account", "grant").order_by(
                 "-created_at"

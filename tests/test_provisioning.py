@@ -1437,6 +1437,7 @@ class ProvisioningTests(TestCase):
             attempt=1,
             code="remote_effect_unresolved",
         )
+        ExternalChange.objects.filter(pk=change.pk).update(status="succeeded")
         self.client.force_login(self.admin)
         session = self.client.session
         session["organization_id"], session["mfa_verified_at"] = str(self.org.pk), time.time()
@@ -1446,6 +1447,15 @@ class ProvisioningTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertContains(response, "Effet distant incertain")
             self.assertContains(response, str(change.pk))
+        index = self.client.get(reverse("provisioning-home"))
+        self.assertContains(index, "État local")
+        row, = [item for item in index.context["changes"] if item.pk == change.pk]
+        self.assertTrue(row.remote_effect_unresolved)
+        self.assertNotContains(index, "Confirmé sur le système cible")
+        self.assertNotContains(
+            self.client.get(reverse("external-change", args=[change.pk])),
+            "Confirmé sur le système cible",
+        )
 
         for key in ("identity", "access", "connectors"):
             install_module(key, actor=self.admin, organization=self.other)

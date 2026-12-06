@@ -16,6 +16,7 @@ Un troisième scénario montre qu'un retrait confirmé après la perte du worker
 - L'index administrateur des connecteurs affiche le nombre d'opérations portant cette preuve et les 100 plus récentes. Le détail de l'opération affiche un avertissement explicite. Ces vues restent bornées à l'organisation et ne modifient pas le verrou de sécurité.
 - Le contrat transverse d'accès expose `remote_effect_unresolved` sur chaque tentative liée, dans l'interface, l'API et l'export. Le champ reste un signal d'incertitude locale ; il ne crée pas une confirmation fournisseur et disparaît de cette projection lorsque Connect est désactivé, conformément à son contrat de module.
 - La chronologie Observe reprend ce signal pour les opérations de provisioning corrélées par une évaluation vérifiée. Le statut local `succeeded` reste affiché avec un avertissement distinct ; l'API et l'export conservent le booléen sans exposer la charge privée des preuves. Connect désactivé supprime ces entrées de la projection.
+- Les tableaux Connecteurs et les fiches de détail Identity/Access nomment explicitement le statut « État local » ; le détail de création SCIM signale aussi les effets distants incertains. Si `succeeded` coexiste avec le marqueur, ces interfaces affichent « Traitement local terminé » au lieu de « Confirmé sur le système cible ». L'API conserve le code historique et le booléen distincts.
 
 Sans évaluation vérifiée liant l'observation à la demande, Observe ne présente pas
 la tentative comme corrélée ; l'index Connecteurs reste la voie de diagnostic.

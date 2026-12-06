@@ -71,6 +71,13 @@ class AccessContractViewsTests(TestCase):
             self.assertEqual(response.json()["confirmed_executions"]["items"], [])
             self.assertNotIn("synthetic-private-token", response.content.decode())
 
+        detail = self.client.get(reverse("record-detail", args=["intent", self.intent.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, "État local")
+        self.assertContains(detail, "Effet distant incertain")
+        self.assertNotContains(detail, "Confirmé sur le système cible")
+        self.assertNotContains(detail, "synthetic-private-token")
+
     def test_another_tenant_cannot_read_any_surface(self):
         self.uncertain_change()
         foreign = get_user_model().objects.create_user("contract-other")
