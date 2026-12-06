@@ -160,6 +160,29 @@ waivers. Le numéro ADR-036 de #73/Chrome entre aussi en collision avec celui
 de #50/SQLite. L'intégration doit traiter les versions, ABI, SDK, couches,
 SBOM et nouvelles données Grype avant toute disposition.
 
+## Examen de contenu des PR #74 à #83 — 6 décembre 2026
+
+Trois trajectoires divergent de `main` et de #119, sans migration Django ni
+schéma PostgreSQL annexe : Chrome #74→#77→#82 ; scan/ncurses #75→#76→#78→
+#80→#81 ; scan/glibc #75→#76→#79→#83. #81 et #83 sont sœurs, pas une chaîne
+linéaire. La branche Chrome est partie avant la tête #73 : celle-ci n'est pas
+ancêtre de #82. Aucun de ces diffs n'est identique octet pour octet au
+changement incrémental de #119.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #74, #77, #82 | Staging privé Chrome 158, mesure de sandbox namespace et preflight canonique : **reporter/réévaluer** les gardes propres. #119 utilise une autre préparation Chromium et ses parcours navigateur passent ; cela ne prouve pas l'équivalence des gardes. Les jobs navigateur, sandbox ou preflight de cette branche sont rouges. |
+| #75 | Preuve GCC/libstdc++ sur un ancien sujet : **réévaluer** séparément sur l'image actuelle, sans importer de disposition. Ce chantier reste hors de l'action en cours. |
+| #76, #81 | Séparation Perl et homonymes Debconf Text : **réévaluer** leurs preuves de chemins et paquets sur l'archive courante ; aucune preuve ancienne ne vaut une exception actuelle. |
+| #78, #80 | Laboratoire ncurses-bin Essential, puis paquet backport installé avec terminfo : **reporter #78 comme preuve ; corriger/rebaser #80** avant CI image et scan exact. |
+| #79, #83 | Laboratoire glibc/gettext puis classification de suite/ELF runtime, sans Dockerfile produit pour #83 : **reporter et vérifier** ; les dix XPASS historiques documentés ne qualifient pas un correctif d'image. |
+
+Les laboratoires ncurses et glibc ont leurs jobs source verts, mais les jobs
+PostgreSQL/image des dix PR sont rouges ; les parcours P1-G de la branche scan
+sont ignorés. Leurs empreintes et décisions reposent sur un ancien sujet Debian
+13.8 et ne couvrent pas les 26 High du scan exact de #119. La composition des
+branches sœurs demandera un nouveau build et un triage indépendant.
+
 ## Décision de convergence
 
 1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
