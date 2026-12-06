@@ -24,6 +24,12 @@ synthetic 6.4 KiB terminfo capability, and a receipt. It never uses fuzzy patch
 application. The local receipt records `binary_built=false`,
 `image_scan_passed=false` and `authorizes_exception=false`.
 
+The synthetic entry defines a short `is1` initializer and a distinct long
+`sgr` capability. `infocmp -i` analyzes `is1`, then encounters `sgr` in the
+other-capability comparison where the old `buf2` copy is vulnerable. The Linux
+gate must still show the exact old binary failing under ASan and the patched
+binary passing before a candidate build can be accepted.
+
 For a disposable Debian trixie builder, first obtain the six pinned files
 listed in `deploy.ncurses_remediation.MATERIALS` from the Debian and upstream
 archives, and provide trusted keyrings. Install standard ncurses build

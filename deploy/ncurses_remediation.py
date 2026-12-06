@@ -52,7 +52,7 @@ MAX_TERMINFO_LENGTH = 4096
 ORIGINAL_INFOCMP_SHA256 = "a409632f2ac61da2e6f91fb7dd4ffcb66d15391d746ef41a14be590050efb67f"
 PATCHED_INFOCMP_SHA256 = "43008ab6058b9325269d419de72eba36450227dcb3500845f4e33e6ca2cbd1b2"
 QUILT_PATCH_SHA256 = "747f7630f2936a306968d46178d7f56dda10020d6865b76a9ccd676c246c9016"
-FIXTURE_SHA256 = "f109074af4164fe07a9bd34ce53d25c010b72d653998a8d83931d00dbd23c8fe"
+FIXTURE_SHA256 = "2191e5dab708df408b3619a1156f9f12861cc153f47900bfb18dc27a20a1c84e"
 
 _BUFFER_OLD = b"    char buf2[MAX_TERMINFO_LENGTH];"
 _BUFFER_NEW = b"    char buf2[MAX_TERMINFO_LENGTH + 1];"
@@ -225,7 +225,9 @@ def adversarial_sgr() -> bytes:
 
 
 def adversarial_terminfo() -> bytes:
-    prefix = b"evil_sgr|pamolive-synthetic-overflow,\n\tam,\n\tmir,\n\tmsgr,\n\tsgr="
+    # -i analyzes initialization strings. The long *other* capability is
+    # copied while analyzing is1, reaching the vulnerable buf2 path.
+    prefix = b"evil_sgr|pamolive-synthetic-overflow,\n\tam,\n\tmir,\n\tmsgr,\n\tis1=\\E[0m,\n\tsgr="
     return prefix + adversarial_sgr() + b",\n"
 
 

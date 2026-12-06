@@ -152,6 +152,7 @@ class NcursesRemediationTests(unittest.TestCase):
 
     def test_adversarial_fixture_exceeds_old_stack_buffer(self):
         fixture = ncurses_remediation.adversarial_terminfo()
+        self.assertIn(b"is1=\\E[0m", fixture)
         self.assertIn(b"sgr=\\E[", fixture)
         self.assertGreater(len(ncurses_remediation.adversarial_sgr()), 4096)
         self.assertLess(len(fixture), 8000)
