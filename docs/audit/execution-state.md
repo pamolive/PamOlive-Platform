@@ -1,5 +1,13 @@
 # État de reprise — 6 décembre 2026
 
+## Correction des métadonnées CI du diagnostic Perl
+
+- Le commit `a8f6012566b1a7b1c61778dda9926ad0a4bf7ea1` a été poussé sur la PR #111. Sa [CI #47662727298](https://github.com/pamolive/PamOlive-Platform/actions/runs/47662727298) a révélé deux refus du job `security` : le pin de `deploy/qualify_image_scan.py` dans `deploy/jansson-ci-product-pins.json` gardait l'ancienne empreinte, et les neuf numéros de ligne correspondants dans `.secrets.baseline` avaient été décalés par l'ajout d'un import. Les autres jobs n'étaient pas tous terminés lors de ce relevé ; aucun verdict global vert n'est revendiqué.
+- Le pin a été recalculé sur les octets du fichier engagé. La baseline ne change que ces neuf numéros de ligne : comparaison des 3 255 décisions avant/après, aucune empreinte, type ou valeur `is_secret` ajoutée, retirée ou modifiée. Le vérificateur de métadonnées a contrôlé les 3 255 décisions. Les 71 tests locaux de contexte de build, preuve Jansson et politique image passent, ainsi que Ruff et `git diff --check` sur l'incrément Perl. Une nouvelle CI Linux reste obligatoire.
+- Le diagnostic des chemins Perl reste non autorisant et le scan précédent conserve 26 groupes High bloquants. Le backport ncurses et la séquence de patches Expat sont préparés dans d'autres worktrees, sans build ni scan d'image qualifiés.
+
+**Prochaine action :** publier la correction du pin et des numéros de ligne, vérifier la CI exacte puis examiner les preuves ncurses/Expat sous revue indépendante avant intégration.
+
 ## Relevé du run direct-main #47657577335
 
 - Lors de ce run, `main` était à `35322327567f141c07fce29c1059bf019605ba48`. La branche `agent/p1fg-convergence-main` et la [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111) portaient `43d238925844e7546115e948e5a01a3998fa4412`. La PR était ouverte, en brouillon, sans fusion ni image publiée.
