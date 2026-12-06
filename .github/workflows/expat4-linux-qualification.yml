@@ -18,7 +18,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 7b6536e9f3777690fbc3b4949cd30d613b4b52ee65b73f65c2cd5df3c54343d8
+      SOURCE_LIST_SHA256: 2bcf75c7784fba9d61c20075508868977311eee9df65870596441e192004502b
       PREPARED_IMAGE: pamolive-expat4-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       LAB_BASE_IMAGE: pamolive-expat4-lab:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
