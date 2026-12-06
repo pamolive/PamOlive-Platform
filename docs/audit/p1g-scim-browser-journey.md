@@ -127,3 +127,27 @@ changement de destination, ni l'indépendance d'humains réels. Les rôles et
 correspondances sont préparés par la fixture administrative, pas publiés par
 Chromium. Les tests produit de destination, de concurrence et d'isolation
 restent nécessaires séparément.
+
+## Quatrième incrément candidat : changement explicite de destination
+
+Deux pairs HTTPS jetables partagent volontairement `user-1` et `group-1`, mais
+possèdent des ports, certificats et jetons distincts. Le parcours approuve un
+droit sur A, puis met son retrait en attente. L'administration tente de diriger
+le connecteur A vers B depuis l'interface : l'URL et le sceau de destination de
+A doivent rester identiques, et B ne doit recevoir ni ancien jeton ni effet.
+Le serveur B compte aussi les authentifications refusées, sans conserver
+l'en-tête ni le corps des requêtes.
+
+La nouvelle destination exige un connecteur, son test et son activation
+explicites, ainsi que de nouvelles correspondances et un compte local distinct.
+Une édition de A change sa révision ; le retrait historique reste bloqué
+jusqu'à une nouvelle vérification de A et une relance administrée. Sa liaison
+immuable doit continuer à désigner A. Après son retrait confirmé, un droit
+distinct peut être approuvé et confirmé sur B. Les résultats d'exécution,
+l'audit, le refus interorganisation et l'absence de fuite de jeton sont vérifiés
+séparément. Des identifiants distants égaux ne constituent pas une identité de
+destination égale.
+
+Ce banc complète les tests P0-2 du service et de PostgreSQL. Il ne certifie
+aucun fournisseur SCIM réel, ne transforme pas un reçu d'observation V8 en
+preuve de vérité distante et ne qualifie pas l'image ou P1-G dans son ensemble.

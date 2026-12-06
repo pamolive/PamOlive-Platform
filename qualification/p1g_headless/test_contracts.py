@@ -230,7 +230,7 @@ class Contracts(unittest.TestCase):
 
     def source_fixture(self, root):
         pins, files = {}, {}
-        for index in range(24):
+        for index in range(30):
             name = f"template-{index:02d}.txt"
             (root / name).write_bytes(b"synthetic UI source")
             pins[name] = files[name] = hashlib.sha256(b"synthetic UI source").hexdigest()
@@ -259,7 +259,7 @@ class Contracts(unittest.TestCase):
             reader = SimpleNamespace(read_regular=lambda path, cap: path.read_bytes())
             with mock.patch.object(lab, "bounded", return_value=reader):
                 self.assertEqual(
-                    len(lab.source_binding(root, receipt, "a" * 40)["reviewed_UI_inputs"]), 24
+                    len(lab.source_binding(root, receipt, "a" * 40)["reviewed_UI_inputs"]), 30
                 )
                 (root / "template-01.txt").write_bytes(b"mutated source")
                 del pins["template-01.txt"]

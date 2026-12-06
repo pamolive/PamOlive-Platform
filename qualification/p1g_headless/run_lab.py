@@ -18,7 +18,7 @@ from qualification.p1g_headless import lab_support as support  # noqa: E402
 
 def worker_schema(*, native=False, rdp=False, scim=False):
     if scim:
-        return "pamolive.p1g-scim-browser-worker/3"
+        return "pamolive.p1g-scim-browser-worker/4"
     if rdp:
         return "pamolive.p1g-rdp-browser-worker/1"
     return "pamolive.p1g-native-browser-worker/4" if native else "pamolive.p1g-browser-worker/1"
@@ -42,11 +42,12 @@ def scim_facts_complete(value):
         and value.get("synthetic_SCIM_add_remove_confirmed") is True
         and value.get("synthetic_SCIM_joiner_leaver_confirmed") is True
         and value.get("synthetic_SCIM_mover_confirmed") is True
+        and value.get("synthetic_SCIM_cutover_confirmed") is True
     )
 
 
 def expected_tests(*, native=False, rdp=False, scim=False):
-    return 4 if native else 3 if scim else 1
+    return 4 if native or scim else 1
 
 
 def admitted_report(report, *, native=False, rdp=False, scim=False):
@@ -115,10 +116,16 @@ def worker(private, *, native=False, rdp=False, scim=False):
         browser_case.TLS.update(tls)
         if scim:
             from qualification.p1g_headless.scim_browser_case import P1GBrowserSCIM
+            from qualification.p1g_headless.scim_cutover_browser_case import P1GBrowserScimCutover
             from qualification.p1g_headless.scim_joiner_browser_case import P1GBrowserScimJoiner
             from qualification.p1g_headless.scim_mover_browser_case import P1GBrowserScimMover
 
-            cases = (P1GBrowserSCIM, P1GBrowserScimJoiner, P1GBrowserScimMover)
+            cases = (
+                P1GBrowserSCIM,
+                P1GBrowserScimJoiner,
+                P1GBrowserScimMover,
+                P1GBrowserScimCutover,
+            )
         elif rdp:
             from qualification.p1g_headless.rdp_browser_case import NativeP1GBrowserRDP
 
@@ -202,7 +209,7 @@ def worker(private, *, native=False, rdp=False, scim=False):
                 int(line)
                 for _, text in result.failures + result.errors
                 for line in re.findall(
-                    r"(?:native_|rdp_|scim_joiner_|scim_mover_|scim_)?"
+                    r"(?:native_|rdp_|scim_joiner_|scim_mover_|scim_cutover_|scim_)?"
                     r'browser_case\.py["\x27], line ([0-9]{1,5})',
                     text,
                 )
