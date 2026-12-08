@@ -1,12 +1,45 @@
 # Validation W1 et campagnes restantes
 
+## Candidat local W01 installé sur la PR #127 — 8 décembre 2026
+
+Le laboratoire W01 PostgreSQL/mTLS de la PR #59 est préparé sur le code exact
+de la PR #127 avec deux entrées `workflow_dispatch` désactivées par défaut :
+construction du consumer W1 et essai mTLS à deux bases dédiées. Le transfert
+privé des trois wheels Vault, son laboratoire et ses empreintes d'entrée restent
+en place. Le contrat du wheel W1 inclut `schema.sql` et `observer_grants.sql` ;
+la base neuve accorde à l'observateur `SELECT` sur les six tables requises,
+sans l'ancien `GRANT SELECT ON ALL TABLES` du laboratoire historique.
+Le pilote W01 dispose d'un compte d'inspection **strictement local au laboratoire**
+(`w01_inspector`) pour comparer les neuf tables dans les scénarios, les clôtures
+et les restaurations. Son HBA n'accepte que l'adresse du pilote, sa connexion est
+en lecture seule, sans appartenance ni droit DML/DDL/TEMP. Les services W1 et
+`PostgresHistory` continuent d'utiliser uniquement le runtime ou l'observateur.
+Le schéma et le wheel produit ne contiennent pas ce compte. Sur la base source
+et les copies restaurées, le banc vérifie les six droits SELECT de l'observateur,
+les trois refus et les neuf droits limités de l'inspecteur. Aucun parcours
+d'inspection ne requête les trois tables exclues via l'observateur.
+
+Les tests locaux hors réseau passent : 32 scénarios de propriété, 29 de
+PostgreSQL simulé, 21 du pilote, 14 de restauration simulée, sept de PITR
+simulé et 13 du profil Docker ; les 65 tests du harnais Vault, ses 11 tests de
+transfert privé, sept tests de capture et 17 tests de wheel passent aussi après
+la capture locale des 36 fichiers. Les 36 sources W1 et 94 sources du contrôleur
+correspondent à leurs manifestes ; Ruff et le contrôle portable de la baseline
+passent. Le scan ciblé du workflow retrouve uniquement ses trois empreintes
+publiques déjà classées non secrètes. Le hook local de `detect-secrets` réécrit
+le format de la baseline et sort avec code 1 ; sa validation CI reste à vérifier. Ces
+résultats ne prouvent pas encore l'installation du quatrième wheel ni la
+connexion réelle PostgreSQL/mTLS sur le nouveau commit. Les campagnes de
+restauration et le transfert de checkpoint entre runners restent désactivés.
+
 ## Portage local depuis la PR #59 — 8 décembre 2026
 
 Le composant `components/usage-anchor` et son ADR ont été repris depuis
 `b588ae0211514bb44a84946e4371a35d5cd422b9` sur une branche locale issue de
 `main` `4766c45223ad418335b0584ddc7767124842d06c`. Les 122 tests du composant
 passent avec Python 3.12.10 et des dépendances isolées sur Windows, dont les
-62 tests de signatures synthétiques sans accès SQL ni réseau. Ce portage ne
+62 tests de signatures synthétiques sans accès SQL ni réseau. Au commit initial
+de la PR #127, ce portage ne
 contient ni le laboratoire de témoin installé, ni les reconstructions natives,
 ni les changements de Dockerfile ou de CI de la PR #59. Les résultats historiques
 ci-dessous concernent leurs commits cités ; ils ne qualifient pas cette nouvelle

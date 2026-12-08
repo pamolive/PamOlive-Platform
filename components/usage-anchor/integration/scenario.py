@@ -159,7 +159,7 @@ def vertical_round_trip(
     fixture,
     witness_client,
     vault_runtime_connect,
-    witness_observer_connect,
+    witness_inspection_connect,
     advance=lambda _phase: None,
 ):
     """V0 real ledger -> W mTLS -> real W SQL/proofs -> commit -> real V SQL mirror."""
@@ -203,7 +203,10 @@ def vertical_round_trip(
         assert terminal["state"] == ("refused_no_release" if negative else "consumed_no_release")
         assert terminal["authorized"] is False
         advance("vertical_committed_evidence")
-        with witness_observer_connect() as conn, conn.cursor(row_factory=dict_row) as c:
+        with witness_inspection_connect() as conn, conn.cursor(row_factory=dict_row) as c:
+            if conn.info.user != "w01_inspector":
+                raise AssertionError("witness_inspection_principal_refused")
+            c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             c.execute(
                 (
                     """SELECT state,final_bundle,terminal_response FROM
