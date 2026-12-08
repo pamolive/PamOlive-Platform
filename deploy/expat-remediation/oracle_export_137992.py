@@ -26,10 +26,12 @@ PUBLIC = (
     "MOUNTS.json",
     "authentication/AUTHENTICATED.json",
 ) + tuple(f"{directory}/{name}" for directory in H1_DIRS for name in H1_NAMES)
-FAILURE_STEPS = (
+BUILD_FAILURE_STEPS = (
     "before-build/configure", "before-build/build", "before-build/compile",
     "after-build/configure", "after-build/build", "after-build/compile",
 )
+NATIVE_FAILURE_STEPS = ("before-16", "before-256", "after-16", "after-256")
+FAILURE_STEPS = BUILD_FAILURE_STEPS + NATIVE_FAILURE_STEPS
 FAILURE_NAMES = H1_NAMES + ("unknown.json",)
 FAILURE_STREAM_CAP = 128 * 1024
 FAILURE_JSON_CAP = 16 * 1024
@@ -57,7 +59,7 @@ def validate_mounts(raw):
 
 
 def failure_payload(root):
-    """Export only the failed build command's bounded H1 diagnostic files."""
+    """Export only one failed build or native case's bounded H1 files."""
     root = Path(root).resolve(strict=True)
     need(root.is_dir(), "oracle_failure_root")
     failed = [step for step in FAILURE_STEPS
@@ -89,20 +91,27 @@ def validate_failure(payload, step):
     result = json.loads(payload[step + "/result.json"])
     unknown = json.loads(payload[step + "/unknown.json"])
     argv = intent.get("argv") if type(intent) is dict else None
-    phase, stage = step.split("-build/")
-    cpu = {"configure": 120, "build": 300, "compile": 60}[stage]
-    root = f"/oracle-work/run/{phase}/expat"
-    expected_configure = ["/bin/sh", root + "/configure", "--disable-shared",
-                          "--enable-static", "--disable-maintainer-mode"]
     correct_command = False
-    if type(argv) is list and len(argv) >= 5:
-        correct_command = (argv[4:] == expected_configure if stage == "configure"
-                           else argv[4:] == ["/usr/bin/make", "-j1"] if stage == "build"
-                           else argv[4] == "/usr/bin/gcc")
+    if step in BUILD_FAILURE_STEPS:
+        phase, stage = step.split("-build/")
+        cpu = {"configure": 120, "build": 300, "compile": 60}[stage]
+        root = f"/oracle-work/run/{phase}/expat"
+        expected_configure = ["/bin/sh", root + "/configure", "--disable-shared",
+                              "--enable-static", "--disable-maintainer-mode"]
+        if type(argv) is list and len(argv) >= 5:
+            correct_command = (argv[:4] == ["/usr/bin/prlimit", "--as=1073741824",
+                                            f"--cpu={cpu}", "--"]
+                               and (argv[4:] == expected_configure
+                                    if stage == "configure"
+                                    else argv[4:] == ["/usr/bin/make", "-j1"]
+                                    if stage == "build" else argv[4] == "/usr/bin/gcc")
+                               and intent.get("tool_target") == "/usr/bin/prlimit")
+    else:
+        phase, n = step.split("-", 1)
+        binary = f"/oracle-work/run/{phase}/expat/oracle-137992"
+        correct_command = (type(intent) is dict and argv == [binary, n]
+                           and intent.get("tool_target") == binary)
     need(type(intent) is dict and intent.get("state") == "PENDING"
-         and type(argv) is list and len(argv) >= 5
-         and argv[:4] == ["/usr/bin/prlimit", "--as=1073741824",
-                         f"--cpu={cpu}", "--"]
          and correct_command
          and type(intent.get("tool_sha256")) is str
          and re.fullmatch(r"[0-9a-f]{64}", intent["tool_sha256"])

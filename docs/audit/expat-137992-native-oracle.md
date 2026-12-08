@@ -108,10 +108,19 @@ Permission denied`. L'archive Expat authentifiée porte pourtant ce script en
 mode `0755`. Le reçu établit le refus d'exécution mais ne prouve pas sa cause ;
 le montage `noexec` est une possibilité. Le nouvel agencement sépare donc le
 travail exécutable des preuves non exécutables et conserve les limites globales.
+Le run `48059928742` au SHA `da00a87` a atteint un appel `native_case()` après
+construction de la phase correspondante. Cet appel a échoué avec
+`child_failed_or_unknown`. L'exporteur ne connaissait alors que les six
+étapes de build : il a refusé l'étape native et
+laissé `public-evidence.tar` vide. Ce run ne fournit aucun H1 du cas échoué ;
+sa cause demeure inconnue.
 
-En cas d'échec d'une étape de build, l'exporteur de diagnostic sélectionne
-exactement le journal H1 marqué `UNKNOWN` parmi les six étapes `configure`,
-`make` et `gcc` avant/après. Il n'exporte que `intent.json`, `pid.json`,
+En cas d'échec, l'exporteur de diagnostic sélectionne exactement le journal H1
+marqué `UNKNOWN` parmi les six étapes `configure`, `make`, `gcc` avant/après et
+les quatre cas natifs `before-16`, `before-256`, `after-16`, `after-256`. Pour
+un cas natif, le chemin du binaire instrumenté sous `/oracle-work`, sa phase et
+son unique argument numérique doivent être exacts. Il n'exporte que
+`intent.json`, `pid.json`,
 `result.json`, `unknown.json`, `stdout` et `stderr` de cette étape, le fait
 `MOUNTS.json` vérifié, ainsi qu'un
 manifeste de hachages et un reçu marqué `product_qualified=false`. Les deux

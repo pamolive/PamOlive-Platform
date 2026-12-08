@@ -60,17 +60,24 @@ def failure_fixture(root, step="before-build/configure"):
     (root / "MOUNTS.json").write_bytes(json.dumps(mount_data()).encode())
     folder = root / step
     folder.mkdir(parents=True, exist_ok=True)
-    phase, stage = step.split("-build/")
-    cpu = {"configure": 120, "build": 300, "compile": 60}[stage]
-    root_path = f"/oracle-work/run/{phase}/expat"
-    command = (["/bin/sh", root_path + "/configure", "--disable-shared",
-                "--enable-static", "--disable-maintainer-mode"]
-               if stage == "configure" else ["/usr/bin/make", "-j1"]
-               if stage == "build" else ["/usr/bin/gcc"])
+    if step in exporter.BUILD_FAILURE_STEPS:
+        phase, stage = step.split("-build/")
+        cpu = {"configure": 120, "build": 300, "compile": 60}[stage]
+        root_path = f"/oracle-work/run/{phase}/expat"
+        command = (["/bin/sh", root_path + "/configure", "--disable-shared",
+                    "--enable-static", "--disable-maintainer-mode"]
+                   if stage == "configure" else ["/usr/bin/make", "-j1"]
+                   if stage == "build" else ["/usr/bin/gcc"])
+        argv = ["/usr/bin/prlimit", "--as=1073741824",
+                f"--cpu={cpu}", "--", *command]
+        tool_target = "/usr/bin/prlimit"
+    else:
+        phase, n = step.split("-", 1)
+        tool_target = f"/oracle-work/run/{phase}/expat/oracle-137992"
+        argv = [tool_target, n]
     body = {
         "intent.json": json.dumps({
-            "state": "PENDING", "argv": ["/usr/bin/prlimit", "--as=1073741824",
-                                        f"--cpu={cpu}", "--", *command],
+            "state": "PENDING", "argv": argv, "tool_target": tool_target,
             "tool_sha256": "a" * 64,
         }).encode(),
         "pid.json": b'{"pid":123}',
@@ -108,6 +115,61 @@ def changed_header_uid_with_valid_checksum(raw):
 
 
 class OracleExportTests(unittest.TestCase):
+    def test_all_four_native_failures_export_exact_one_h1(self):
+        self.assertEqual(set(exporter.NATIVE_FAILURE_STEPS),
+                         {"before-16", "before-256", "after-16", "after-256"})
+        for step in exporter.NATIVE_FAILURE_STEPS:
+            with self.subTest(step=step), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                failure_fixture(root, step)
+                output = io.BytesIO()
+                exporter.stream_failure(root, output)
+                archive = root / "native-failure.tar"
+                archive.write_bytes(output.getvalue())
+                with tarfile.open(fileobj=io.BytesIO(output.getvalue()), mode="r:") as tar:
+                    names = {row.name for row in tar}
+                self.assertEqual(names, {"FAILURE.json", "PUBLIC-MANIFEST.json",
+                                         "MOUNTS.json"}
+                                 | {step + "/" + name for name in exporter.FAILURE_NAMES})
+                verified = exporter.verify_failure_archive(archive)
+                self.assertEqual(verified["step"], step)
+                self.assertEqual(verified["returncode"], 1)
+                self.assertFalse(verified["product_qualified"])
+
+    def test_native_failure_rejects_wrong_binary_n_extra_arg_success_and_ambiguity(self):
+        for step in exporter.NATIVE_FAILURE_STEPS:
+            with self.subTest(step=step), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                folder = failure_fixture(root, step)
+                intent_path = folder / "intent.json"
+                original = json.loads(intent_path.read_bytes())
+                phase, n = step.split("-", 1)
+                other_phase = "after" if phase == "before" else "before"
+                wrong = f"/oracle-work/run/{other_phase}/expat/oracle-137992"
+                other_n = "256" if n == "16" else "16"
+                for argv, target in (
+                    ([wrong, n], wrong),
+                    ([original["argv"][0], other_n], original["tool_target"]),
+                    ([*original["argv"], "extra"], original["tool_target"]),
+                    (original["argv"], wrong),
+                ):
+                    with self.subTest(argv=argv, target=target):
+                        changed = {**original, "argv": argv, "tool_target": target}
+                        intent_path.write_bytes(json.dumps(changed).encode())
+                        with self.assertRaisesRegex(ValueError, "oracle_failure_H1"):
+                            exporter.failure_payload(root)
+                failure_fixture(root, step)
+                result = folder / "result.json"
+                result.write_bytes(result.read_bytes().replace(b'"returncode": 1',
+                                                         b'"returncode": 0').replace(
+                                                             b'"nonzero_exit"', b'null'))
+                with self.assertRaisesRegex(ValueError, "oracle_failure_H1"):
+                    exporter.failure_payload(root)
+                failure_fixture(root, step)
+                failure_fixture(root, "before-build/configure")
+                with self.assertRaisesRegex(ValueError, "oracle_failure_step_closure"):
+                    exporter.failure_payload(root)
+
     def test_mount_receipt_is_required_in_both_export_modes(self):
         for setup, writer in ((fixture, exporter.stream),
                               (failure_fixture, exporter.stream_failure)):
