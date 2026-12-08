@@ -35,6 +35,16 @@ MODULES = {
     ),
 }
 KEYS = {"libexpat.so.1", "libexpatw.so.1", *MODULES}
+PACKAGE_FILES = {
+    "libexpat1": PREFIX + "packages/runtime/libexpat1_2.10.0-1+pamolive3_amd64.deb",
+    "libexpat1-dev": PREFIX + "packages/sdk/libexpat1-dev_2.10.0-1+pamolive3_amd64.deb",
+}
+# Independently compared laboratory package bytes (run 48094273099). These
+# pins are external to SOURCE-REBUILD/3, which remains self-asserted DATA.
+REVIEWED_PACKAGE_PINS = {
+    "libexpat1": (131908, "831a9558bbb11aac550a0e7c9489d2ffda60326c05d26dcf38aa1d0a97d93474"),
+    "libexpat1-dev": (190428, "b6ba798ac7574a80f812e85e26eeeadef6ff0f903f1de08ed807e8cce0d7b7cb"),
+}
 # Reviewed in the exact PR #111 image for aca66de (tested merge f852567).
 REVIEWED_REBUILD_SHA256 = "541f1f1c9dda8a990ab914df22103e1fbb5ef5d3b0cf043d739d15fb20682ddb"
 REVIEWED_ACTIVE_ELF = {
@@ -229,6 +239,39 @@ def check_source_rebuild(value):
                  "expat_new_advisory_rebuild_authority")
 
 
+def check_embedded_packages(facts, source_rebuild, *, reviewed_rebuild):
+    """Bind product-graph package bodies to the image and, when reviewed, lab pins."""
+    expected_paths = set(PACKAGE_FILES.values())
+    actual_paths = {
+        path for path, node in facts.final_nodes.items()
+        if path.startswith(PREFIX + "packages/") and node.get("type") != "directory"
+    }
+    gate.require(actual_paths == expected_paths, "expat_package_namespace")
+    source_rows = {row["package"]: row for row in source_rebuild["packages"]}
+    report = {}
+    for package, path in PACKAGE_FILES.items():
+        node = facts.final_nodes.get(path, {})
+        raw = facts.captured.get(path)
+        gate.require(
+            node.get("type") == "file" and path not in facts.ambiguous_nodes
+            and type(raw) is bytes and 0 < len(raw) <= 1024**2,
+            "expat_package_file",
+        )
+        size, digest = len(raw), hashlib.sha256(raw).hexdigest()
+        declared = source_rows[package]
+        gate.require(
+            declared.get("bytes") == size and declared.get("sha256") == digest,
+            "expat_package_declared_bytes",
+        )
+        if reviewed_rebuild:
+            gate.require(
+                (size, digest) == REVIEWED_PACKAGE_PINS[package],
+                "expat_reviewed_package_bytes",
+            )
+        report[package] = {"path": path, "bytes": size, "sha256": digest}
+    return report
+
+
 def check_embedded_receipts(source_audit, sanitizer, qualification, source_rebuild, runtime):
     """Validate bounded DATA receipts, not source-to-binary or CVE admission."""
     gate.require(gate.canonical(source_audit) == gate.canonical({
@@ -335,7 +378,8 @@ def examine(archive, expected_image_id, *, reviewed_rebuild=False):
         check_config(gate.json_bytes(config_raw))
         stream.seek(0)
         facts = gate.archive_facts(
-            None, [{"kind": "elf_set"}], read_paths=PATHS, archive_stream=stream
+            None, [{"kind": "elf_set"}],
+            read_paths=PATHS + list(PACKAGE_FILES.values()), archive_stream=stream
         )
         gate.require(all(name in facts.captured for name in PATHS), "expat_receipt_missing")
         data = {name: gate.json_bytes(facts.captured[name]) for name in PATHS[:-1]}
@@ -401,6 +445,9 @@ def examine(archive, expected_image_id, *, reviewed_rebuild=False):
             "expat_runtime_receipt",
         )
         check_source_rebuild(data[PATHS[3]])
+        packages = check_embedded_packages(
+            facts, data[PATHS[3]], reviewed_rebuild=reviewed_rebuild
+        )
         check_embedded_receipts(
             data[PATHS[6]], data[PATHS[7]], data[PATHS[8]], data[PATHS[3]], runtime
         )
@@ -434,6 +481,7 @@ def examine(archive, expected_image_id, *, reviewed_rebuild=False):
         "active": active,
         "old_ELF_hashes_absent_all_layers": sorted(forbidden),
         "source_rebuild": data[PATHS[3]],
+        "embedded_packages": packages,
         "python_build": build,
         "snapshot": snapshot,
         "runtime": runtime,
