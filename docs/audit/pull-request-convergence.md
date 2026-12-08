@@ -1,4 +1,25 @@
-# Convergence des PR — relevé du 6 décembre 2026
+# Convergence des PR — état et relevés historiques
+
+## Actualisation — 8 décembre 2026
+
+Les PR [#32](https://github.com/pamolive/PamOlive-Platform/pull/32),
+[#127](https://github.com/pamolive/PamOlive-Platform/pull/127) et
+[#128](https://github.com/pamolive/PamOlive-Platform/pull/128) sont maintenant
+fusionnées sans réécriture destructrice. Le `main` exact est
+`f3d5740355a5648664b8aa0af52b28967f91c1ae`. À ce relevé, 76 anciennes
+PR restent ouvertes et brouillons. Les piles #87–#92 et #97–#102 divergent
+de `main` et leurs têtes historiques n'ont pas une CI Platform verte : elles
+ne constituent pas des candidats de fusion directe. Le délai absolu Graph de
+#84 était déjà dans `main` ; seul son cadrage de réponse manquant a été porté
+dans #128. La branche #59 apportait `usage-anchor`, porté de façon ciblée
+dans #127 avec un observateur PostgreSQL restreint et une preuve W01/mTLS.
+
+Les [tests PostgreSQL/P0 et annuaire de #128](https://github.com/pamolive/PamOlive-Platform/actions/runs/48172770198)
+ont passé (1 903, dont 42 ignorés, et 145). La [CI du `main` exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48176741320)
+confirme ces totaux et 14 parcours navigateur sans échec ; son scan d'image
+reste rouge avec 29 bloqueurs. Aucune
+image n'a été publiée ni déployée. Le relevé du 6 décembre ci-dessous garde
+la trace des décisions de l'époque et ne décrit plus la tête courante.
 
 ## Actualisation du 8 décembre 2026
 

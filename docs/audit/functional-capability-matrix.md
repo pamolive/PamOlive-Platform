@@ -1,5 +1,20 @@
 # Matrice de capacités — PamOlive Platform
 
+## Portée actuelle — 8 décembre 2026
+
+`main` est `f3d5740355a5648664b8aa0af52b28967f91c1ae` après les fusions
+#127 et #128. Le contrat des onze modules demeure
+[`pamolive.product-modules/1`](../../platform_core/product_modules.py).
+Le lecteur froid `usage-anchor` et le cadrage HTTP Graph sont intégrés ; les
+preuves sur données synthétiques n'établissent ni l'indépendance de personnes
+réelles, ni la compatibilité d'un fournisseur, ni une architecture multi-hôte.
+La [CI exacte](https://github.com/pamolive/PamOlive-Platform/actions/runs/48176741320)
+a passé 1 903 tests PostgreSQL/P0 (42 ignorés), 145 tests d'annuaire et
+14 parcours navigateur synthétiques, mais le scan d'image bloque avec
+29 bloqueurs ; l'image produit n'est pas qualifiée. Le tableau daté du
+6 décembre ci-dessous décrit le candidat #119 et doit être lu comme
+photographie historique, pas comme état actuel de `main`.
+
 Relevé du 6 décembre 2026. La source de correspondance versionnée est
 [`pamolive.product-modules/1`](../../platform_core/product_modules.py) ; le
 registre technique et l'activation par organisation restent dans

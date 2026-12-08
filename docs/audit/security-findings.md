@@ -1,4 +1,17 @@
-# Constats de sécurité — relevé du 6 décembre 2026
+# Constats de sécurité — état et relevés historiques
+
+## État courant — 8 décembre 2026
+
+Le `main` actuel est `f3d5740355a5648664b8aa0af52b28967f91c1ae`.
+Les changements ciblés #127 et #128 ont passé leurs suites PostgreSQL et
+leurs revues indépendantes sur branches. La [CI du SHA de fusion exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48176741320)
+a passé sécurité, PostgreSQL/P0, annuaire et navigateur synthétique ; le scan
+de son image indique `passed=false`, `all_findings_clear=false` et
+29 bloqueurs. Aucune image
+n'est admise à la publication ou au NAS. Les constats ci-dessous portent sur
+la photographie historique #119 ; ils ne sont pas un triage du scan actuel.
+L'API GitHub du 8 décembre ne rapporte ni protection classique ni ruleset
+sur `main` ; cette absence reste un risque de gouvernance de livraison.
 
 ## Portée et preuves
 
