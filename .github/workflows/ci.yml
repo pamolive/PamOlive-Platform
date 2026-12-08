@@ -834,7 +834,7 @@ jobs:
           PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          P1G_CHROME_PINS_SHA: ddf491684703a037cbebc4237ba31bd7a88490a952e6d7e9823abe423f68d547
+          P1G_CHROME_PINS_SHA: d789ce8a9691d1b1082a836efcdd0d23ae536079c5ae137306fb98c49d89213f
         shell: bash
         run: |
           set -euo pipefail
@@ -1133,7 +1133,7 @@ jobs:
               assert len(raw) == row.st_size and len(raw) <= cap
               return raw
           name = "qualification/p1g_headless/chrome-bootstrap-pins.json"
-          expected = "ddf491684703a037cbebc4237ba31bd7a88490a952e6d7e9823abe423f68d547"
+          expected = "d789ce8a9691d1b1082a836efcdd0d23ae536079c5ae137306fb98c49d89213f"
           raw = read(root / name, 131072)
           assert len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == expected
           receipt = json.loads(read(receipt_path, 4 * 1024**2))
@@ -1149,7 +1149,7 @@ jobs:
               assert hashlib.sha256(raw).hexdigest() == expected == receipt["files"][name]
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
-          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha ddf491684703a037cbebc4237ba31bd7a88490a952e6d7e9823abe423f68d547 --native-scope-preflight-required
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha d789ce8a9691d1b1082a836efcdd0d23ae536079c5ae137306fb98c49d89213f --native-scope-preflight-required
       - name: Classify fixed Chrome parent metadata after refusal
         if: failure()
         shell: bash

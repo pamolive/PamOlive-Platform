@@ -252,6 +252,18 @@ class Contracts(unittest.TestCase):
         )
         return pins, manifest, receipt
 
+    def test_checked_in_UI_pins_match_all_thirty_source_files(self):
+        root = Path(__file__).resolve().parents[2]
+        manifest = root / "qualification/p1g_headless/ui-input-pins.json"
+        pins = json.loads(manifest.read_bytes())
+        self.assertEqual(len(pins), 30)
+        for name, expected in pins.items():
+            with self.subTest(name=name):
+                path = root / name
+                self.assertTrue(path.is_file() and not path.is_symlink())
+                self.assertLessEqual(path.stat().st_size, 1024**2)
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), expected)
+
     def test_pin_manifest_cannot_hide_mutated_or_omitted_input(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
