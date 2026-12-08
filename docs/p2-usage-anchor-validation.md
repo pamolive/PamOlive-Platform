@@ -358,19 +358,20 @@ celles du contrat existant.
 Le workflow `Installed Vault reservation runtime` propose l'entrée
 `run_witness_lab`. Elle requiert `transfer_verified_wheels` et
 `build_witness_consumer`. Elle s'exécute séparément du laboratoire de
-restauration Vault. La campagne crée cinq conteneurs et cinq volumes dédiés
+restauration Vault. La campagne crée six conteneurs et cinq volumes dédiés
 sur un runner éphémère.
 
 Le préparateur hors réseau attribue des identifiants temporaires indépendants
 aux deux clusters PostgreSQL 17.12. Le contrôleur vérifie les deux reçus de
 lecture seule sur les conteneurs réservés avant toute création de schéma. Il
 attend ensuite la confirmation du cluster W avant d'autoriser l'application du
-schéma V. Le processus témoin charge la wheel installée et son seul rôle
-PostgreSQL, via TLS avec validation du nom du serveur. Le pilote conserve les clés
+schéma V. Le processus témoin charge la wheel installée et son rôle PostgreSQL
+runtime, via TLS avec validation du nom du serveur. Le pilote dispose de rôles
+distincts pour la lecture froide et les diagnostics du seul laboratoire ; il conserve les clés
 de signature synthétiques en mémoire et génère le dossier nécessaire au
 service témoin après la préparation des bases.
 
-Le reçu `witness-lab-public.json` contient le résultat des 62 tests hors ligne,
+Le reçu `witness-lab-public.json` contient le résultat des 122 tests hors ligne,
 les confirmations PostgreSQL, les cas natifs et le résultat du nettoyage des
 objets réservés. Il exclut les scripts de provisionnement, les pièces privées
 du pilote et les journaux des conteneurs. W01 exerce le serveur témoin en mTLS
