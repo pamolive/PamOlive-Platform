@@ -2,6 +2,14 @@
 
 ## Actualisation du 8 décembre 2026
 
+À 18:19 UTC, la #123 a été fusionnée dans main au commit
+413c3a101a7c8080b3871c1961d039deff07e933. La #31 a ensuite été close :
+son code est déjà dans main et sa note historique est désormais publiée.
+La CI du nouveau SHA de main reste à vérifier ; le scan précédent ne qualifie
+aucune image.
+
+### Relevé avant la fusion de #123
+
 - Main : dd3736916894a05974394bbb57e5c21156472cf9, après les fusions #111 et #122.
 - 82 PR sont ouvertes à ce relevé, dont 12 visent directement main.
 - Les #113 à #121 ont été closes : leurs têtes étaient déjà ancêtres de main via #111.

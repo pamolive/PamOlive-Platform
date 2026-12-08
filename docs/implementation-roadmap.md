@@ -2,6 +2,13 @@
 
 ## État vérifié au 8 décembre 2026
 
+À 18:19 UTC, la [PR #123](https://github.com/pamolive/PamOlive-Platform/pull/123)
+a été fusionnée : main est au commit
+413c3a101a7c8080b3871c1961d039deff07e933. La CI exacte de ce nouveau
+SHA est en cours de vérification. La #31 a été close après publication de sa
+note historique. Les observations ci-dessous sont celles de main dd373691
+avant cette fusion et ne qualifient pas la nouvelle image.
+
 Les [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111) et
 [#122](https://github.com/pamolive/PamOlive-Platform/pull/122) sont fusionnées dans main
 au commit dd3736916894a05974394bbb57e5c21156472cf9. La CI exacte a
@@ -10,9 +17,8 @@ le scan de cette image refuse encore 29 groupes High. Aucune image ni
 installation ne reçoit une qualification de publication.
 
 Les PR #113 à #121 ont été closes comme branches déjà ancêtres de main.
-La [PR #123](https://github.com/pamolive/PamOlive-Platform/pull/123) prépare
-la vérification navigateur au SHA exact de main ; sa CI de revue reste
-distincte de la future CI de main. Les paragraphes datés ci-dessous
+La PR #123 préparait la vérification navigateur au SHA exact de main ; sa CI
+de revue reste distincte de la CI de main. Les paragraphes datés ci-dessous
 conservent leurs résultats historiques et ne décrivent pas le statut courant.
 
 ## Observation historique des branches #103 et #104
