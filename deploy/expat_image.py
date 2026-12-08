@@ -9,6 +9,7 @@ import stat
 import tarfile
 from pathlib import Path, PurePosixPath
 
+from deploy import expat_deb_payload as deb_payload
 from deploy import qualified_image as image
 from deploy import qualify_image_scan as gate
 
@@ -462,6 +463,12 @@ def examine(archive, expected_image_id, *, reviewed_rebuild=False):
         gate.require(
             build["optimization"]["policy"] == "xml-local-no-pgo-v1", "expat_optimization_policy"
         )
+        payload_binding = deb_payload.bind(
+            facts.captured[PACKAGE_FILES["libexpat1"]],
+            facts.captured[PACKAGE_FILES["libexpat1-dev"]],
+            active,
+            build,
+        )
         # Same FD/buffer identity through all passes; never a late pathname hash.
         gate.require(
             image.archive_hash(None, archive_stream=stream) == archive_sha, "expat_archive_changed"
@@ -482,6 +489,7 @@ def examine(archive, expected_image_id, *, reviewed_rebuild=False):
         "old_ELF_hashes_absent_all_layers": sorted(forbidden),
         "source_rebuild": data[PATHS[3]],
         "embedded_packages": packages,
+        "payload_binding": payload_binding,
         "python_build": build,
         "snapshot": snapshot,
         "runtime": runtime,
