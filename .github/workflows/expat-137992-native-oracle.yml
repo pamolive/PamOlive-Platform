@@ -1,0 +1,186 @@
+name: Expat 137992 native oracle only
+
+on:
+  push:
+    branches: [agent/expat137992-native-oracle]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expat137992-native-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  oracle:
+    if: github.repository == 'pamolive/PamOlive-Platform' && github.ref == 'refs/heads/agent/expat137992-native-oracle'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOCKER_BUILDKIT: '1'
+      SOURCE_LIST_SHA256: a166b090174f1c6fd36ec1c844274a3b6a3d6a1bf4373822cae7909c5602518c
+      ORACLE_LIST_SHA256: 06a77e21f794591b99eb1ee522c07d59549b4afde6f951568e2231c85562eb0c
+      PREPARED_IMAGE: pamolive-expat137992-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Bind exact branch and both immutable source manifests
+        id: source
+        timeout-minutes: 1
+        env:
+          EVIDENCE: ${{ runner.temp }}/expat137992-${{ github.run_id }}-${{ github.run_attempt }}
+          CONTEXT: ${{ runner.temp }}/expat137992-context-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REF" = refs/heads/agent/expat137992-native-oracle
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e "$EVIDENCE" && test ! -e "$CONTEXT"
+          mkdir "$EVIDENCE"
+          printf 'EVIDENCE=%s\nCONTEXT=%s\n' "$EVIDENCE" "$CONTEXT" >> "$GITHUB_ENV"
+          printf '%s  deploy/expat-remediation/source-checksums.sha256\n' "$SOURCE_LIST_SHA256" | sha256sum --check --strict
+          printf '%s  deploy/expat-remediation/oracle-137992-source-checksums.sha256\n' "$ORACLE_LIST_SHA256" | sha256sum --check --strict
+          sha256sum --check --strict deploy/expat-remediation/source-checksums.sha256 > "$EVIDENCE/source-checks.txt"
+          sha256sum --check --strict deploy/expat-remediation/oracle-137992-source-checksums.sha256 > "$EVIDENCE/oracle-checks.txt"
+          cp deploy/expat-remediation/source-checksums.sha256 "$EVIDENCE/source-inputs.sha256"
+          cp deploy/expat-remediation/oracle-137992-source-checksums.sha256 "$EVIDENCE/oracle-inputs.sha256"
+          TREE_SHA="$(git rev-parse HEAD^{tree})" python3 -I -S -B - <<'PY'
+          import json,os
+          from pathlib import Path
+          keys=('GITHUB_SHA','GITHUB_REF','GITHUB_EVENT_NAME','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','RUNNER_OS','RUNNER_ARCH','ImageOS','ImageVersion','TREE_SHA')
+          data={k:os.environ.get(k) for k in keys}
+          data.update(product_qualified=False,advisory_admitted=False,publication_authorized=False)
+          Path(os.environ['EVIDENCE'],'run.json').write_text(json.dumps(data,indent=2)+'\n')
+          PY
+      - name: Rebuild only the committed bounded context
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          python3 -I -S -B deploy/build_context.py --revision "$GITHUB_SHA" --destination "$CONTEXT" --output "$EVIDENCE/committed-context.json"
+          cd "$CONTEXT"
+          sha256sum --check --strict deploy/expat-remediation/source-checksums.sha256 > "$EVIDENCE/context-source-checks.txt"
+          sha256sum --check --strict deploy/expat-remediation/oracle-137992-source-checksums.sha256 > "$EVIDENCE/context-oracle-checks.txt"
+      - name: Replay pure oracle and workflow guards before Docker
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          status=0
+          timeout --signal=TERM --kill-after=5s 45s python3 -I -B -S -m unittest discover \
+            -s "$CONTEXT/deploy/expat-remediation" -p 'test_oracle*137992.py' -v \
+            2>&1 | python3 -I -B -S "$CONTEXT/deploy/expat-remediation/cap_host_log_137992.py" \
+            "$EVIDENCE/pure.log" "$EVIDENCE/pure-log-status.json" 65536 || status=$?
+          test "$status" -eq 0
+      - name: Acquire only ten pinned public Expat materials in prepared image
+        id: prepared
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          status=0
+          timeout --signal=TERM --kill-after=20s 360s docker buildx build --builder default --load --no-cache \
+            --platform linux/amd64 --target expat-prepared --provenance=false --sbom=false --progress=plain \
+            --file "$CONTEXT/deploy/expat-remediation/Dockerfile.lab" --tag "$PREPARED_IMAGE" "$CONTEXT" \
+            2>&1 | python3 -I -B -S "$CONTEXT/deploy/expat-remediation/cap_host_log_137992.py" \
+            "$EVIDENCE/prepared.log" "$EVIDENCE/prepared-log-status.json" 8388608 || status=$?
+          test "$status" -eq 0
+          image_id="$(timeout --kill-after=5s 20s docker image inspect --format '{{.Id}}' "$PREPARED_IMAGE")"
+          [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "$image_id" > "$EVIDENCE/prepared-image-id.txt"
+          printf 'IMAGE_ID=%s\n' "$image_id" >> "$GITHUB_ENV"
+      - name: Run authenticated red and green sources offline with bounded resources
+        id: native
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          test "$(cat "$EVIDENCE/prepared-image-id.txt")" = "$IMAGE_ID"
+          mkfifo -m 0600 "$EVIDENCE/native.stderr.pipe"
+          python3 -I -B -S "$CONTEXT/deploy/expat-remediation/cap_host_log_137992.py" \
+            "$EVIDENCE/native.stderr" "$EVIDENCE/native-stderr-status.json" 2097152 \
+            < "$EVIDENCE/native.stderr.pipe" &
+          stderr_cap_pid=$!
+          status=0
+          timeout --signal=TERM --kill-after=20s 1120s docker run \
+            --platform linux/amd64 \
+            --cidfile "$EVIDENCE/container.cid" \
+            --label "io.pamolive.expat137992.run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --label "io.pamolive.expat137992.revision=$GITHUB_SHA" \
+            --user 0:0 --network none --dns 127.0.0.1 \
+            --cap-drop ALL --security-opt no-new-privileges --read-only \
+            --cpus 1 --memory 2g --memory-swap 2g --pids-limit 64 \
+            --ulimit core=0:0 --ulimit nofile=256:256 --ulimit fsize=67108864:67108864 \
+            --tmpfs /tmp:size=64m,mode=1777 --tmpfs /oracle-output:size=512m,mode=0700 \
+            --entrypoint /bin/sh "$IMAGE_ID" -euc \
+            'python -I -B -S /opt/expat4/oracle_137992.py /expat-materials /oracle-output/run;
+             exec python -I -B -S /opt/expat4/oracle_export_137992.py /oracle-output/run' \
+            2> "$EVIDENCE/native.stderr.pipe" | head -c 100663297 > "$EVIDENCE/public-evidence.tar" || status=$?
+          stderr_status=0
+          wait "$stderr_cap_pid" || stderr_status=$?
+          rm "$EVIDENCE/native.stderr.pipe"
+          test "$(stat -c%s "$EVIDENCE/public-evidence.tar")" -le 100663296
+          test "$status" -eq 0
+          test "$stderr_status" -eq 0
+          python3 -I -B -S "$CONTEXT/deploy/expat-remediation/oracle_export_137992.py" \
+            --verify "$EVIDENCE/public-evidence.tar" > "$EVIDENCE/public-verification.json"
+      - name: Remove only this acknowledged isolated container
+        if: always() && (steps.native.outcome == 'success' || steps.native.outcome == 'failure')
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          unknown() { printf '{"state":"UNKNOWN","product_qualified":false}\n' > "$EVIDENCE/cleanup.json"; exit 1; }
+          test -s "$EVIDENCE/container.cid" || unknown
+          test "$(wc -c < "$EVIDENCE/container.cid")" -le 65 || unknown
+          cid="$(cat "$EVIDENCE/container.cid")"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]] || unknown
+          owner="$(timeout --kill-after=5s 20s docker container inspect --format '{{index .Config.Labels "io.pamolive.expat137992.run"}}|{{index .Config.Labels "io.pamolive.expat137992.revision"}}' "$cid")" || unknown
+          test "$owner" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|$GITHUB_SHA" || unknown
+          timeout --kill-after=5s 30s docker container rm --force "$cid" > "$EVIDENCE/removed.cid" || unknown
+          test "$(cat "$EVIDENCE/removed.cid")" = "$cid" || unknown
+          printf '{"state":"REMOVED_ACKNOWLEDGED_CID","product_qualified":false}\n' > "$EVIDENCE/cleanup.json"
+      - name: Record non-product outcomes
+        if: always() && steps.source.outcome == 'success'
+        timeout-minutes: 1
+        env:
+          PREPARED_OUTCOME: ${{ steps.prepared.outcome }}
+          NATIVE_OUTCOME: ${{ steps.native.outcome }}
+        run: |
+          python3 -I -S -B - <<'PY'
+          import json,os
+          from pathlib import Path
+          data={k:os.environ[k] for k in ('PREPARED_OUTCOME','NATIVE_OUTCOME')}
+          data.update(product_qualified=False,advisory_admitted=False,
+                      image_scan_pending=True,publication_authorized=False)
+          Path(os.environ['EVIDENCE'],'outcomes.json').write_text(json.dumps(data,indent=2)+'\n')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always() && steps.source.outcome == 'success'
+        timeout-minutes: 2
+        with:
+          name: expat137992-native-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.EVIDENCE }}/run.json
+            ${{ env.EVIDENCE }}/source-checks.txt
+            ${{ env.EVIDENCE }}/source-inputs.sha256
+            ${{ env.EVIDENCE }}/oracle-checks.txt
+            ${{ env.EVIDENCE }}/oracle-inputs.sha256
+            ${{ env.EVIDENCE }}/committed-context.json
+            ${{ env.EVIDENCE }}/context-source-checks.txt
+            ${{ env.EVIDENCE }}/context-oracle-checks.txt
+            ${{ env.EVIDENCE }}/pure.log
+            ${{ env.EVIDENCE }}/pure-log-status.json
+            ${{ env.EVIDENCE }}/prepared.log
+            ${{ env.EVIDENCE }}/prepared-log-status.json
+            ${{ env.EVIDENCE }}/prepared-image-id.txt
+            ${{ env.EVIDENCE }}/native.stderr
+            ${{ env.EVIDENCE }}/native-stderr-status.json
+            ${{ env.EVIDENCE }}/public-evidence.tar
+            ${{ env.EVIDENCE }}/public-verification.json
+            ${{ env.EVIDENCE }}/cleanup.json
+            ${{ env.EVIDENCE }}/outcomes.json
+          if-no-files-found: warn
+          retention-days: 7
