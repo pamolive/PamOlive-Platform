@@ -78,6 +78,35 @@ class SCIMLabWiringTests(unittest.TestCase):
             "test_pamolive_p1g_browser_ssh",
         )
 
+    def test_mandate_review_branch_is_internal_merge_ref_with_separate_databases(self):
+        review = {
+            **self.environment(),
+            "GITHUB_REF": "refs/pull/124/merge",
+            "GITHUB_HEAD_REF": lab_support.MANDATE_REVIEW_BRANCH,
+            "P1G_SCIM_DISPOSABLE": "0",
+        }
+        for profile, database in (
+            ({}, "test_pamolive_p1g_browser"),
+            ({"P1G_NATIVE_DISPOSABLE": "1"}, "test_pamolive_p1g_browser_ssh"),
+            ({"P1G_RDP_DISPOSABLE": "1"}, "test_pamolive_p1g_browser_rdp"),
+        ):
+            env = {**review, **profile, "PAMOLIVE_TEST_DATABASE_NAME": database}
+            with self.subTest(database=database):
+                lab_support.guard(env, platform="linux", uid=1001)
+                for override in (
+                    {"GITHUB_REF": "refs/heads/main"},
+                    {"P1G_HEAD_REPOSITORY": "foreign/fork"},
+                    {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser_wrong"},
+                ):
+                    with self.assertRaises(ValueError):
+                        lab_support.guard({**env, **override}, platform="linux", uid=1001)
+        self.assertEqual(
+            run_lab.test_database_name(
+                native=True, head_ref=lab_support.MANDATE_REVIEW_BRANCH
+            ),
+            "test_pamolive_p1g_browser_ssh",
+        )
+
     def test_scim_requires_same_repository_pr_and_its_own_database(self):
         accepted = self.environment()
         lab_support.guard(accepted, platform="linux", uid=1001)
@@ -294,6 +323,7 @@ class SCIMLabWiringTests(unittest.TestCase):
         job = workflow.split("  p1g-headless:\n", 1)[1].split("    runs-on:", 1)[0]
         self.assertIn("github.ref == 'refs/heads/main'", job)
         self.assertIn("github.head_ref == '" + lab_support.MAIN_GATE_BRANCH + "'", job)
+        self.assertIn("github.head_ref == '" + lab_support.MANDATE_REVIEW_BRANCH + "'", job)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", job)
 
         def step(name):
@@ -317,12 +347,23 @@ class SCIMLabWiringTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", ssh)
         self.assertIn("github.head_ref == '" + lab_support.MAIN_GATE_BRANCH + "'", ssh)
         self.assertIn("'test_pamolive_p1g_browser_ssh'", ssh)
+        self.assertIn("github.head_ref == '" + lab_support.MANDATE_REVIEW_BRANCH + "'", ssh)
+        for name in (
+            "Build and verify the sealed test-only RDP image",
+            "Exercise browser to WSS to a disposable RDP target",
+        ):
+            self.assertIn(
+                "github.head_ref == '" + lab_support.MANDATE_REVIEW_BRANCH + "'",
+                step(name),
+            )
 
     def test_scim_report_and_paths_are_distinct(self):
         self.assertEqual(run_lab.expected_tests(scim=True), 6)
-        self.assertEqual(run_lab.expected_tests(native=True), 4)
-        self.assertEqual(run_lab.expected_tests(rdp=True), 1)
+        self.assertEqual(run_lab.expected_tests(native=True), 5)
+        self.assertEqual(run_lab.expected_tests(rdp=True), 2)
         self.assertEqual(run_lab.expected_tests(), 1)
+        self.assertEqual(run_lab.worker_schema(native=True), "pamolive.p1g-native-browser-worker/5")
+        self.assertEqual(run_lab.worker_schema(rdp=True), "pamolive.p1g-rdp-browser-worker/2")
         self.assertEqual(run_lab.test_database_name(), "test_pamolive_p1g_browser")
         self.assertEqual(run_lab.test_database_name(scim=True), "test_pamolive_p1g_browser_scim")
         self.assertEqual(run_lab.worker_schema(scim=True), "pamolive.p1g-scim-browser-worker/5")

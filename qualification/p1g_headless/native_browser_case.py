@@ -310,6 +310,43 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
                 self.assertIs(event.metadata["global_login_account_disabled"], False)
 
             self.db(verify_binding_revoke)
+        elif self.termination_mode == "mandate_revoke":
+            self.phase("browser_native_SSH_collector_observation_then_same_mandate_revoke")
+            event_id = self.db(
+                lambda: fixture.ingest_collector_observation(
+                    self, intent, f"synthetic-native-ssh-{connection_id}"
+                )
+            )
+            details = page.context.new_page()
+            self.goto(details, "access-contract-detail", intent.pk)
+            self.visible(details, f"observation {event_id}")
+            revoke_path = reverse("pam-mandate-revoke", args=[intent.pk])
+            with details.expect_navigation(wait_until="domcontentloaded", timeout=15000):
+                details.locator(f'form[action="{revoke_path}"] button').click()
+            self.assertEqual(details.locator(f'form[action="{revoke_path}"]').count(), 0)
+            self.goto(details, "pam-home")
+            self.assertEqual(
+                details.locator(
+                    'form[action="' + reverse("pam-launch", args=[intent.pk]) + '"]'
+                ).count(),
+                0,
+            )
+            details.close()
+
+            def verify_mandate_revoke():
+                intent.refresh_from_db()
+                self.assertEqual(intent.status, "revoked")
+                self.assertIsNotNone(intent.revoked_at)
+                self.assertEqual(SessionLease.objects.get(intent=intent).status, "revoked")
+                event = AuditEvent.objects.get(
+                    organization=self.org,
+                    action="pam.mandate.revoked.v1",
+                    object_id=str(intent.pk),
+                )
+                self.assertEqual(event.actor_id, self.operator.pk)
+                self.assertEqual(event.metadata["relay_stop_requests"], 1)
+
+            self.db(verify_mandate_revoke)
         elif self.termination_mode == "lease_expiry":
             # The UI-created intent has a short window. Do not patch the clock
             # or change a signed intent/lease after the two votes and launch.
@@ -363,14 +400,15 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
 
         def verify_recording():
             item = RelayConnection.objects.get(pk=connection_id)
+            stopped = self.termination_mode in ("operator_stop", "mandate_revoke")
             self.assertEqual(
                 item.end_reason,
-                "stop_requested" if self.termination_mode == "operator_stop" else "authority_lost",
+                "stop_requested" if stopped else "authority_lost",
             )
             self.assertEqual(
-                item.status, "ended" if self.termination_mode == "operator_stop" else "failed"
+                item.status, "ended" if stopped else "failed"
             )
-            if self.termination_mode == "operator_stop":
+            if stopped:
                 self.assertIsNotNone(item.stop_requested_at)
             else:
                 self.assertIsNone(item.stop_requested_at)
@@ -400,6 +438,13 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
             self.assertGreater(item.recording_bytes, 0)
             self.assertGreater(item.recording_chunks, 0)
             self.assertTrue(verify_chain(self.org))
+            if self.termination_mode == "mandate_revoke":
+                stop_event = AuditEvent.objects.get(
+                    organization=self.org,
+                    action="pam.relay.stop_requested.v1",
+                    object_id=str(item.pk),
+                )
+                self.assertEqual(stop_event.actor_id, self.operator.pk)
             if self.termination_mode == "binding_revoke":
                 with (
                     recent_authentication(self.operator, self.org, time.time()),
@@ -435,6 +480,11 @@ class NativeP1GBrowser(P1GBrowser, ASGILiveServerTestCase):
         elif self.termination_mode == "lease_expiry":
             FACTS["browser_native_real_clock_lease_expiry_verified"] = True
             FACTS["observed_UI_phases"].append("browser_real_clock_lease_expiry_cuts_live_WSS_SSH")
+        elif self.termination_mode == "mandate_revoke":
+            FACTS["browser_native_same_mandate_withdrawal_verified"] = True
+            FACTS["observed_UI_phases"].append(
+                "browser_V8_observation_then_same_mandate_revoke_cuts_live_WSS_SSH"
+            )
         else:
             FACTS["browser_native_binding_revoke_verified"] = True
             FACTS["observed_UI_phases"].append(
@@ -459,3 +509,9 @@ class NativeP1GBrowserLeaseExpiry(NativeP1GBrowser):
 
     termination_mode = "lease_expiry"
     request_duration = timedelta(minutes=3)
+
+
+class NativeP1GBrowserMandateRevoke(NativeP1GBrowser):
+    """The requester withdraws the observed live mandate through its real contract form."""
+
+    termination_mode = "mandate_revoke"

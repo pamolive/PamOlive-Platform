@@ -15,6 +15,7 @@ HOST = "pam.example.test"
 BRANCH = "agent/p1-g-headless"
 MAIN_BRANCH = "main"
 MAIN_GATE_BRANCH = "agent/p1g-main-headless-gate"
+MANDATE_REVIEW_BRANCH = "agent/p1g-mandate-withdrawal"
 EVIDENCE_REVIEW_BRANCH = "agent/p1g-evidence-navigation-main"
 CONVERGENCE_REVIEW_BRANCH = "agent/p1fg-convergence-main"
 NATIVE_FLOW_BRANCH = "agent/p1g-native-browser-flow"
@@ -85,6 +86,13 @@ def guard(env, *, platform=sys.platform, uid=None):
         and re.fullmatch(r"refs/pull/[1-9][0-9]{0,9}/merge", env.get("GITHUB_REF", ""))
         is not None
     )
+    mandate_pr = (
+        event == "pull_request"
+        and env.get("GITHUB_HEAD_REF") == MANDATE_REVIEW_BRANCH
+        and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
+        and re.fullmatch(r"refs/pull/[1-9][0-9]{0,9}/merge", env.get("GITHUB_REF", ""))
+        is not None
+    )
     allowed = event == "push" and not env.get("GITHUB_HEAD_REF") and env.get("GITHUB_REF") in {
         "refs/heads/" + BRANCH,
         "refs/heads/" + MAIN_BRANCH,
@@ -97,6 +105,7 @@ def guard(env, *, platform=sys.platform, uid=None):
         in {
             BRANCH,
             MAIN_GATE_BRANCH,
+            MANDATE_REVIEW_BRANCH,
             EVIDENCE_REVIEW_BRANCH,
             CONVERGENCE_REVIEW_BRANCH,
             NATIVE_FLOW_BRANCH,
@@ -112,6 +121,8 @@ def guard(env, *, platform=sys.platform, uid=None):
     )
     if event == "pull_request" and env.get("GITHUB_HEAD_REF") == MAIN_GATE_BRANCH:
         allowed = main_gate_pr
+    if event == "pull_request" and env.get("GITHUB_HEAD_REF") == MANDATE_REVIEW_BRANCH:
+        allowed = mandate_pr
     need(
         allowed and re.fullmatch(r"[a-f0-9]{40}", env.get("GITHUB_SHA", "")) is not None,
         "closed_event_ref_required",
@@ -145,6 +156,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             and (
                 main_push
                 or main_gate_pr
+                or mandate_pr
                 or (
                     event == "pull_request"
                     and env.get("GITHUB_HEAD_REF") in {
@@ -182,6 +194,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             and (
                 main_push
                 or main_gate_pr
+                or mandate_pr
                 or (
                     event == "pull_request"
                     and env.get("GITHUB_HEAD_REF") in {
@@ -196,7 +209,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             not rdp_disposable
             and not scim_disposable
             and not (
-                (main_push or main_gate_pr)
+                (main_push or main_gate_pr or mandate_pr)
                 and env.get("P1G_NATIVE_DISPOSABLE") == "1"
             )
             and not (

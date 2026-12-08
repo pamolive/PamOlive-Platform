@@ -774,6 +774,7 @@ jobs:
        (github.event_name == 'pull_request' &&
         (github.head_ref == 'agent/p1-g-headless' ||
          github.head_ref == 'agent/p1g-main-headless-gate' ||
+         github.head_ref == 'agent/p1g-mandate-withdrawal' ||
          github.head_ref == 'agent/p1g-evidence-navigation-main' ||
          github.head_ref == 'agent/p1fg-convergence-main' ||
          github.head_ref == 'agent/p1g-native-browser-flow' ||
@@ -1251,7 +1252,7 @@ jobs:
         shell: bash
         env:
           DATABASE_URL: postgresql://p1g:p1g-synthetic-disposable-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pamolive_p1g
-          PAMOLIVE_TEST_DATABASE_NAME: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'agent/p1g-main-headless-gate' || github.head_ref == 'agent/p1g-browser-scim-cutover' || github.head_ref == 'agent/p1fg-convergence-main') && 'test_pamolive_p1g_browser_ssh' || 'test_pamolive_p1g_browser' }}
+          PAMOLIVE_TEST_DATABASE_NAME: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'agent/p1g-main-headless-gate' || github.head_ref == 'agent/p1g-mandate-withdrawal' || github.head_ref == 'agent/p1g-browser-scim-cutover' || github.head_ref == 'agent/p1fg-convergence-main') && 'test_pamolive_p1g_browser_ssh' || 'test_pamolive_p1g_browser' }}
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_NATIVE_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -1294,6 +1295,7 @@ jobs:
           (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
           (github.event_name == 'pull_request' &&
            (github.head_ref == 'agent/p1g-main-headless-gate' ||
+            github.head_ref == 'agent/p1g-mandate-withdrawal' ||
             github.head_ref == 'agent/p1g-native-browser-rdp' ||
             github.head_ref == 'agent/p1g-browser-scim-cutover' ||
             github.head_ref == 'agent/p1fg-convergence-main') &&
@@ -1322,6 +1324,7 @@ jobs:
           (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
           (github.event_name == 'pull_request' &&
            (github.head_ref == 'agent/p1g-main-headless-gate' ||
+            github.head_ref == 'agent/p1g-mandate-withdrawal' ||
             github.head_ref == 'agent/p1g-native-browser-rdp' ||
             github.head_ref == 'agent/p1g-browser-scim-cutover' ||
             github.head_ref == 'agent/p1fg-convergence-main') &&

@@ -20,8 +20,8 @@ def worker_schema(*, native=False, rdp=False, scim=False):
     if scim:
         return "pamolive.p1g-scim-browser-worker/5"
     if rdp:
-        return "pamolive.p1g-rdp-browser-worker/1"
-    return "pamolive.p1g-native-browser-worker/4" if native else "pamolive.p1g-browser-worker/1"
+        return "pamolive.p1g-rdp-browser-worker/2"
+    return "pamolive.p1g-native-browser-worker/5" if native else "pamolive.p1g-browser-worker/1"
 
 
 def success_state(*, native=False, rdp=False, scim=False):
@@ -49,7 +49,7 @@ def scim_facts_complete(value):
 
 
 def expected_tests(*, native=False, rdp=False, scim=False):
-    return 6 if scim else 4 if native else 1
+    return 6 if scim else 5 if native else 2 if rdp else 1
 
 
 def test_database_name(*, native=False, rdp=False, scim=False, head_ref="", main_push=False):
@@ -63,6 +63,7 @@ def test_database_name(*, native=False, rdp=False, scim=False, head_ref="", main
             support.SCIM_CUTOVER_BRANCH,
             support.CONVERGENCE_REVIEW_BRANCH,
             support.MAIN_GATE_BRANCH,
+            support.MANDATE_REVIEW_BRANCH,
         }
     ):
         return "test_pamolive_p1g_browser_ssh"
@@ -152,15 +153,19 @@ def worker(private, *, native=False, rdp=False, scim=False):
                 P1GBrowserScimExpired,
             )
         elif rdp:
-            from qualification.p1g_headless.rdp_browser_case import NativeP1GBrowserRDP
+            from qualification.p1g_headless.rdp_browser_case import (
+                NativeP1GBrowserRDP,
+                NativeP1GBrowserRDPMandateRevoke,
+            )
 
-            cases = (NativeP1GBrowserRDP,)
+            cases = (NativeP1GBrowserRDP, NativeP1GBrowserRDPMandateRevoke)
         elif native:
             from qualification.p1g_headless.native_browser_case import (
                 NativeP1GBrowser,
                 NativeP1GBrowserBindingRevoke,
                 NativeP1GBrowserEndpointDisable,
                 NativeP1GBrowserLeaseExpiry,
+                NativeP1GBrowserMandateRevoke,
             )
 
             cases = (
@@ -168,6 +173,7 @@ def worker(private, *, native=False, rdp=False, scim=False):
                 NativeP1GBrowserEndpointDisable,
                 NativeP1GBrowserBindingRevoke,
                 NativeP1GBrowserLeaseExpiry,
+                NativeP1GBrowserMandateRevoke,
             )
         else:
             cases = (browser_case.P1GBrowser,)
@@ -269,6 +275,7 @@ def worker(private, *, native=False, rdp=False, scim=False):
                     and value["browser_native_endpoint_disable_verified"] is True
                     and value["browser_native_binding_revoke_verified"] is True
                     and value["browser_native_real_clock_lease_expiry_verified"] is True
+                    and value["browser_native_same_mandate_withdrawal_verified"] is True
                 )
             )
             and (
@@ -276,6 +283,7 @@ def worker(private, *, native=False, rdp=False, scim=False):
                 or (
                     value["native_RDP_transport_observed"] is True
                     and value["browser_native_RDP_stop_recording_verified"] is True
+                    and value["browser_native_RDP_same_mandate_withdrawal_verified"] is True
                 )
             )
             and (not scim or scim_facts_complete(value))
