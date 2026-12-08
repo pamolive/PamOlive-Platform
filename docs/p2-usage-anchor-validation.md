@@ -26,11 +26,21 @@ transfert privé, sept tests de capture et 17 tests de wheel passent aussi aprè
 la capture locale des 36 fichiers. Les 36 sources W1 et 94 sources du contrôleur
 correspondent à leurs manifestes ; Ruff et le contrôle portable de la baseline
 passent. Le scan ciblé du workflow retrouve uniquement ses trois empreintes
-publiques déjà classées non secrètes. Le hook local de `detect-secrets` réécrit
-le format de la baseline et sort avec code 1 ; sa validation CI reste à vérifier. Ces
-résultats ne prouvent pas encore l'installation du quatrième wheel ni la
-connexion réelle PostgreSQL/mTLS sur le nouveau commit. Les campagnes de
-restauration et le transfert de checkpoint entre runners restent désactivés.
+publiques déjà classées non secrètes. Le hook local de `detect-secrets`,
+exécuté avec une copie temporaire de la baseline et sans réécriture du dépôt,
+sort avec code 0.
+
+L'exécution opt-in exacte du commit `9eab6f3` est verte :
+[`48164833485`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48164833485).
+Le quatrième wheel installé passe 122 tests sans échec, erreur ni omission.
+Le pilote W01 réel utilise deux clusters PostgreSQL 17 isolés avec mTLS,
+vérifie les refus de certificat, de rôle et de canal, trois opérations et
+cinq usages de preuve ; le reçu public indique `ok=true`, `cleaned_up=true`
+et aucune libération de secret. Le premier essai `48163558769` avait échoué
+sur la requête catalogue `COLLATE "C` incomplète ; le correctif ferme le
+guillemet SQL et un test adverse capture la requête réellement exécutée.
+Les campagnes de restauration et le transfert de checkpoint entre runners
+restent désactivés ; ce résultat ne qualifie pas l'image produit.
 
 ## Portage local depuis la PR #59 — 8 décembre 2026
 
