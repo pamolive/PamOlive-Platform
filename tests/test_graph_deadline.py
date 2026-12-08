@@ -127,6 +127,7 @@ class GraphDeadlineTests(SimpleTestCase):
         connection.sock.getpeercert.return_value = b"synthetic-certificate"
         connection.getresponse.return_value.isclosed.return_value = True
         connection.getresponse.return_value.status = 200
+        connection.getresponse.return_value.getheader.return_value = None
         deadline = adapter.time.monotonic() + 5
         before_auth = Mock()
         with (
@@ -152,6 +153,7 @@ class GraphDeadlineTests(SimpleTestCase):
         self.assertEqual(connection.response_class.keywords, {"deadline": deadline})
         self.assertTrue(callable(connection.connect.call_args.kwargs["remaining_timeout"]))
         before_auth.assert_called_once()
+        connection.getresponse.return_value.close.assert_called_once()
         connection.close.assert_called_once()
 
     def request_with_expiring_response(self, status, *, expire_after_body):
@@ -162,6 +164,7 @@ class GraphDeadlineTests(SimpleTestCase):
         connection.sock.getpeercert.return_value = b"synthetic-certificate"
         response = connection.getresponse.return_value
         response.status = status
+        response.getheader.return_value = None
         if expire_after_body:
             response.isclosed.side_effect = [False, True]
 
@@ -220,7 +223,5 @@ class GraphDeadlineTests(SimpleTestCase):
             with self.subTest(status=status):
                 self.request_with_expiring_response(status, expire_after_body=False)
 
-    def test_preloaded_chunked_error_body_expires_before_http_retry_decision(self):
-        for status in (429, 500):
-            with self.subTest(status=status):
-                self.request_with_expiring_response(status, expire_after_body=True)
+    def test_preloaded_success_body_expires_before_json_ingestion(self):
+        self.request_with_expiring_response(200, expire_after_body=True)

@@ -13,7 +13,9 @@ from uuid import uuid4
 from django.test import SimpleTestCase, override_settings
 
 from platform_modules.connectors.directory_adapters import (
+    GRAPH_MAX_BODY,
     DirectoryFailure,
+    _graph_body_length,
     _graph_next_target,
     _GraphReader,
     _ldap_rows,
@@ -88,6 +90,49 @@ class DestinationTests(SimpleTestCase):
         with self.assertRaisesMessage(DirectoryFailure, "directory_real_execution_disabled"):
             read_directory(provider="ldap", destination={}, secret=secret, synthetic=False)
         self.assertFalse(secret.mock_calls)
+
+
+class GraphFramingTests(SimpleTestCase):
+    def response(self, *, length=None, transfer=None, version=11):
+        response = Mock()
+        response.version = version
+        response.getheader.side_effect = {
+            "Content-Length": length,
+            "Transfer-Encoding": transfer,
+        }.get
+        return response
+
+    def test_declared_length_is_canonical_and_bounded(self):
+        for value, expected in (("0", 0), ("00010", 10), (str(GRAPH_MAX_BODY), GRAPH_MAX_BODY)):
+            with self.subTest(value=value):
+                self.assertEqual(_graph_body_length(self.response(length=value)), expected)
+        for value, failure in (
+            ("-1", "directory_response_invalid"),
+            ("1, 1", "directory_response_invalid"),
+            ("+1", "directory_response_invalid"),
+            ("١", "directory_response_invalid"),
+            (str(GRAPH_MAX_BODY + 1), "directory_response_too_large"),
+            ("9" * 1000, "directory_response_too_large"),
+        ):
+            with (
+                self.subTest(value=value[:16]),
+                self.assertRaisesMessage(DirectoryFailure, failure),
+            ):
+                _graph_body_length(self.response(length=value))
+
+    def test_transfer_encoding_rejects_ambiguous_framing(self):
+        self.assertIsNone(_graph_body_length(self.response(transfer="CHUNKED")))
+        self.assertIsNone(_graph_body_length(self.response()))
+        for length, transfer, version in (
+            ("1", "chunked", 11),
+            (None, "gzip, chunked", 11),
+            (None, "chunked", 10),
+        ):
+            with (
+                self.subTest(length=length, transfer=transfer, version=version),
+                self.assertRaisesMessage(DirectoryFailure, "directory_response_invalid"),
+            ):
+                _graph_body_length(self.response(length=length, transfer=transfer, version=version))
 
 
 class GraphHttpsTests(SimpleTestCase):
@@ -282,6 +327,56 @@ class GraphHttpsTests(SimpleTestCase):
         with self.assertRaisesMessage(DirectoryFailure, "directory_http_failed"):
             self.read()
         self.assertEqual(len(self.peer.requests), 1)
+
+    def test_error_status_keeps_retry_policy_without_consuming_body(self):
+        for status, retryable in ((403, False), (429, True), (503, True), (600, False)):
+            with self.subTest(status=status):
+                self.peer.error_status = status
+                self.peer.requests.clear()
+                with (
+                    patch(
+                        "http.client.HTTPResponse.read1",
+                        side_effect=AssertionError("error body read"),
+                    ) as read,
+                    self.assertRaisesMessage(DirectoryFailure, "directory_http_failed") as caught,
+                ):
+                    self.read()
+                read.assert_not_called()
+                self.assertIs(caught.exception.retryable, retryable)
+                self.assertEqual(len(self.peer.requests), 1)
+
+    def test_truncated_success_body_is_retryable_network_failure(self):
+        self.peer.interrupt_response = True
+        with self.assertRaisesMessage(DirectoryFailure, "directory_network_failed") as caught:
+            self.read()
+        self.assertTrue(caught.exception.retryable)
+        self.assertEqual(len(self.peer.requests), 1)
+
+    def test_invalid_or_oversized_declared_body_is_rejected_before_read(self):
+        for declared, failure in (("not-a-number", "directory_response_invalid"),
+                                  (str(GRAPH_MAX_BODY + 1), "directory_response_too_large")):
+            with self.subTest(declared=declared):
+                self.peer.declared_length_override = declared
+                self.peer.requests.clear()
+                with (
+                    patch(
+                        "http.client.HTTPResponse.read1",
+                        side_effect=AssertionError("body read"),
+                    ) as read,
+                    self.assertRaisesMessage(DirectoryFailure, failure),
+                ):
+                    self.read()
+                read.assert_not_called()
+                self.assertEqual(len(self.peer.requests), 1)
+
+    def test_chunked_success_keeps_the_same_body_limit(self):
+        self.peer.chunked_response = True
+        row = self.user()
+        self.peer.pages = [{"value": [row]}]
+        self.assertEqual(self.read().records[0]["id"], row["id"])
+        self.peer.pages = [{"value": [row], "padding": "x" * 1_048_576}]
+        with self.assertRaisesMessage(DirectoryFailure, "directory_response_too_large"):
+            self.read()
 
     def test_raw_body_size_is_bounded_before_parsing(self):
         self.peer.pages = [{"value": [self.user()], "padding": "x" * 1_048_576}]
