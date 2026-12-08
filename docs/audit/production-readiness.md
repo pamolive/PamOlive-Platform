@@ -1,6 +1,21 @@
 # Préparation à la production — état des portes
 
-Relevé du 6 décembre 2026. Références courantes : `main`
+## État courant — 8 décembre 2026
+
+Le `main` exact est `f3d5740355a5648664b8aa0af52b28967f91c1ae` après
+les fusions #127 et #128. Les tests de #128 ont passé 1 903 scénarios
+PostgreSQL/P0 (42 ignorés) et 145 scénarios annuaire. La [CI du nouveau `main`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48176741320)
+confirme ces totaux, ainsi que 14 parcours navigateur synthétiques. Compose
+vierge, transports natifs, HA, restauration et migrations ont passé ; le scan
+de l'image exacte a échoué avec 29 bloqueurs. **Aucune image n'est qualifiée pour publication et aucune
+installation NAS n'est autorisée par ces preuves.** La décision et le tableau
+datés du 6 décembre ci-dessous sont historiques ; les portes image, revue
+de sécurité, exploitation réelle et qualification multi-hôte restent ouvertes.
+L'API GitHub ne rapporte toujours ni protection classique ni ruleset sur
+`main` : les contrôles requis et une revue indépendante doivent être définis
+avant de considérer la chaîne de livraison comme protégée.
+
+Relevé historique du 6 décembre 2026. Références de ce relevé : `main`
 `35322327567f141c07fce29c1059bf019605ba48`, [PR #119 en
 brouillon](https://github.com/pamolive/PamOlive-Platform/pull/119), tête
 `f47e656568abba1a262175ebe0ce10f5ce0aa96a`. Le [run PR
@@ -9,7 +24,7 @@ teste le merge synthétique `4b98409a594e1e244d1e6d32cc842e6c5e147c2f`
 avec la base #118. Cette preuve ne qualifie ni `main` ni une future PR réorientée
 directement vers `main`.
 
-## Décision actuelle
+## Décision au 6 décembre 2026
 
 **Pas de promotion, de fusion ou de déploiement du candidat #119.** Les jobs
 sécurité, contrats source, bibliothèques et navigateur sont verts ; le job

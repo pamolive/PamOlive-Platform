@@ -1,5 +1,22 @@
 # Roadmap d’implémentation et qualification
 
+## État courant — 8 décembre 2026
+
+Les PR [#127](https://github.com/pamolive/PamOlive-Platform/pull/127) et
+[#128](https://github.com/pamolive/PamOlive-Platform/pull/128) sont fusionnées.
+`main` est `f3d5740355a5648664b8aa0af52b28967f91c1ae` : le lecteur froid
+`usage-anchor` et le cadrage HTTP Graph ciblé y sont présents. La CI
+PostgreSQL de #128 a passé 1 903 tests, dont 42 ignorés, et 145 tests
+d'annuaire. La [CI du `main` exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48176741320)
+a répété ces 1 903 tests PostgreSQL/P0 (42 ignorés), les 145 tests
+d'annuaire et 14 parcours navigateur synthétiques sans échec. Compose vierge,
+transports natifs, HA synthétique sur un runner, restauration et migrations
+ont passé. Le scan de l'image exacte a refusé 29 bloqueurs ; la CI globale
+est donc rouge.
+Aucune image n'est publiée et
+aucune installation NAS n'est qualifiée. Les sections datées ci-dessous
+conservent leurs preuves historiques ; voir l'[état de reprise](audit/execution-state.md).
+
 ## État vérifié au 8 décembre 2026
 
 À 18:19 UTC, la [PR #123](https://github.com/pamolive/PamOlive-Platform/pull/123)
