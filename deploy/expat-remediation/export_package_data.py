@@ -8,8 +8,10 @@ import sys
 import tarfile
 from pathlib import Path
 
-from common import need, read, write_new
-from new_advisory_candidate import LOCAL_VERSION
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from common import need, read, write_new  # noqa: E402 -- isolated script path bootstrap
+from new_advisory_candidate import LOCAL_VERSION  # noqa: E402 -- same pinned siblings
 
 PACKAGES = ("libexpat1", "libexpat1-dev")
 MAX_PACKAGE = 32 * 1024**2

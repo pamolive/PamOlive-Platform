@@ -5,6 +5,8 @@ import hashlib
 import io
 import json
 import shutil
+import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -174,6 +176,31 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
 
 
 class ExpatProductTests(unittest.TestCase):
+    def test_package_export_cli_in_isolated_python_with_synthetic_packages(self):
+        script = (
+            Path(__file__).resolve().parents[1] / "deploy/expat-remediation/export_package_data.py"
+        )
+        version = "2.10.0-1+pamolive3"
+        packages = {
+            "runtime": (f"libexpat1_{version}_amd64.deb", b"synthetic runtime package"),
+            "sdk": (f"libexpat1-dev_{version}_amd64.deb", b"synthetic sdk package"),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for folder, (name, body) in packages.items():
+                target = root / folder
+                target.mkdir()
+                (target / name).write_bytes(body)
+            output = root / "packages.tar"
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", "-S", str(script), str(root), str(output)],
+                cwd=root, capture_output=True, timeout=15, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+            with tarfile.open(output, mode="r:") as archive:
+                rows = [(member.name, archive.extractfile(member).read()) for member in archive]
+            self.assertEqual(rows, [value for value in packages.values()])
+
     def test_package_export_workflow_contract_on_host(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/expat4-linux-qualification.yml").read_text(
