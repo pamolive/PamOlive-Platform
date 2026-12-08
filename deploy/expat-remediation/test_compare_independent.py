@@ -286,6 +286,17 @@ class IndependentComparisonTests(unittest.TestCase):
                 self.compare_rows({**a, "binaries.sha256": value},
                                   {**b, "binaries.sha256": value})
 
+    def test_exact_libexec_cc1_inventory_accepted_and_old_lib_path_refused(self):
+        a, b = self.fixture()
+        current = b"/usr/libexec/gcc/x86_64-linux-gnu/14/cc1"
+        old = b"/usr/lib/gcc/x86_64-linux-gnu/14/cc1"
+        self.assertIn(current, a["binaries.sha256"])
+        self.assertNotIn(old, a["binaries.sha256"])
+        cmp.binary_inventory(a["binaries.sha256"])
+        self.assertTrue(self.compare_rows(a, b)["byte_equal"])
+        with self.assertRaisesRegex(ValueError, "binary_inventory_identity"):
+            cmp.binary_inventory(a["binaries.sha256"].replace(current, old))
+
     def test_zip_symlink_and_unsupported_compression_refused(self):
         _, b = self.fixture()
         for mode, compression in ((0o120777, zipfile.ZIP_DEFLATED),

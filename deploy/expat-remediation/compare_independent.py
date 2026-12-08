@@ -83,7 +83,7 @@ BINARY_PATHS = (
     "/usr/bin/dpkg-checkbuilddeps", "/usr/bin/gcc", "/usr/bin/g++",
     "/usr/bin/make", "/usr/bin/ar", "/usr/bin/tar", "/usr/bin/gzip",
     "/usr/bin/patch", "/usr/local/bin/python", "/usr/bin/gpg",
-    "/usr/bin/ld", "/usr/bin/as", "/usr/lib/gcc/x86_64-linux-gnu/14/cc1",
+    "/usr/bin/ld", "/usr/bin/as", "/usr/libexec/gcc/x86_64-linux-gnu/14/cc1",
 )
 AUTH_JOURNAL_NAMES = frozenset({
     "AUTHENTICATED.json", "debian-cleartext", "pure.json", "python-config.json",
