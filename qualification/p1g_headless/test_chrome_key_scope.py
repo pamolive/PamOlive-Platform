@@ -448,6 +448,10 @@ class KeyScopeTests(unittest.TestCase):
 
     def test_current_fixture_manifest_is_partial_and_contains_no_generated_private_keys(self):
         manifest = json.loads((HERE / "chrome_scope_native_fixtures.json").read_bytes())
+        self.assertEqual(
+            native.PRODUCER_CONTRACT["source_pin"],
+            hashlib.sha256((HERE / "gpg_fixture/source-pins.json").read_bytes()).hexdigest(),
+        )
         self.assertEqual(set(manifest["cases"]), set(native.LIFECYCLE))
         for label, row in manifest["cases"].items():
             if label == "signer_revoked":

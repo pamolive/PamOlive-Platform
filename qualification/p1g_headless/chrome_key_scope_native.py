@@ -52,7 +52,7 @@ PRODUCER_CONTRACT = {
     "purpose": "pamolive.gpg-selected-signer-revoked-fixture/2",
     "owner_contract": "pamolive.gpg-fixture-owner/2",
     "observer_schema": "pamolive.gpg-fixture-exe-observer/1",
-    "source_pin": "90d74d4bfdf2ffb76b4bb93157339906cc07d2594de2715972b88a3f9b75ef04",
+    "source_pin": "6005258087e4e7a469e8a7e98874537eef819d93726667095e46966eddf3449e",
     "call": "produce() -> (immutable_public_buffers, typed_TEST_facts)",
     "public_names": (
         "certificate-before.pgp",

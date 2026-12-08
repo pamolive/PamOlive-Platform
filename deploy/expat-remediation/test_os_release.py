@@ -83,11 +83,29 @@ class ReleasePathTests(unittest.TestCase):
                     def resolve(self):
                         return self
 
+                    def absolute(self):
+                        return self
+
+                    def __eq__(self, other):
+                        return isinstance(other, Work) and self.value == other.value
+
+                    def exists(self):
+                        return False
+
                     def __truediv__(self, name):
                         return Work(self.value + "/" + name)
 
                     def mkdir(self, **kwargs):
                         trace.append(("mkdir", self.value))
+
+                    def is_symlink(self):
+                        return False
+
+                    def lstat(self):
+                        return SimpleNamespace(st_mode=stat.S_IFDIR | 0o700, st_uid=0)
+
+                    def iterdir(self):
+                        return iter(())
 
                 def authentication(materials, work):
                     trace.append(("authenticate", work.value))
@@ -95,6 +113,7 @@ class ReleasePathTests(unittest.TestCase):
 
                 with (
                     mock.patch.object(build_debian, "Path", Work),
+                    mock.patch.object(build_debian, "os", SimpleNamespace(geteuid=lambda: 0)),
                     mock.patch.object(common, "Path", lambda p: p),
                     mock.patch.object(bounded_io, "Path", File),
                     mock.patch.object(bounded_io, "os", fake_os),
@@ -120,6 +139,107 @@ class ReleasePathTests(unittest.TestCase):
                     self.assertFalse(any(op in {"mkdir", "authenticate"} for op, value in trace))
                     if not stat.S_ISREG(mode):
                         self.assertEqual(trace, [("lstat", "/usr/lib/os-release")])
+
+
+class OutputMountTests(unittest.TestCase):
+    def fake_path(self, *, exists=True, symlink=False, mode=0o700,
+                  owner=1001, entries=(), mount_flags="rw,nosuid,nodev"):
+        class Fake:
+            def __init__(self, value):
+                self.value = str(value)
+
+            def __str__(self):
+                return self.value
+
+            def is_symlink(self):
+                return symlink
+
+            def resolve(self):
+                return self
+
+            def absolute(self):
+                return self
+
+            def __eq__(self, other):
+                return isinstance(other, Fake) and self.value == other.value
+
+            def exists(self):
+                return exists
+
+            def mkdir(self, **kwargs):
+                return None
+
+            def lstat(self):
+                if self.value == "/tmp":
+                    return SimpleNamespace(st_mode=stat.S_IFDIR | 0o1777, st_uid=0)
+                return SimpleNamespace(st_mode=stat.S_IFDIR | mode, st_uid=owner)
+
+            def iterdir(self):
+                return iter(entries)
+
+            def open(self, operation):
+                self_outer.assertEqual(self.value, "/proc/self/mountinfo")
+                self_outer.assertEqual(operation, "rb")
+                return io.BytesIO((
+                    f"37 25 0:32 / /expat-packages {mount_flags} - tmpfs tmpfs rw,size=2147483648\n"
+                    "38 25 0:33 / /tmp rw,nosuid,nodev - tmpfs tmpfs rw,size=67108864\n"
+                ).encode())
+
+        self_outer = self
+        return Fake
+
+    def test_historical_call_refuses_existing_or_symlink_output(self):
+        for kwargs in ({"exists": True}, {"exists": False, "symlink": True},
+                       {"exists": False, "mode": 0o755}):
+            with self.subTest(kwargs=kwargs), mock.patch.object(
+                build_debian, "Path", self.fake_path(**kwargs)
+            ), self.assertRaises(ValueError):
+                build_debian.prepare_output("/expat-packages", 1001)
+
+    def test_pre_mounted_output_requires_private_exact_exec_tmpfs(self):
+        fake_os = SimpleNamespace(
+            ST_NOEXEC=1, ST_NOSUID=2, ST_NODEV=4,
+            statvfs=lambda path: SimpleNamespace(
+                f_flag=6, f_blocks=16384 if str(path) == "/tmp" else 524288,
+                f_frsize=4096,
+            ),
+        )
+        with mock.patch.object(build_debian, "Path", self.fake_path()), mock.patch.object(
+            build_debian, "os", fake_os
+        ):
+            self.assertEqual(build_debian.prepare_output(
+                "/expat-packages", 1001, pre_mounted=True
+            ).value, "/expat-packages")
+        for kwargs in ({"exists": False}, {"mode": 0o755}, {"owner": 0},
+                       {"entries": ("old",)},
+                       {"mount_flags": "rw,nodev,noexec"}):
+            with self.subTest(kwargs=kwargs), mock.patch.object(
+                build_debian, "Path", self.fake_path(**kwargs)
+            ), mock.patch.object(build_debian, "os", fake_os), self.assertRaises(ValueError):
+                build_debian.prepare_output("/expat-packages", 1001, pre_mounted=True)
+        noexec_os = SimpleNamespace(
+            ST_NOEXEC=1, ST_NOSUID=2, ST_NODEV=4,
+            statvfs=lambda path: SimpleNamespace(
+                f_flag=7, f_blocks=16384 if str(path) == "/tmp" else 524288,
+                f_frsize=4096,
+            ),
+        )
+        with mock.patch.object(build_debian, "Path", self.fake_path()), mock.patch.object(
+            build_debian, "os", noexec_os
+        ), self.assertRaisesRegex(ValueError, "private_mount_budget_flags"):
+            build_debian.prepare_output("/expat-packages", 1001, pre_mounted=True)
+        scratch_noexec = SimpleNamespace(
+            ST_NOEXEC=1, ST_NOSUID=2, ST_NODEV=4,
+            statvfs=lambda path: SimpleNamespace(
+                f_flag=7 if str(path) == "/tmp" else 6,
+                f_blocks=16384 if str(path) == "/tmp" else 524288,
+                f_frsize=4096,
+            ),
+        )
+        with mock.patch.object(build_debian, "Path", self.fake_path()), mock.patch.object(
+            build_debian, "os", scratch_noexec
+        ), self.assertRaisesRegex(ValueError, "private_mount_budget_flags"):
+            build_debian.prepare_output("/expat-packages", 1001, pre_mounted=True)
 
 
 if __name__ == "__main__":

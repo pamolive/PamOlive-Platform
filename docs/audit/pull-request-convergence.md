@@ -1,0 +1,275 @@
+# Convergence des PR — relevé du 6 décembre 2026
+
+## Actualisation du 8 décembre 2026
+
+À 18:19 UTC, la #123 a été fusionnée dans main au commit
+413c3a101a7c8080b3871c1961d039deff07e933. La #31 a ensuite été close :
+son code est déjà dans main et sa note historique est désormais publiée.
+La CI du nouveau SHA de main reste à vérifier ; le scan précédent ne qualifie
+aucune image.
+
+### Relevé avant la fusion de #123
+
+- Main : dd3736916894a05974394bbb57e5c21156472cf9, après les fusions #111 et #122.
+- 82 PR sont ouvertes à ce relevé, dont 12 visent directement main.
+- Les #113 à #121 ont été closes : leurs têtes étaient déjà ancêtres de main via #111.
+- La #30 a été close après vérification de son contenu dans le commit main d85fcc0.
+- Les fonctionnalités de #31 et #105 sont dans main, mais leurs notes historiques
+  doivent être publiées avant leur clôture. La #103 conserve un scénario
+  navigateur de retrait de mandat absent du banc courant.
+- La #123 valide le navigateur sur une branche de revue ; elle reste distincte
+  de la preuve au futur SHA exact de main. Son scan image ne peut pas lever les
+  29 groupes High bloquants observés sur main dd373691.
+
+Le relevé du 6 décembre ci-dessous est conservé comme photographie historique.
+
+## État vérifié
+
+- `main` : `35322327567f141c07fce29c1059bf019605ba48`.
+- GitHub rapporte 95 PR ouvertes, dont 94 brouillons. Ce volume excède la cible de trois PR de développement actives du plan de convergence ; fermer les PR sans intégrer leur contenu ne résoudrait rien.
+- Les têtes #107 à #110 sont toutes des ancêtres de #111. Le diff de #111 regroupe Graph, retrait de mandat PAM, parcours Identity/PAM et acquisition source Expat. Les têtes #111 à #118 sont des ancêtres de #119.
+- Les PR #112 à #119 apportent des incréments distincts de laboratoire ASGI, SSH, RDP et SCIM. Les comparaisons GitHub n'indiquent pas de conflit de fusion sur cette chaîne, mais ses contrôles d'image ne sont pas verts. La PR #104 et sa correction GCC ne font pas partie de cette démarche.
+- Le diff cumulé `origin/main...58145cc` touche **89 fichiers** et ajoute environ **10 346 lignes** pour 513 lignes retirées. Il inclut du code produit P1-F/P1-G, des fixtures, la CI, le Dockerfile et des matériaux de supply chain. Aucune migration Django ne figure dans la liste des fichiers modifiés. Une revue de #119 contre sa seule base #118 ne couvre donc pas le diff qui serait présenté à `main`.
+
+## Graphe de dépendance du candidat P1-F/P1-G
+
+```text
+main 3532232
+  ├─ #107 Graph ─┐
+  ├─ #108 PAM ───┤
+  ├─ #109 UI ────┼─> #111 convergence
+  └─ #110 Expat ─┘       └─> #112 ASGI
+                              └─> #113 SSH fixture
+                                   └─> #114 SSH browser
+                                        └─> #115 RDP browser
+                                             └─> #116 SCIM grant/retrait
+                                                  └─> #117 SCIM arrivée/départ
+                                                       └─> #118 SCIM mobilité
+                                                            └─> #119 SCIM destination
+```
+
+Ce graphe indique une inclusion de commits, pas une qualification. Les anciennes PR restent traçables tant que leur successeur n'est pas intégré et vérifié sur `main`.
+
+## Inventaire des autres PR ouvertes
+
+La revue en lecture seule des **55 PR #25–#79** a comparé chaque tête avec `main` et #119 : aucune n'est intégrée à `main` par ascendance et toutes divergent de #119. Il existe des chaînes internes, notamment #27→#30→#31, #28→#73→#74→#77, #32/#42/#43→#44, #44/#49/#58→#59, #59→#60/#72 et #72→#75→#76→#78. Ces inclusions ne prouvent pas l'équivalence fonctionnelle de leurs diffs. #25, #26, #29, #33 et #79 gardent des trajectoires distinctes. #27 est la seule PR non brouillon de ce groupe ; sa CI PostgreSQL échoue et elle n'est pas un candidat de fusion validé.
+
+Parmi les **39 PR #80–#103 et #105–#119**, toutes en brouillon au relevé, deux chaînes natives restent séparées du candidat P1-F/G : #80→#81→#84→#85→#96→#100→#102 et #84→#86→#87→#88→#89→#90→#93→#95. Les couples #94/#96, #99/#100, #101/#102, #103/#108 et #105/#107 divergent malgré des sujets communs. #104 reste différée à la demande du propriétaire. La PR #119 ne contient donc pas automatiquement les travaux des anciennes branches natives ou P2.
+
+Ce classement porte sur l'ascendance et les diffs inspectés, pas sur une preuve de remplacement de toutes les fonctionnalités. Aucun des 95 dossiers ouverts ne doit être fermé pour seul motif d'ancienneté, de titre semblable ou de nombre de PR.
+
+## Examen de contenu des PR #25 et #26 — 6 décembre 2026
+
+Ces deux branches divergent de #119 depuis `main 3532232`, sans migration
+Django. #25 ajoute des checkpoints bornés au diagnostic Expat natif, absents
+du candidat ; son job spécialisé `capture` est `REFUSED_OR_UNKNOWN` et
+PostgreSQL est rouge. **Reporter** ce diagnostic de laboratoire jusqu'à
+résolution et qualification, sans l'importer comme contrôle produit. #26
+ajoute un workflow isolé de mesure des métadonnées publiques du runner, épinglé
+sur `main 3532232` ; son job `observe` est vert mais PostgreSQL rouge. **Le
+conserver comme mesure de laboratoire** ; une réutilisation sur #119 exige
+une nouvelle révision source et des empreintes revues. Aucun des deux ne
+qualifie le candidat.
+
+## Examen de contenu des PR #27 à #33 — 6 décembre 2026
+
+Les sept têtes divergent de `main` et de #119 ; leurs commits ne sont pas
+ancêtres du candidat. `git cherry` les marque propres à leurs branches. Aucun
+de ces sept diffs ne crée une migration Django numérotée. Ce constat Git ne
+prouve pas l'absence de conflit fonctionnel après intégration.
+
+| PR | Contenu propre vérifié | Classement et condition |
+| --- | --- | --- |
+| #27 | Documentation et test du garde APT Expat. Le test exact de restauration du parent manquait au SHA `8f2b237` ; son invariant a été repris localement dans `test_83_positive_fixture_restores_parent_interpreter_state` (22 tests du fichier réussis, CI du futur commit encore absente). | **Absorption conditionnelle** après revue et CI du nouveau SHA ; sa CI PostgreSQL historique est rouge. Ne pas fusionner directement. |
+| #28 | ADR-036 et laboratoire d'un bundle Chromium authentifié, dont douze fichiers absents de #119. | **Reporter et réévaluer** : le banc navigateur #119 suit un autre contrat ; aucune équivalence démontrée. |
+| #29 | Matériaux source OpenSSL et ADR-037 ; 77 fichiers absents de #119, pins de confiance/build incomplets et conflit QUIC déclaré. | **Reporter** jusqu'à résolution de provenance et de composition ; ne pas l'utiliser comme remédiation de l'image. |
+| #30 | UI des connecteurs et contrat de parcours Identity ; deux fichiers sont identiques dans #119, qui enrichit aussi le template. | **Redondance conditionnelle** seulement après intégration et vérification de #119 sur `main`. |
+| #31 | Helper d'approbations enregistrées et UI ; helper présent dans #119, dont le contrat d'accès ajoute aussi le cache d'activation. | **Redondance conditionnelle** après comparaison finale des tests et intégration de #119. |
+| #32 | Laboratoire Vault wheel installé/PostgreSQL ; vingt fichiers absents de #119, sans appelant ni migration Django. | **Reporter/rebaser séparément** ; sa CI historique PostgreSQL est rouge. |
+| #33 | Adaptateur OpenBao et ADR-030 ; quatorze fichiers absents de #119. Sa base avec #32 précède deux commits propres ajoutés à #32. | **Reporter puis rebaser sur #32 actuel** ; qualifier mTLS, ACL, rotation et restauration avant toute prétention produit. |
+
+Les sept PR sont signalées `UNSTABLE` par GitHub au relevé. Les statuts
+« redondance conditionnelle » ne justifient aucune fermeture maintenant ; le
+contenu doit encore être comparé à l'arbre final fusionné.
+
+## Examen de contenu des PR #34 à #43 — 6 décembre 2026
+
+Ces dix têtes divergent de #119 à partir de `main 3532232`. Aucune ne crée de
+migration Django numérotée, mais #34–#40/#43 touchent les preuves et la
+restauration du témoin PostgreSQL séparé. Les branches #34→#35→#36→#37→#38→
+#39→#40→#43 forment une chaîne d'ascendance ; elle doit être revue comme un
+cumul et non comme huit changements interchangeables. #34 part de #32 avant
+son dernier commit, donc un rebase explicite est requis. Les jobs PostgreSQL
+historiques de ces PR sont rouges ; #43 a une sécurité verte, sans validation
+globale.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #34 | Témoin W1 mTLS et deux PostgreSQL : **reporter** ; jalon inclus dans #43 mais base #32 incomplète. |
+| #35 | Fence miroir et révocation Vault : **reporter** ; vérifier le cumul avant tout remplacement par #43. |
+| #36 | Lecture des reçus historiques via codec, HTTP, registre et service : **reporter**. |
+| #37 | Redémarrage fermé en lecture seule du témoin : **reporter**. |
+| #38 | Restauration logique PostgreSQL : **reporter** ; requalifier les reçus historiques. |
+| #39 | Reprise après arrêt du cluster : **reporter** ; vérifier l'ordre des checkpoints. |
+| #40 | PITR/WAL sur point nommé : **reporter** ; vérifier reprise et compatibilité WAL. |
+| #43 | Archive d'audit après PITR : **reporter et rebaser après #32**, puis qualifier la chaîne entière avec ses tests et preuves. |
+| #41 | Laboratoire de quatorze paquets Debian 13.8 Kerberos/glibc, sans Dockerfile produit : **reporter comme preuve candidate** ; #41 est ancêtre de #42. |
+| #42 | Modifie Dockerfile, contexte, SBOM et CI pour paquets Debian officiels : **corriger/rebaser sur #119**, puis reconstruire et scanner l'image exacte. Sa recette Kerberos diffère de celle déjà présente dans #119 ; vérifier provenance et ABI avant intégration. |
+
+Le fait qu'une PR antérieure soit ancêtre de #43 ou de #42 ne vaut ni équivalence
+avec #119 ni autorisation de la fermer. #42 pourrait traiter des findings de
+l'image, mais ses checks PostgreSQL/image sont rouges et le remplacement de la
+recette Kerberos doit être comparé au mécanisme officiel actuellement utilisé.
+
+## Examen de contenu des PR #44 à #53 — 6 décembre 2026
+
+Toutes divergent de #119 depuis `main 3532232`, sans migration Django numérotée.
+Leur CI PostgreSQL/image est rouge, même si des jobs source spécialisés passent.
+La chaîne ne se réduit pas à un seul successeur : #49 (témoin) et #53
+(packaging SQLite/ACL) sont des branches sœurs après #46.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #44 | Cumul de quarante commits regroupant Vault, témoin et Debian runtime : **reporter et rebaser par lots**, pas de fusion directe de ce gros diff. |
+| #45 | Liaison archive/verdict au run et à la tentative Actions dans `release_evidence.py` : **rebaser et corriger** sur le pipeline courant ; le job d'attestation release est ignoré sur PR. |
+| #46 | Authentification des octets Debian runtime/SDK et pins de contexte : **rebaser après décision de recette Debian**, sans importer isolément sur le Kerberos officiel différent de #119. |
+| #47–#49 | Ancre externe signée, stockage/restauration et transfert synthétique entre runners : **reporter puis rebaser la tête #49** ; les jobs de restauration témoin ignorés en PR ne prouvent pas la garde externe. #47/#48 ne deviennent redondantes qu'après validation de #49 intégré. |
+| #50–#51 | SQLite 3.54.1 reconstruit de source Forky, puis installé dans le Dockerfile Trixie : **reporter #50 comme preuve source ; rebaser/corriger #51** avec validation ABI et scan exact. |
+| #52–#53 | ACL 2.4 reconstruit puis installé, avec inventaire ELF : **reporter #52 comme preuve source ; rebaser/corriger #53**. #53 contient #50–#52 mais les anciennes API par chemin et le graphe final restent à vérifier. |
+
+Avant toute composition, résoudre un conflit de numérotation documentaire :
+#28 et #50 utilisent chacun ADR-036 pour Chrome et SQLite ; #29 et #52
+utilisent chacun ADR-037 pour OpenSSL et ACL. Le nouveau numéro devra être
+attribué avec un lien de remplacement, sans écraser un ADR divergent. Les
+diffs Dockerfile, pins, SBOM, provenance et restauration doivent être comparés
+au candidat #119 sur une nouvelle image exacte ; la réussite d'un laboratoire
+source ne suffit pas à valider son installation produit.
+
+## Examen de contenu des PR #54 à #63 — 6 décembre 2026
+
+Ces dix têtes divergent de #119 depuis `main 3532232`, sans migration Django
+numérotée. #59 contient par ascendance #49, #53 et #54–#58 ; #63 contient à
+son tour #59→#60→#61→#62→#63. Le diff de #59 atteint 69 commits et 165 fichiers
+depuis `main`, dont 120 absents de #119 : le fusionner comme un bloc cacherait
+les décisions de packaging et de témoin. Les laboratoires spécialisés ont des
+jobs verts, mais `postgres-and-container` est rouge sur les dix PR ; les
+attestations de release sont ignorées sur les PR.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #54–#55 | Laboratoire source Cyrus SASL puis installation dans l'image avec contrôles LDAP/PG : **reporter #54 comme preuve ; corriger/rebaser #55** sur le Dockerfile courant et refaire ABI, transports et scan exact. |
+| #56–#58 | Bibliothèques X11 corrigées comme repli, puis laboratoire Cairo sans X et intégration headless : **reporter #56/#57 comme preuves alternatives ; corriger/rebaser #58** avec vérification FreeRDP/Pango/NLA/SSH et scan exact. |
+| #59 | Cumul Cairo, témoin et autres bibliothèques : **reporter/rebaser par sous-lots**, sans fusion directe. |
+| #60–#62 | Rotation signée des checkpoints, stockage atomique des révisions puis CLI de garde : **reporter avec la chaîne témoin**, dans cet ordre. Le contrôle de restauration témoin est ignoré sur ces PR. |
+| #63 | Laboratoire de backport MIT Kerberos Trixie u2, sans installation produit : **reporter ou porter uniquement le laboratoire** après comparaison avec le Kerberos officiel u2 déjà présent dans #119 ; la CVE ciblée reste ouverte dans l'image. |
+
+Aucune de ces branches ne prouve une correction produit par le seul succès
+d'un job source. Les chemins témoins ont leurs propres risques de reçus,
+archives et restauration ; SASL, Cairo/Pango/FreeRDP et Kerberos exigent une
+vérification d'ABI et de provenance de l'image recomposée.
+
+## Examen de contenu des PR #64 à #73 — 6 décembre 2026
+
+#64→#65→#66→#67→#68→#69→#70→#71→#72 forment une chaîne d'ascendance
+réelle de 93 commits depuis `main`. #73 est une branche Chrome séparée issue
+de #28. Toutes divergent de #119 ; aucune n'ajoute de migration Django ni de
+schéma applicatif. Les jobs source OpenSSL, Kerberos, util-linux et métadonnées
+Chrome sont verts dans leurs laboratoires, mais les jobs PostgreSQL/image des
+dix PR sont rouges et les parcours P1-G sont ignorés dans la chaîne #64–#72.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #64 | Laboratoire OpenSSL 3.5.9 et sept correctifs : **reporter comme preuve source** pour le sujet exact. |
+| #65 | Kerberos u2 backport installé avec runtime/SDK : **corriger/rebaser** sur le Kerberos officiel différent de #119 ; vérifier ABI et image. |
+| #66 | Laboratoire source util-linux : **reporter comme preuve**, sans présumer l'installation produit. |
+| #67 | OpenSSL runtime/SDK installé : **corriger/rebaser**, puis vérifier provenance, ABI, TLS et image exacte. |
+| #68 | Politique Grype des backports : **réévaluer** chaque sujet et condition sur le nouveau scan, sans copier les décisions. |
+| #69 | util-linux dans Dockerfile : **corriger/rebaser** avec contrôle des pré-dépendances dpkg, couches et SBOM. |
+| #70–#72 | Décisions SQLite, Expat/util-linux puis ACL/SASL : **réévaluer individuellement** sur l'image exacte, avec analyste, reviewers et échéances frais. |
+| #73 | Mesure de métadonnées Chrome signées, issue de #28 : **reporter/rebaser** si sa preuve distincte est requise pour le navigateur #119 ; le parcours navigateur était ignoré dans sa CI. |
+
+La politique de #72 contient 68 entrées, dont 30 `fixed_by_backport`, 3
+`code_not_present` et encore 35 `untriaged` ; ses premières décisions expirent
+le 7 décembre 2026. Ses empreintes et son sujet image ne sont pas ceux du
+dernier scan #119. Il serait incorrect de la porter comme un ensemble de
+waivers. Le numéro ADR-036 de #73/Chrome entre aussi en collision avec celui
+de #50/SQLite. L'intégration doit traiter les versions, ABI, SDK, couches,
+SBOM et nouvelles données Grype avant toute disposition.
+
+## Examen de contenu des PR #74 à #83 — 6 décembre 2026
+
+Trois trajectoires divergent de `main` et de #119, sans migration Django ni
+schéma PostgreSQL annexe : Chrome #74→#77→#82 ; scan/ncurses #75→#76→#78→
+#80→#81 ; scan/glibc #75→#76→#79→#83. #81 et #83 sont sœurs, pas une chaîne
+linéaire. La branche Chrome est partie avant la tête #73 : celle-ci n'est pas
+ancêtre de #82. Aucun de ces diffs n'est identique octet pour octet au
+changement incrémental de #119.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #74, #77, #82 | Staging privé Chrome 158, mesure de sandbox namespace et preflight canonique : **reporter/réévaluer** les gardes propres. #119 utilise une autre préparation Chromium et ses parcours navigateur passent ; cela ne prouve pas l'équivalence des gardes. Les jobs navigateur, sandbox ou preflight de cette branche sont rouges. |
+| #75 | Preuve GCC/libstdc++ sur un ancien sujet : **réévaluer** séparément sur l'image actuelle, sans importer de disposition. Ce chantier reste hors de l'action en cours. |
+| #76, #81 | Séparation Perl et homonymes Debconf Text : **réévaluer** leurs preuves de chemins et paquets sur l'archive courante ; aucune preuve ancienne ne vaut une exception actuelle. |
+| #78, #80 | Laboratoire ncurses-bin Essential, puis paquet backport installé avec terminfo : **reporter #78 comme preuve ; corriger/rebaser #80** avant CI image et scan exact. |
+| #79, #83 | Laboratoire glibc/gettext puis classification de suite/ELF runtime, sans Dockerfile produit pour #83 : **reporter et vérifier** ; les dix XPASS historiques documentés ne qualifient pas un correctif d'image. |
+
+Les laboratoires ncurses et glibc ont leurs jobs source verts, mais les jobs
+PostgreSQL/image des dix PR sont rouges ; les parcours P1-G de la branche scan
+sont ignorés. Leurs empreintes et décisions reposent sur un ancien sujet Debian
+13.8 et ne couvrent pas les 26 High du scan exact de #119. La composition des
+branches sœurs demandera un nouveau build et un triage indépendant.
+
+## Examen de contenu des PR #84 à #93 — 6 décembre 2026
+
+Ces dix têtes divergent de #119, sans migration Django ni schéma PostgreSQL
+annexe. #84 descend de #81 ; #85 et #86 divergent après #84. #86→#87→#88→#89→
+#90 forme la chaîne scan/SSH. #91→#92 part de #77 et ne contient pas #82.
+#93 réunit un cumul de 125 commits et 287 fichiers depuis `main`, mais ne
+contient ni #82, ni #85, ni #83 ; son job portail est rouge. Aucune fusion
+directe du cumul n'est justifiée.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #84 | Deadline absolue TCP/TLS et lectures HTTP Graph (en-têtes, chunks, trailers) : **porter/corriger en priorité comme changement ciblé**. #119 borne la connexion et les lectures autrement, sans wrapper équivalent du parseur d'en-têtes ; refaire des tests adverses. |
+| #85 | glibc backport dans Dockerfile : **reporter/rebaser** après qualification source et vérification ABI/image. |
+| #86–#87 | Disposition ncurses et inventaire ELF dynamique : **réévaluer** sur le scan exact. Le runtime Vault installé est rouge dans la chaîne #87–#90. |
+| #88–#90 | Fixtures SSH, ASGI TLS/WSS et navigateur natif : **reporter et comparer les garanties** aux parcours #119 ; les jobs P1-G de cette chaîne sont ignorés. |
+| #91–#92 | Mesures sandbox Ubuntu et namespace loopback Chromium/PostgreSQL : **reporter et comparer** au navigateur #119 ; 22.04 et la mesure namespace passent, 24.04/26.04 échouent et le parcours P1-G est ignoré. |
+| #93 | Cumul portal/scan/SSH/sandbox : **reporter et décomposer** ; le job portail rouge interdit une fusion directe. |
+
+La deadline Graph #84 relève de la sécurité du transport et ne doit pas être
+perdue dans la convergence. Elle demande une intégration ciblée et une revue
+AppSec indépendantes de la remédiation des paquets image.
+
+## Examen de contenu des PR #94 à #103 — 6 décembre 2026
+
+Toutes divergent de #119 depuis `main 3532232`, sans migration Django. Le
+job PostgreSQL/image est rouge sur chacune et aucun parcours P1-G n'est
+qualifié par leur CI. Les chaînes prouvées sont #95→#96→#100→#102,
+#97→#98→#99 et #95→#103. #94 diverge de #96, #99 diverge de #100 et #101
+diverge de #102 : aucune inclusion par titre ne doit être présumée.
+
+| PR | Contenu propre et classement |
+| --- | --- |
+| #94 | Laboratoire OpenSSL DANE, job spécialisé rouge : **réparer et reporter**. |
+| #95 | Portail RDP, job dédié vert mais image rouge : **comparer puis reporter** face au parcours RDP distinct de #119. |
+| #96 | Candidat glibc/OpenSSL de 129 commits et 315 fichiers : **décomposer/rebaser**, sans fusion globale. |
+| #97–#99 | Laboratoires ACL tar, sed et coreutils, jobs spécialisés verts : **conserver comme preuves** ; #99 n'est pas ancêtre de #100, et ADR-037 collisionne avec un autre sujet. |
+| #100 | Consommateurs ACL installés : **corriger/rebaser** sur l'image #119 avec ABI, inventaire et scan exact. |
+| #101 | Preuve de compilation Python native : **conserver et comparer** ; sa branche diverge de #102. |
+| #102 | Instrumentation des wheels dans l'image : **corriger/rebaser** en préservant les preuves propres à #101. |
+| #103 | Code de retrait de mandat `sessions.py`, `views.py` et `config/urls.py` identique octet pour octet à #119, mais test navigateur distinct et job portail rouge : **redondance partielle conditionnelle** après comparaison/portage du test et intégration du candidat. |
+
+Le classement de #25 à #103 ne clôt aucune PR. Les incréments #105–#119
+doivent encore être confrontés au résultat final et aux
+preuves du merge exact avec `main` ; #104 reste différée à la demande du
+propriétaire.
+
+## Décision de convergence
+
+1. Ne pas ouvrir de nouvelle PR empilée pendant la qualification de #119.
+2. Conserver #119 en brouillon sur #118. Le navigateur et la suite PostgreSQL ont passé sur la tête de code `58145cc`, mais le scan de l'image exacte du run #47595351836 a refusé 26 groupes High OS non triés ; la CI globale est rouge et la fusion reste interdite.
+3. Après qualification de l'image et revue du diff cumulé, envisager de cibler `main` directement avec #119. Cette modification de base devra déclencher une nouvelle CI sur le merge exact avec `main` ; les résultats obtenus contre #118 ne seront pas réattribués au nouveau merge.
+4. N'envisager la fusion qu'après CI applicable verte, revue et vérification des migrations, preuves de sécurité et contenu publié. Vérifier ensuite `main` et seulement alors classer les PR antérieures comme intégrées ou remplacées.
+
+L'API disponible n'a pas confirmé de protection classique ni de ruleset sur `main`. Une possibilité technique de fusion ne vaut donc pas validation : les portes de revue et de sécurité restent obligatoires. Le contenu fonctionnel des branches divergentes doit encore être comparé avant toute déclaration de remplacement ; leur conservation est délibérée.

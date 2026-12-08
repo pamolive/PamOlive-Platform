@@ -9,9 +9,9 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from platform_core.audit import record
+from platform_core.audit import digest, record
 from platform_core.authorization import require_recent_authentication
-from platform_core.models import Organization
+from platform_core.models import AuditEvent, Organization
 from platform_core.security import cipher
 from platform_core.services import authorize, module_available, require_module
 from platform_core.tenancy import organization_context
@@ -437,6 +437,33 @@ def _obsolete(change):
     return allowed
 
 
+def _retry_may_have_written(change):
+    """Treat old or unverifiable retry evidence conservatively."""
+    proofs = list(
+        ExecutionEvidence.objects.filter(change=change, attempt=change.attempts).exclude(
+            code="remote_effect_unresolved"
+        )
+    )
+    if not proofs:
+        return True
+    for proof in proofs:
+        events = list(
+            AuditEvent.objects.filter(
+                organization_id=change.organization_id,
+                action="connectors.external_change.executed.v1",
+                object_type=ExecutionEvidence._meta.label_lower,
+                object_id=str(proof.pk),
+            )
+        )
+        if (
+            len(events) != 1
+            or events[0].event_hash != digest(events[0])
+            or events[0].metadata.get("write_started") is not False
+        ):
+            return True
+    return False
+
+
 def _check_dispatch(claim, organization):
     from .mover_handover import (
         TARGET_CHANGED,
@@ -507,6 +534,16 @@ def _claim(organization):
         for change in candidates:
             binding = change.binding
             if (
+                change.kind == "add_membership"
+                and change.attempts
+                and change.status in ("running", "retry")
+                and (change.status == "running" or _retry_may_have_written(change))
+            ):
+                # The previous worker may have disappeared after sending PATCH.
+                _mark_remote_effect_unresolved(
+                    change, change, organization, phase="lease_recovered"
+                )
+            if (
                 not binding
                 or binding.account_id != change.account_id
                 or (change.grant_id and not change.group_id)
@@ -524,8 +561,21 @@ def _claim(organization):
                 or binding.connector.revision != change.connector_revision
                 or not available
             ):
+                if change.kind == "add_membership" and change.attempts:
+                    _queue_obsolete_add_reconciliation(
+                        change,
+                        change,
+                        organization,
+                        phase="abandoned_configuration",
+                        uncertain=True,
+                    )
                 change.status, change.result_code = "blocked", "connector_configuration_changed"
             elif _obsolete(change):
+                if change.kind == "add_membership" and change.attempts:
+                    # A lost worker may have sent PATCH before its lease ended.
+                    _queue_obsolete_add_reconciliation(
+                        change, change, organization, phase="abandoned", uncertain=True
+                    )
                 change.status, change.result_code = "cancelled", "desired_state_superseded"
             elif problem := removal_problem(change):
                 change.status = "cancelled" if problem == NEVER_ATTEMPTED else "blocked"
@@ -615,8 +665,86 @@ def _compensate_late_positive(claim, current, observed, organization):
         )
 
 
+def _mark_remote_effect_unresolved(change, claim, organization, *, phase):
+    existing = ExecutionEvidence.objects.filter(
+        change=change, attempt=claim.attempts, code="remote_effect_unresolved"
+    ).first()
+    if existing:
+        return existing
+    proof = ExecutionEvidence.objects.create(
+        organization=organization,
+        change=change,
+        attempt=claim.attempts,
+        code="remote_effect_unresolved",
+    )
+    record(
+        action="connectors.external_change.remote_effect_unresolved.v1",
+        summary="Effet distant non borné après un ajout SCIM incertain",
+        organization=organization,
+        target=proof,
+        metadata={"change_id": str(change.pk), "phase": phase},
+    )
+    return proof
+
+
+def _queue_obsolete_add_reconciliation(change, claim, organization, *, phase, uncertain=False):
+    """Re-read the original SCIM target after an add may have taken effect."""
+    # A late result can arrive after a first removal completed. Its own
+    # reconciliation must therefore have a distinct idempotency key.
+    key = f"obsolete-add:{change.pk}:{claim.claim_token}:{phase}:remove_membership"
+    existing = ExternalChange.objects.filter(idempotency_key=key).first()
+    if existing:
+        return existing
+    connector = change.binding.connector
+    same_target = (
+        change.binding_id == claim.binding_id
+        and change.group_id == claim.group_id
+        and change.group is not None
+        and change.account.organization_id == organization.pk
+        and change.grant.organization_id == organization.pk
+        and change.binding.organization_id == organization.pk
+        and change.group.organization_id == organization.pk
+        and change.group.connector_id == connector.pk
+        and connector.revision == change.connector_revision
+        and connector.enabled
+        and connector.verified_revision == connector.revision
+        and destination_verified(connector)
+    )
+    negative = ExternalChange(
+        organization=organization,
+        account=change.account,
+        grant=change.grant,
+        binding=change.binding,
+        group=change.group,
+        connector_revision=change.connector_revision,
+        kind="remove_membership",
+        idempotency_key=key,
+        authorization_at=timezone.now(),
+        status="queued" if same_target else "blocked",
+        result_code="" if same_target else "connector_configuration_changed",
+    )
+    negative.full_clean()
+    negative.save()
+    record(
+        action="connectors.external_change.compensation_queued.v1",
+        summary="Relecture et retrait après un ajout potentiellement appliqué",
+        organization=organization,
+        target=negative,
+        metadata={
+            "late_change_id": str(change.pk),
+            "attempt": claim.attempts,
+            "phase": phase,
+        },
+    )
+    if uncertain:
+        # A SCIM peer may apply an abandoned request after a negative read-back.
+        # Preserve that uncertainty independently from the compensating removal.
+        _mark_remote_effect_unresolved(change, claim, organization, phase=phase)
+    return negative
+
+
 @transaction.atomic
-def _finish(claim, *, code, observed, confirmed, retryable, organization):
+def _finish(claim, *, code, observed, confirmed, retryable, organization, write_started=False):
     from .mover_handover import WAITING, effect_metadata, needs_handover
 
     Organization.objects.select_for_update().get(pk=organization.pk)
@@ -625,6 +753,8 @@ def _finish(claim, *, code, observed, confirmed, retryable, organization):
             pk=claim.pk
         )
         binding = change.binding
+        if change.kind == "add_membership" and write_started and not confirmed:
+            _mark_remote_effect_unresolved(change, claim, organization, phase="unconfirmed")
         if change.claim_token != claim.claim_token or binding.claim_token != claim.claim_token:
             proof = ExecutionEvidence.objects.create(
                 organization=organization,
@@ -640,16 +770,49 @@ def _finish(claim, *, code, observed, confirmed, retryable, organization):
                 target=proof,
                 metadata={"change_id": str(change.pk), **effect_metadata(claim)},
             )
-            if confirmed:
+            if confirmed and (change.kind != "add_membership" or not write_started):
                 _compensate_late_positive(claim, change, observed, organization)
+            if change.kind == "add_membership" and write_started and _obsolete(change):
+                _queue_obsolete_add_reconciliation(
+                    change,
+                    claim,
+                    organization,
+                    phase="late_result",
+                    uncertain=not confirmed,
+                )
             return
+        dispatch_code = code
         if binding.connector.revision != change.connector_revision or not binding.connector.enabled:
+            if change.kind == "add_membership" and write_started:
+                _queue_obsolete_add_reconciliation(
+                    change,
+                    claim,
+                    organization,
+                    phase="configuration_changed",
+                    uncertain=not confirmed,
+                )
             change.status, code, confirmed = (
                 "blocked",
                 "configuration_changed_after_dispatch",
                 False,
             )
         elif _obsolete(change):
+            if change.kind == "add_membership" and (
+                write_started
+                or (
+                    confirmed
+                    and observed.get("member") is True
+                    and observed.get("remote_account_id") == binding.remote_id
+                    and observed.get("remote_group_id") == change.group.remote_id
+                )
+            ):
+                _queue_obsolete_add_reconciliation(
+                    change,
+                    claim,
+                    organization,
+                    phase="superseded",
+                    uncertain=not confirmed,
+                )
             change.status, code, confirmed = "cancelled", "desired_state_superseded", False
         elif confirmed and needs_handover(change):
             change.status, code, confirmed = "retry", WAITING, False
@@ -684,6 +847,8 @@ def _finish(claim, *, code, observed, confirmed, retryable, organization):
                 "change_id": str(change.pk),
                 "confirmed": confirmed,
                 "attempt": change.attempts,
+                "dispatch_code": dispatch_code,
+                "write_started": write_started,
                 **effect_metadata(claim),
             },
         )
@@ -696,12 +861,21 @@ def process_changes(organization, *, limit=10):
         if not claim:
             break
         code, observed, confirmed, retryable = "read_after_write_confirmed", {}, True, False
+        write_started = False
+
+        def before_write():
+            nonlocal write_started
+            _check_dispatch(claim, organization)
+            # The pinned TLS connection is established. From this point an
+            # interrupted PATCH may have changed the remote target.
+            write_started = True
+
         try:
             connector = claim.binding.connector
             adapter = ScimAdapter(
                 connector.base_url,
                 connector_token(connector),
-                before_write=lambda: _check_dispatch(claim, organization),
+                before_write=before_write,
             )
             if claim.kind == "disable_account":
                 observed = adapter.disable_account(claim.binding.remote_id)
@@ -727,6 +901,7 @@ def process_changes(organization, *, limit=10):
             confirmed=confirmed,
             retryable=retryable,
             organization=organization,
+            write_started=write_started,
         )
         processed += 1
     return processed

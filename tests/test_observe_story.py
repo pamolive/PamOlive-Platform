@@ -18,7 +18,8 @@ from platform_modules.access.models import AccessEvent
 from platform_modules.access.observe import observation_index, observation_story
 from platform_modules.access.observe_demo import create_observe_demo
 from platform_modules.approvals.services import decide
-from platform_modules.identity.models import Resource
+from platform_modules.connectors.models import ExecutionEvidence, ExternalChange
+from platform_modules.identity.models import Grant, Resource
 
 from . import test_platform as baseline
 
@@ -46,6 +47,57 @@ class ObserveStoryTests(TestCase):
         self.assertEqual(story["access_contract"]["intention"]["id"], str(self.intent.pk))
         self.assertEqual(story["access_contract"]["confirmed_executions"]["items"], [])
         json.dumps(story)
+
+    def test_uncertain_scim_effect_is_visible_in_timeline_api_and_export(self):
+        grant = Grant.objects.create(
+            organization=self.org, identity=self.identity, account=self.account,
+            resource=self.resource, entitlement=self.intent.privilege,
+            justification="Synthetic request", method=self.intent.method,
+        )
+        type(self.intent).objects.filter(pk=self.intent.pk).update(provisioned_grant=grant)
+        change = ExternalChange.objects.create(
+            organization=self.org, grant=grant, account=self.account,
+            kind="add_membership", idempotency_key="observe-uncertain-scim",
+            status="succeeded",
+        )
+        ExecutionEvidence.objects.create(
+            organization=self.org, change=change, attempt=1,
+            code="remote_effect_unresolved", confirmed=False,
+            observed={"token": "synthetic-private-token"},
+        )
+        story = self.read()
+        provisioning, = [row for row in story["timeline"] if row["kind"] == "provisioning"]
+        self.assertEqual(provisioning["state"], "succeeded")
+        self.assertTrue(provisioning["remote_effect_unresolved"])
+        self.assertNotIn("synthetic-private-token", json.dumps(story))
+
+        unaffected = ExternalChange.objects.create(
+            organization=self.org, grant=grant, account=self.account,
+            kind="remove_membership", idempotency_key="observe-other-scim",
+            status="succeeded",
+        )
+        unaffected_row, = [row for row in self.read()["timeline"]
+                           if row["id"] == str(unaffected.pk)]
+        self.assertFalse(unaffected_row["remote_effect_unresolved"])
+
+        self.client.force_login(self.operator)
+        url = reverse("observe-detail", args=[self.event.pk])
+        self.assertContains(self.client.get(url), "Effet distant non résolu")
+        for name in ("api-observation-story", "observe-export"):
+            response = self.client.get(reverse(name, args=[self.event.pk]))
+            self.assertEqual(response.status_code, 200)
+            item, = [row for row in response.json()["timeline"]
+                     if row["id"] == str(change.pk)]
+            self.assertTrue(item["remote_effect_unresolved"])
+            self.assertNotIn("synthetic-private-token", response.content.decode())
+
+        ModuleActivation.objects.filter(
+            organization=self.org, module_key="connectors"
+        ).update(enabled=False)
+        disabled = self.read()
+        self.assertEqual(disabled["access_contract"]["execution_attempts"]["availability"],
+                         "module_disabled")
+        self.assertFalse(any(row["kind"] == "provisioning" for row in disabled["timeline"]))
 
     def test_unknown_observation_is_not_hidden_or_given_a_request(self):
         event = baseline.PlatformTests.event(self, external_id="unresolved", identity=None)

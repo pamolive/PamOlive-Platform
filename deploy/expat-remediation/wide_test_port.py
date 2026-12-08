@@ -15,7 +15,7 @@ from common import HERE, command, need, read, record, sha, write_new
 BUNDLE = {
     "expat-ushort-tests.patch": "f1aff33cc4ae4387f3c2e330241b012199b81f54afcb0fb1e665509e230b2a1b",
     "expat-ushort-tests-source.json": (
-        "628343faccbe899d95583d53dba9c0462a4cf32386e466a243928c0f809fd3d6"
+        "bad401bd53e4185d39c9070878bb5e5b4a07fbcbe94bd1027645cc8c98fff3d6"
     ),
     "test_character_support.h": "73a2e4e682c2c07e1452bc7181574476887634eb956c545bff8be55f375b68bd",
     "test_character_support_selftest.c": (
@@ -65,9 +65,32 @@ def validate_tree(buffers, rows, field):
         need(sha(body) == rows[name][field], "wide_tree_pin")
 
 
-def public_test_command(args, cwd, log, stage, publish_failure, seconds, cap=65536):
+def validate_suite_shape(buffers, pins):
+    names = [
+        match
+        for name in sorted(buffers)
+        for match in re.findall(rb"(?m)^START_TEST\(([^)]+)\)", buffers[name])
+    ]
+    registrations = [
+        line
+        for name in sorted(buffers)
+        for line in buffers[name].splitlines(keepends=True)
+        if b"tcase_add_test" in line
+    ]
+    need(len(names) == pins["START_TEST_count"] and
+         sha(b"\n".join(names)) == pins["case_names_sha256"] and
+         sha(b"\n".join(registrations)) == pins["registration_lines_sha256"],
+         "wide_case_registration_pin")
+
+
+def public_test_command(args, cwd, log, stage, publish_failure, seconds, cap=65536,
+                        local_executable_root=None, local_executable_path=None):
     try:
-        return command(args, cwd, log, seconds=seconds, cap=cap)
+        options = {"seconds": seconds, "cap": cap}
+        if local_executable_root is not None:
+            options["local_executable_root"] = local_executable_root
+            options["local_executable_path"] = local_executable_path
+        return command(args, cwd, log, **options)
     except BaseException as original:
         try:
             publish_failure(log, stage=stage)
@@ -83,6 +106,7 @@ def apply_wide_port(source, output, publish_failure):
     pins = validate_capture(buffers)
     before = {name: read(source / name, 1024**2) for name in pins["files"]}
     validate_tree(before, pins["files"], "before")
+    validate_suite_shape(before, pins)
     for name in ("test_character_support.h", "test_character_support_selftest.c"):
         need(not (source / "tests" / name).exists(), "wide_new_file_exists")
     output.mkdir(mode=0o700)
@@ -98,6 +122,7 @@ def apply_wide_port(source, output, publish_failure):
     )
     after = {name: read(source / name, 1024**2) for name in pins["files"]}
     validate_tree(after, pins["files"], "after")
+    validate_suite_shape(after, pins)
     for name in ("test_character_support.h", "test_character_support_selftest.c"):
         write_new(source / "tests" / name, buffers[name], 0o444)
     record(
@@ -145,7 +170,8 @@ def check_helpers(source, output, publish_failure):
         seconds=60,
     )
     public_test_command(
-        [str(binary)], source, output / "helper-run", "wide-helper-run", publish_failure, seconds=5
+        [str(binary)], source, output / "helper-run", "wide-helper-run", publish_failure,
+        seconds=5, local_executable_root=output, local_executable_path=binary,
     )
 
 

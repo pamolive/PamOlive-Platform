@@ -122,6 +122,128 @@ class SanitizerRelease(unittest.TestCase):
 
 
 class LocalBackportTests(unittest.TestCase):
+    @staticmethod
+    def overlapping_fixture():
+        name = "expat/demo.c"
+        base, middle, final = b"alpha\nbeta\n", b"alpha\ngamma\n", b"alpha\ndelta\n"
+        first = (b"--- a/expat/demo.c\n+++ b/expat/demo.c\n"
+                 b"@@ -1,2 +1,2 @@\n alpha\n-beta\n+gamma\n")
+        second = (b"--- a/expat/demo.c\n+++ b/expat/demo.c\n"
+                  b"@@ -1,2 +1,2 @@\n alpha\n-gamma\n+delta\n")
+
+        def step(label, patch_bytes, before, after):
+            return {"name": label,
+                    "sha256": hashlib.sha256(patch_bytes).hexdigest(),
+                    "files": {name: {
+                        "pre_sha256": hashlib.sha256(before).hexdigest(),
+                        "post_sha256": hashlib.sha256(after).hexdigest(),
+                    }}}
+
+        return ({name: base}, {"first.patch": first, "second.patch": second},
+                [step("first.patch", first, base, middle),
+                 step("second.patch", second, middle, final)], final)
+
+    def test_pinned_sequence_allows_two_ordered_patches_on_one_file(self):
+        import source_audit as audit
+
+        files, patches, stages, final = self.overlapping_fixture()
+        result = audit.transform_pinned_sequence(files, patches, stages)
+        self.assertEqual(result, {"expat/demo.c": final})
+        self.assertEqual(files, {"expat/demo.c": b"alpha\nbeta\n"})
+
+        # A zero-context diff uses the preceding line for a zero-count side.
+        name = "expat/demo.c"
+        base, middle, final = b"alpha\nbeta\n", b"alpha\nx\nbeta\n", b"alpha\nx\n"
+        insert = (b"--- a/expat/demo.c\n+++ b/expat/demo.c\n"
+                  b"@@ -1,0 +2,1 @@\n+x\n")
+        delete = (b"--- a/expat/demo.c\n+++ b/expat/demo.c\n"
+                  b"@@ -3,1 +2,0 @@\n-beta\n")
+        zero_steps = [
+            {"name": label, "sha256": hashlib.sha256(raw).hexdigest(),
+             "files": {name: {"pre_sha256": hashlib.sha256(before).hexdigest(),
+                              "post_sha256": hashlib.sha256(after).hexdigest()}}}
+            for label, raw, before, after in (
+                ("insert.patch", insert, base, middle),
+                ("delete.patch", delete, middle, final))
+        ]
+        self.assertEqual(
+            audit.transform_pinned_sequence(
+                {name: base}, {"insert.patch": insert, "delete.patch": delete}, zero_steps),
+            {name: final})
+
+    def test_pinned_sequence_rejects_reordering_and_wrong_intermediate_hash(self):
+        import source_audit as audit
+
+        files, patches, stages, _ = self.overlapping_fixture()
+        with self.assertRaisesRegex(ValueError, "backport_step_preimage"):
+            audit.transform_pinned_sequence(files, patches, stages[::-1])
+        wrong = [dict(stages[0]), stages[1]]
+        wrong[0]["files"] = {"expat/demo.c":
+                             stages[0]["files"]["expat/demo.c"] |
+                             {"post_sha256": "0" * 64}}
+        with self.assertRaisesRegex(ValueError, "backport_step_postimage"):
+            audit.transform_pinned_sequence(files, patches, wrong)
+
+    def test_pinned_sequence_rejects_undeclared_missing_and_duplicate_targets(self):
+        import source_audit as audit
+
+        files, patches, stages, _ = self.overlapping_fixture()
+        undeclared = dict(patches)
+        undeclared["first.patch"] = patches["first.patch"].replace(
+            b"expat/demo.c", b"expat/evil.c")
+        altered = [dict(stages[0]), stages[1]]
+        altered[0]["sha256"] = hashlib.sha256(undeclared["first.patch"]).hexdigest()
+        with self.assertRaisesRegex(ValueError, "backport_step_path_or_duplicate"):
+            audit.transform_pinned_sequence(files, undeclared, altered)
+        duplicate = dict(patches)
+        duplicate["first.patch"] = patches["first.patch"] * 2
+        repeated_target = [dict(stages[0]), stages[1]]
+        repeated_target[0]["sha256"] = hashlib.sha256(duplicate["first.patch"]).hexdigest()
+        with self.assertRaisesRegex(ValueError, "backport_step_path_or_duplicate"):
+            audit.transform_pinned_sequence(files, duplicate, repeated_target)
+        missing = [dict(stages[0]), stages[1]]
+        other = b"untouched\n"
+        missing[0]["files"] = stages[0]["files"] | {
+            "expat/other.c": {
+                "pre_sha256": hashlib.sha256(other).hexdigest(),
+                "post_sha256": hashlib.sha256(other).hexdigest()}}
+        with self.assertRaisesRegex(ValueError, "backport_step_path_closure"):
+            audit.transform_pinned_sequence(files | {"expat/other.c": other}, patches, missing)
+        repeated = [stages[0], stages[0]]
+        with self.assertRaisesRegex(ValueError, "backport_step_name_duplicate"):
+            audit.transform_pinned_sequence(files, patches, repeated)
+        for path in ("expat/../other.c", "expat//other.c", "expat/./other.c",
+                     "expat/..\\outside", "expat/C:outside.c", "expat/lib/\x01bad.c",
+                     "expat/CON.c", "expat/lib/evil.", "expat/lib/.hidden.c"):
+            with self.subTest(path=path), self.assertRaisesRegex(
+                ValueError, "backport_step_source_closure"
+            ):
+                audit.transform_pinned_sequence(files | {path: b"data\n"}, patches, stages)
+        with self.assertRaisesRegex(ValueError, "backport_step_source_closure"):
+            audit.transform_pinned_sequence(files | {"expat/DEMO.c": b"data\n"},
+                                            patches, stages)
+
+    def test_pinned_sequence_rejects_ambiguous_step_names(self):
+        import source_audit as audit
+
+        files, patches, stages, _ = self.overlapping_fixture()
+        for name in ("../first.patch", "sub/first.patch", "sub\\first.patch",
+                     "C:first.patch", "CON.patch", "first\x01.patch", "first..patch"):
+            altered = [dict(stages[0]), stages[1]]
+            altered[0]["name"] = name
+            names = {name: patches["first.patch"], "second.patch": patches["second.patch"]}
+            with self.subTest(name=name), self.assertRaisesRegex(
+                ValueError, "backport_step_name_invalid"
+            ):
+                audit.transform_pinned_sequence(files, names, altered)
+        folded = [dict(stages[0]), dict(stages[1])]
+        folded[0]["name"] = "First.patch"
+        folded[1]["name"] = "first.patch"
+        names = {"First.patch": patches["first.patch"],
+                 "first.patch": patches["second.patch"]}
+        with self.assertRaisesRegex(ValueError, "backport_step_name_duplicate"):
+            audit.transform_pinned_sequence(files, names, folded)
+
     def original(self):
         import source_audit as audit
 

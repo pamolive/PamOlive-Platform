@@ -155,6 +155,28 @@ Le scope SBOM déclaré couvre applications et composants natifs explicitement i
 
 ## Tests
 
+### Diagnostic des chemins Perl dans l'image exacte
+
+Le résultat du gate conserve le constat historique `targeted_module_path_observations`
+(schéma `/1`, noms littéraux de toutes les couches). Le champ supplémentaire
+`targeted_module_final_observations` (schéma `/2`) examine uniquement les chemins
+`Pod/Text.pm` et `Archive/Tar.pm` sous une liste finie de racines déclarées. Il
+reconstitue les nœuds finaux après remplacements, whiteouts et répertoires opaques,
+puis résout au plus 16 liens symboliques, sans extraction ni accès au système hôte.
+Un lien cassé, cyclique, remontant au-delà de `/` ou une écriture ambiguë sous un lien
+donne `indeterminate`. `absent` signifie seulement qu'aucun nœud n'est présent à
+ce chemin déclaré dans l'image examinée. Les hardlinks déjà établis conservent
+leur présence après la suppression de leur nom source.
+
+Ce diagnostic n'est **pas** une preuve d'absence à l'exécution : la liste `@INC`
+effective de Perl, `PERL5LIB`, les volumes et les injections possibles au
+démarrage ne sont pas établis. Les deux champs `runtime_absence_proven` et
+`authorizes_exception` restent `false` pour tous les états. Ce résultat ne
+modifie ni le verdict, ni les seuils, ni les dispositions VEX. Avant toute
+exception fondée sur une absence de code, il faut mesurer `@INC` dans l'image
+qualifiée, lier cette mesure au digest et borner les volumes/configurations de
+déploiement.
+
 Reprise ADR-021 : `python -m unittest tests.test_build_recipe tests.test_image_scan_policy tests.test_krb5_inventory` couvre79 tests synthétiques, dont18 de recette et42 de politique. Les nouveaux cas couvrent source/workflow suivi ajouté-retiré-modifié, diagnostics devenus suivis, liens Git Windows, preuves fixes omises, variation honnête des logs, ABI altérée, archive changée entre passes, contexte/config d'un autre sujet,27 consommateurs GCC réellement relus et seulement quatre sorties C variables, assets fermés, ordre/count/digests raw/gzip, padding changé, gzip tronqué, métadonnées étendues et sparse. Aucun scanner, image, réseau, binaire Linux ou base n'est exécuté par cette suite. Le paragraphe suivant conserve la mesure historique du gate avant ADR-021.
 
 `python -m unittest tests.test_image_scan_policy` : **39/39 en1,119s**, aucun skip, Ruff réussi. Les données sont entièrement synthétiques, sans Grype exécuté, réseau, Docker ou base de données. Le test CLI complet construit un petit bundle avec labels/révision/config cohérents et vérifie aussi le rejet d’un scanner altéré. Les contre-exemples incluent Critical, High corrigible, High non trié, nouvelles identités/versions/distributions, mauvais scope, filtres/VEX/suppressions, contrôle positif manquant, base périmée/mixte/future, configuration incohérente, preuves modifiées/expirées, output existant et archives à deux/trois layers avec suppressions et ancêtres remplacés. Les cas ajoutés couvrent les deux dispositions GCC et les quatre paquets réels du groupe (un paquet inconnu est refusé), leur portée stricte, date future/expiration, preuves de source/build, sentinelle typée, ajout/retrait/modification de code et d'alias, hardlink survivant à son origine, refus des réécritures ambiguës et ordre des whiteouts/opaque dans une même couche.

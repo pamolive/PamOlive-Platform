@@ -10,6 +10,7 @@ from authenticate import main as authenticate
 from build_debian import publish_build_failure
 from common import ENV, HERE, command, material, need, read, record, sha, write_new
 from negative_guard_tests import json_value, lifecycle
+from new_advisory_candidate import apply_backports as apply_new_backports
 from source_audit import apply_backports
 
 
@@ -209,7 +210,15 @@ def main(materials, output):
     )
     before_parser = advisory_parser(source, output, env, before=True)
     before_cli = advisory_cli(source, output, env, before=True)
+    xmlparse = source / "lib/xmlparse.c"
+    need(read(xmlparse, 1024**2) == instrument(original), "instrumented_source_changed")
+    xmlparse.write_bytes(original)
     backports = apply_backports(source, output / "LOCAL-BACKPORTS.json", debian=False)
+    new_backports = apply_new_backports(
+        source, output / "NEW-ADVISORY-BACKPORTS.json", debian=False
+    )
+    patched = read(xmlparse, 1024**2)
+    xmlparse.write_bytes(instrument(patched))
     build_step(
         ["/usr/bin/make", "-j1"],
         source,
@@ -244,13 +253,15 @@ def main(materials, output):
     record(
         output / "SANITIZER.json",
         {
-            "schema": "pamolive.expat-sanitizer/2",
+            "schema": "pamolive.expat-sanitizer/3",
             "local_backports": backports,
+            "new_advisory_backports": new_backports,
             "test_only_source_delta": "two actual-local size_t static assertions",
             "UBSan": True,
             "full_huge_attribute_trigger_executed": False,
             "installed_in_runtime": False,
             "fixed4_admitted": False,
+            "new_advisories_admitted": False,
         },
     )
 

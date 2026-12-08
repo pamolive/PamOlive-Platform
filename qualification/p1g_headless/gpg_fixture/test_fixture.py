@@ -657,17 +657,25 @@ class Contracts(unittest.TestCase):
 
     def test_28_disposable_context_not_just_linux_or_public_ack(self):
         self.assertEqual(c.ci_context(CI)["runner_image"], "ubuntu24")
+        self.assertEqual(
+            c.ci_context({**CI, "GITHUB_REF": "refs/heads/main"})["event"],
+            "push",
+        )
         for key, value in (
             ("GITHUB_ACTIONS", "false"),
             ("RUNNER_ENVIRONMENT", "self-hosted"),
             ("ImageOS", "ubuntu26"),
             ("GITHUB_REPOSITORY", "fork/repo"),
-            ("GITHUB_REF", "refs/heads/main"),
+            ("GITHUB_REF", "refs/heads/unreviewed"),
             ("GITHUB_SHA", "bad"),
             ("GITHUB_RUN_ID", "0"),
         ):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 c.ci_context({**CI, key: value})
+        with self.assertRaises(ValueError):
+            c.ci_context(
+                {**CI, "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main"}
+            )
         pr = {**CI, "GITHUB_EVENT_NAME": "pull_request", "GITHUB_REF": "refs/pull/1/merge"}
         with self.assertRaises(ValueError):
             c.ci_context(pr)

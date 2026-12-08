@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import io
 import json
+import shlex
 import tarfile
 import tempfile
 from datetime import UTC, datetime, timedelta
@@ -15,6 +16,7 @@ from unittest.mock import patch
 
 from deploy import qualify_image_scan as gate
 from tests import test_krb5_inventory as krbtest
+from tests.test_krb5_official import synthetic_image_files, synthetic_image_links
 
 
 class ImageScanPolicyTests(TestCase):
@@ -72,6 +74,192 @@ class ImageScanPolicyTests(TestCase):
         return gate.qualify(self.os, self.compiled, self.positive, self.sbom, self.policy,
                             config_id=self.config_id, config_bytes=self.config,
                             facts=facts or (set(), {}), repo=self.repo, now=self.now)
+
+    def layered_module_archive(self, layers):
+        parts = []
+        for index, members in enumerate(layers):
+            stream = io.BytesIO()
+            with tarfile.open(fileobj=stream, mode="w") as inner:
+                for name, kind, payload in members:
+                    item = tarfile.TarInfo(name)
+                    if kind == "file":
+                        item.size = len(payload)
+                        inner.addfile(item, io.BytesIO(payload))
+                    elif kind in ("symlink", "hardlink"):
+                        item.type = tarfile.SYMTYPE if kind == "symlink" else tarfile.LNKTYPE
+                        item.linkname = payload
+                        inner.addfile(item)
+                    elif kind == "directory":
+                        item.type = tarfile.DIRTYPE
+                        inner.addfile(item)
+                    else:
+                        raise AssertionError(kind)
+            parts.append((f"{index}.tar", stream.getvalue()))
+        archive = self.repo / "module-image.tar"
+        manifest = json.dumps([{"Layers": [name for name, _ in parts]}]).encode()
+        with tarfile.open(archive, mode="w") as outer:
+            for name, data in [("manifest.json", manifest), *parts]:
+                item = tarfile.TarInfo(name)
+                item.size = len(data)
+                outer.addfile(item, io.BytesIO(data))
+        return archive
+
+    def final_module_status(self, layers, *, root="/usr/share/perl5"):
+        facts = gate.archive_facts(self.layered_module_archive(layers), [])
+        report = gate.targeted_module_final_observations(facts, roots=[root])
+        self.assertEqual(report["schema"], "pamolive.exact-image-module-paths/2")
+        self.assertFalse(report["authorizes_exception"])
+        self.assertFalse(report["runtime_absence_proven"])
+        return {item["path"]: item["status"] for item in report["checks"]}
+
+    def test_ncurses_observation_binds_final_elf_and_dpkg_ownership_without_exception(self):
+        elf = bytearray(64)
+        elf[:6] = b"\x7fELF\x02\x01"
+        elf[18:20] = (62).to_bytes(2, "little")
+        status = b"\n\n".join(
+            (f"Package: {name}\nStatus: install ok installed\n"
+             f"Architecture: {'all' if name == 'ncurses-base' else 'amd64'}\n"
+             f"Version: {version}\n").encode()
+            for name, (version, _) in gate.NCURSES_PACKAGES.items()
+        )
+
+        def observe(*, competing_owner=False, duplicate_status=False, replaced_elf=False,
+                    missing_list=False, wrong_version=False, wrong_arch=False,
+                    invalid_status_utf8=False, invalid_list_utf8=False,
+                    oversized_version=False, whiteout_elf=False, hardlink_elf=False,
+                    linked_parent=False):
+            observed_status = status
+            if wrong_version:
+                observed_status = observed_status.replace(
+                    b"Version: 6.5+20250216-2+pamolive1",
+                    b"Version: 6.5+20250216-2", 1)
+            if wrong_arch:
+                observed_status = observed_status.replace(
+                    b"Architecture: all", b"Architecture: amd64")
+            if invalid_status_utf8:
+                observed_status += b"\xff"
+            if oversized_version:
+                observed_status = observed_status.replace(
+                    b"Version: 6.5+20250216-2+pamolive1",
+                    b"Version: " + b"SECRET_MARKER" * 1000, 1)
+            members = [("usr/bin/infocmp", "file", bytes(elf)),
+                       ("usr/bin/other", "file", bytes(elf)),
+                       ("var/lib/dpkg/status", "file",
+                        observed_status + (b"\n\n" + status.split(b"\n\n", 1)[0]
+                                  if duplicate_status else b""))]
+            for name, (_, path) in gate.NCURSES_PACKAGES.items():
+                if missing_list and name == "libtinfo6":
+                    continue
+                owns = name == "ncurses-bin" or (competing_owner and name == "libtinfo6")
+                members.append((path.lstrip("/"), "file",
+                                (b"/usr/bin/infocmp\n" if owns else b"/.\n") +
+                                (b"\xff" if invalid_list_utf8 and name == "ncurses-bin"
+                                 else b"")))
+            layers = [members]
+            if replaced_elf:
+                layers.append([("usr/bin/infocmp", "symlink", "other")])
+            if whiteout_elf:
+                layers.append([("usr/bin/.wh.infocmp", "file", b"")])
+            if hardlink_elf:
+                layers.append([("usr/bin/infocmp", "hardlink", "usr/bin/other")])
+            if linked_parent:
+                layers.append([("usr/bin", "symlink", "other")])
+            facts = gate.archive_facts(
+                self.layered_module_archive(layers), [],
+                read_paths=gate.NCURSES_OBSERVATION_PATHS)
+            return gate.ncurses_image_observation(facts)
+
+        with patch.object(gate, "NCURSES_INFOCMP_SHA256", hashlib.sha256(elf).hexdigest()):
+            observed = observe()
+            self.assertTrue(observed["expected_final_footprint_observed"])
+            self.assertFalse(observed["authorizes_exception"])
+            self.assertEqual(observed["infocmp"]["sha256"], hashlib.sha256(elf).hexdigest())
+            for options in ({"competing_owner": True}, {"duplicate_status": True},
+                            {"replaced_elf": True}, {"missing_list": True},
+                            {"wrong_version": True}, {"wrong_arch": True},
+                            {"invalid_status_utf8": True}, {"invalid_list_utf8": True},
+                            {"whiteout_elf": True}, {"hardlink_elf": True}):
+                self.assertFalse(observe(**options)["expected_final_footprint_observed"])
+            with self.assertRaises(gate.ScanPolicyError):
+                observe(linked_parent=True)
+            self.assertNotIn("Package: ncurses-bin", json.dumps(observed))
+            oversized = observe(oversized_version=True)
+            self.assertFalse(oversized["expected_final_footprint_observed"])
+            self.assertNotIn("SECRET_MARKER", json.dumps(oversized))
+        self.assertFalse(observe()["expected_final_footprint_observed"])
+
+        self.os["matches"] = [self.match("CVE-2025-69720", name="ncurses-bin",
+                                         source="ncurses")]
+        self.assertFalse(self.evaluate()["passed"])
+
+    def test_digestmd5_literal_path_observation_keeps_hidden_layer_and_gate(self):
+        clean = gate.archive_facts(self.layered_module_archive([[]]), [])
+        clean_report = gate.sasl_digestmd5_path_observation(clean)
+        self.assertTrue(clean_report["no_literal_member_in_any_layer"])
+        self.assertFalse(clean_report["authorizes_exception"])
+        plugin = "usr/lib/x86_64-linux-gnu/sasl2/libdigestmd5.so.2.0.25"
+        layers = [[(plugin, "file", b"synthetic-plugin")],
+                  [("usr/lib/x86_64-linux-gnu/sasl2/.wh.libdigestmd5.so.2.0.25",
+                    "file", b"")]]
+        hidden = gate.archive_facts(self.layered_module_archive(layers), [])
+        hidden_report = gate.sasl_digestmd5_path_observation(hidden)
+        self.assertFalse(hidden_report["no_literal_member_in_any_layer"])
+        self.assertEqual(hidden_report["final_literal_node_count"], 0)
+        self.assertFalse(hidden_report["authorizes_exception"])
+        self.os["matches"] = [self.match("CVE-2026-107161", name="libsasl2-2",
+                                         source="cyrus-sasl2")]
+        self.assertFalse(self.evaluate(facts=clean)["passed"])
+
+    def test_ncurses_advisory_requires_a_decision_for_each_binary_package(self):
+        names = ("ncurses-bin", "libncursesw6", "libtinfo6", "ncurses-base")
+        entry = self.add_exception()
+        self.os["matches"] = [self.match("CVE-2025-69720", name=name,
+                                         source="ncurses", state="wont-fix")
+                              for name in names]
+        groups = gate.high_groups(self.os, "os")
+        self.assertEqual(len(groups), 4)
+        self.assertEqual({group["packages"][0]["name"] for group in groups.values()},
+                         set(names))
+        self.assertTrue(all(len(group["packages"]) == 1 for group in groups.values()))
+        key, finding = next((key, group) for key, group in groups.items()
+                            if group["packages"][0]["name"] == "ncurses-bin")
+        entry.update(fingerprint=key, finding=finding,
+                     vendor_evidence=[finding["data_source"]])
+        result = self.evaluate()
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["high_finding_groups"], 4)
+        self.assertEqual({item["finding"]["packages"][0]["name"]
+                          for item in result["blockers"]}, set(names) - {"ncurses-bin"})
+
+        old_finding = {**finding, "packages": sorted(
+            [group["packages"][0] for group in groups.values()], key=gate.canonical)}
+        old_entry = {**entry, "finding": old_finding,
+                     "fingerprint": gate.fingerprint(old_finding)}
+        self.policy["findings"] = [old_entry]
+        self.assertEqual(sum(item["code"] == "untriaged_high"
+                             for item in self.evaluate()["blockers"]), 4)
+        self.policy["findings"] = [entry]
+        original = copy.deepcopy(self.os)
+        for change in (lambda: self.os["matches"][0]["artifact"]["upstreams"][0]
+                       .update(name="different-source"),
+                       lambda: self.os["matches"][0]["vulnerability"]
+                       .update(namespace="debian:distro:debian:14"),
+                       lambda: self.os["distro"].update(version="13.8")):
+            self.os = copy.deepcopy(original)
+            change()
+            self.assertEqual(sum(item["code"] == "untriaged_high"
+                                 for item in self.evaluate()["blockers"]), 4)
+        self.os = original
+
+        self.os["matches"][0]["vulnerability"]["fix"]["versions"] = ["6.6"]
+        self.assertIn("high_fix_available", {item["code"]
+                                              for item in self.evaluate()["blockers"]})
+
+        self.policy["findings"] = []
+        self.os["matches"] = [self.match("CVE-2025-69720", name=name,
+                                         source="other-source", state="wont-fix")
+                              for name in names]
+        self.assertEqual(len(gate.high_groups(self.os, "os")), 1)
 
     def add_exception(self):
         self.os["matches"] = [self.match()]
@@ -276,6 +464,152 @@ class ImageScanPolicyTests(TestCase):
         self.assertFalse(gate.conditions_hold([
             {"kind": "absent_path_suffix", "suffix": "/lib/synthetic.so"}], facts))
 
+    def test_targeted_module_observation_is_conservative_and_never_waives_high(self):
+        layer_one = io.BytesIO()
+        with tarfile.open(fileobj=layer_one, mode="w") as inner:
+            data = b"synthetic Pod::Text fixture, not a Perl module"
+            item = tarfile.TarInfo("usr/share/perl/5.40/Pod/Text.pm")
+            item.size = len(data)
+            inner.addfile(item, io.BytesIO(data))
+        layer_two = io.BytesIO()
+        with tarfile.open(fileobj=layer_two, mode="w") as inner:
+            hidden = tarfile.TarInfo("usr/share/perl/5.40/Pod/.wh.Text.pm")
+            hidden.size = 0
+            inner.addfile(hidden, io.BytesIO(b""))
+        archive = self.repo / "synthetic-perl-layers.tar"
+        with tarfile.open(archive, "w") as outer:
+            for name, data in (
+                ("manifest.json", b'[{"Layers":["one.tar","two.tar"]}]'),
+                ("one.tar", layer_one.getvalue()),
+                ("two.tar", layer_two.getvalue()),
+            ):
+                item = tarfile.TarInfo(name)
+                item.size = len(data)
+                outer.addfile(item, io.BytesIO(data))
+
+        facts = gate.archive_facts(archive, [])
+        observed = gate.targeted_module_path_observations(facts)
+        self.assertEqual(observed["schema"], "pamolive.exact-image-module-paths/1")
+        self.assertFalse(observed["authorizes_exception"])
+        self.assertFalse(observed["symlink_resolution_performed"])
+        self.assertFalse(observed["runtime_absence_proven"])
+        checks = {item["suffix"]: item["no_literal_member_with_suffix_in_any_layer"]
+                  for item in observed["checks"]}
+        self.assertFalse(checks["/Pod/Text.pm"])
+        self.assertTrue(checks["/Archive/Tar.pm"])
+        with self.assertRaisesRegex(gate.ScanPolicyError, "module_path_archive_facts"):
+            gate.targeted_module_path_observations((set(), {}))
+
+        self.os["matches"] = [self.match(cve="CVE-2026-82560", name="perl-base", source="perl")]
+        self.assertFalse(self.evaluate(facts)["passed"])
+
+    def test_module_path_observation_does_not_follow_directory_symlink(self):
+        layer = io.BytesIO()
+        with tarfile.open(fileobj=layer, mode="w") as inner:
+            module = tarfile.TarInfo("opt/perl-modules/Text.pm")
+            module.size = 9
+            inner.addfile(module, io.BytesIO(b"synthetic"))
+            alias = tarfile.TarInfo("usr/share/perl5/Pod")
+            alias.type = tarfile.SYMTYPE
+            alias.linkname = "/opt/perl-modules"
+            inner.addfile(alias)
+        archive = self.repo / "synthetic-perl-alias.tar"
+        with tarfile.open(archive, "w") as outer:
+            for name, data in (("manifest.json", b'[{"Layers":["one.tar"]}]'),
+                               ("one.tar", layer.getvalue())):
+                item = tarfile.TarInfo(name)
+                item.size = len(data)
+                outer.addfile(item, io.BytesIO(data))
+
+        observed = gate.targeted_module_path_observations(gate.archive_facts(archive, []))
+        checks = {item["suffix"]: item["no_literal_member_with_suffix_in_any_layer"]
+                  for item in observed["checks"]}
+        self.assertTrue(checks["/Pod/Text.pm"])
+        self.assertFalse(observed["symlink_resolution_performed"])
+        self.assertFalse(observed["runtime_absence_proven"])
+
+    def test_final_module_observation_resolves_direct_and_aliased_modules(self):
+        path = "/usr/share/perl5/Pod/Text.pm"
+        for layers in (
+            [[("usr/share/perl5/Pod/Text.pm", "file", b"synthetic")]],
+            [[("opt/modules/Text.pm", "file", b"synthetic"),
+              ("usr/share/perl5/Pod", "symlink", "/opt/modules")]],
+            [[("usr/lib/pod/Text.pm", "file", b"synthetic"),
+              ("usr/share/perl5/Pod", "symlink", "../../lib/pod")]],
+            [[("opt/module", "file", b"synthetic"),
+              ("usr/share/perl5/Pod/Text.pm", "hardlink", "opt/module")]],
+        ):
+            with self.subTest(layers=layers):
+                self.assertEqual(self.final_module_status(layers)[path], "present")
+        self.assertEqual(self.final_module_status([[]])[path], "absent")
+
+    def test_final_module_observation_honors_whiteout_opaque_and_replacement(self):
+        module = ("usr/share/perl5/Pod/Text.pm", "file", b"synthetic")
+        path = "/usr/share/perl5/Pod/Text.pm"
+        for mask in ("usr/share/perl5/Pod/.wh.Text.pm",
+                     "usr/share/perl5/Pod/.wh..wh..opq"):
+            with self.subTest(mask=mask):
+                self.assertEqual(self.final_module_status([[module], [(mask, "file", b"")]])[
+                    path], "absent")
+        self.assertEqual(self.final_module_status([[module], [
+            module, ("usr/share/perl5/Pod/.wh.Text.pm", "file", b"")]])[path], "present")
+        self.assertEqual(self.final_module_status([[module], [
+            ("usr/share/perl5/Pod", "symlink", "/opt/missing")]])[path],
+            "indeterminate")
+        self.assertEqual(self.final_module_status([[module], [
+            ("usr/share/perl5/Pod", "symlink", "/opt/modules"),
+            ("opt/modules/Text.pm", "file", b"synthetic-new")]])[path], "present")
+
+    def test_final_module_observation_fails_closed_on_link_cycles_and_escape(self):
+        path = "/usr/share/perl5/Pod/Text.pm"
+        for target in ("../Pod", "../../../../outside", "/opt/missing"):
+            with self.subTest(target=target):
+                self.assertEqual(self.final_module_status([[
+                    ("usr/share/perl5/Pod", "symlink", target)]])[path],
+                    "indeterminate")
+        self.os["matches"] = [
+            self.match(cve=cve, name="perl-base", source="perl")
+            for cve in ("CVE-2026-82560", "CVE-2026-9538")
+        ]
+        facts = gate.archive_facts(self.layered_module_archive([[]]), [])
+        gate.targeted_module_final_observations(facts, roots=["/usr/share/perl5"])
+        result = self.evaluate(facts)
+        self.assertFalse(result["passed"])
+        self.assertEqual({item["finding"]["vulnerability_id"] for item in result["blockers"]},
+                         {"CVE-2026-82560", "CVE-2026-9538"})
+
+    def test_final_module_observation_bounds_links_and_preserves_hardlink_inode(self):
+        path = "/usr/share/perl5/Pod/Text.pm"
+        chain = [(f"opt/link-{index}", "symlink", f"/opt/link-{index + 1}")
+                 for index in range(17)]
+        chain += [("opt/link-17", "file", b"synthetic"),
+                  ("usr/share/perl5/Pod/Text.pm", "symlink", "/opt/link-0")]
+        self.assertEqual(self.final_module_status([chain])[path], "indeterminate")
+        self.assertEqual(self.final_module_status([[
+            ("opt/original", "file", b"synthetic"),
+            ("usr/share/perl5/Pod/Text.pm", "hardlink", "opt/original"),
+        ], [("opt/.wh.original", "file", b"")]])[path], "present")
+        self.assertEqual(self.final_module_status([[
+            ("opt/modules/Text.pm", "file", b"synthetic"),
+            ("usr/share/perl5/Pod", "symlink", "/opt/modules"),
+            ("usr/share/perl5/Pod/Text.pm", "file", b"ambiguous"),
+        ]])[path], "indeterminate")
+        invalid_chain = self.final_module_status([[
+            ("usr/share/perl5/Pod/Text.pm", "hardlink", "opt/missing"),
+            ("usr/share/perl5/Archive/Tar.pm", "hardlink",
+             "usr/share/perl5/Pod/Text.pm"),
+        ]])
+        self.assertEqual(invalid_chain[path], "indeterminate")
+        self.assertEqual(invalid_chain["/usr/share/perl5/Archive/Tar.pm"], "indeterminate")
+        valid_chain = self.final_module_status([[
+            ("opt/original", "file", b"synthetic"),
+            ("usr/share/perl5/Pod/Text.pm", "hardlink", "opt/original"),
+            ("usr/share/perl5/Archive/Tar.pm", "hardlink",
+             "usr/share/perl5/Pod/Text.pm"),
+        ], [("opt/.wh.original", "file", b"")]])
+        self.assertEqual(valid_chain[path], "present")
+        self.assertEqual(valid_chain["/usr/share/perl5/Archive/Tar.pm"], "present")
+
     def test_archive_layer_manifest_duplicates_paths_and_layer_links_are_refused(self):
         archive = self.repo / "unsafe-outer.tar"
         layer = io.BytesIO()
@@ -392,8 +726,16 @@ class ImageScanPolicyTests(TestCase):
             "org.opencontainers.image.revision": revision,
             "io.pamolive.source.license": "AGPL-3.0-or-later"}}}
         layer = io.BytesIO()
-        with tarfile.open(fileobj=layer, mode="w"):
-            pass
+        with tarfile.open(fileobj=layer, mode="w") as stream:
+            for name, raw in sorted(synthetic_image_files().items()):
+                member = tarfile.TarInfo(name)
+                member.size = len(raw)
+                stream.addfile(member, io.BytesIO(raw))
+            for name, target in sorted(synthetic_image_links().items()):
+                member = tarfile.TarInfo(name)
+                member.type = tarfile.SYMTYPE
+                member.linkname = target
+                stream.addfile(member)
         config["rootfs"] = {"type": "layers", "diff_ids": [
             "sha256:" + hashlib.sha256(layer.getvalue()).hexdigest()]}
         self.config = gate.canonical(config).encode()
@@ -448,6 +790,45 @@ class ImageScanPolicyTests(TestCase):
         self.assertTrue(result["passed"])
         self.assertEqual(result["config_id"], self.config_id)
         self.assertEqual(result["input_sha256"]["archive"], gate.hash_file(archive))
+        diagnostic = result["targeted_module_final_observations"]
+        self.assertEqual(diagnostic["schema"], "pamolive.exact-image-module-paths/2")
+        self.assertFalse(diagnostic["runtime_absence_proven"])
+        self.assertFalse(diagnostic["authorizes_exception"])
+        self.assertNotIn("expat_binding", result)
+
+        self.os["matches"] = [
+            self.match("CVE-2026-137992", name="libexpat1", version="2.10.0-1+pamolive3",
+                       source="expat")
+        ]
+        write(self.repo / "os-report.json", self.os)
+        expat_result = self.repo / "expat-observed.json"
+        expat_args = [*args, "--verify-expat-binding"]
+        expat_args[expat_args.index("--output") + 1] = str(expat_result)
+        observation = {"authorizes_exception": False}
+        with (
+            patch.object(gate, "TOOL_SHA256", scanner_sha),
+            patch.object(gate, "verify_expat_binding", return_value=observation) as verify,
+        ):
+            self.assertEqual(gate.main(expat_args), 2)
+        verify.assert_called_once_with(archive, self.config_id, gate.hash_file(archive), self.sbom)
+        expat_report = gate.read_json(expat_result)
+        self.assertEqual(expat_report["expat_binding"], observation)
+        self.assertEqual(expat_report["decisions"], [])
+        self.assertEqual(len(expat_report["blockers"]), 1)
+        self.assertEqual(expat_report["blockers"][0]["code"], "untriaged_high")
+
+        expat_result = self.repo / "expat-refused.json"
+        expat_args[expat_args.index("--output") + 1] = str(expat_result)
+        with (
+            patch.object(gate, "TOOL_SHA256", scanner_sha),
+            patch.object(gate, "verify_expat_binding",
+                         side_effect=gate.ScanPolicyError("expat_sbom_binding")),
+        ):
+            self.assertEqual(gate.main(expat_args), 1)
+        self.assertEqual(
+            gate.read_json(expat_result), {"passed": False, "error": "expat_sbom_binding"}
+        )
+
         scanner.write_bytes(b"tampered synthetic release")
         changed = list(args)
         changed[changed.index("--output") + 1] = str(self.repo / "rejected.json")
@@ -455,6 +836,26 @@ class ImageScanPolicyTests(TestCase):
             self.assertEqual(gate.main(changed), 1)
         self.assertEqual(gate.read_json(self.repo / "rejected.json")["error"],
                          "scanner_archive_hash")
+
+    def test_platform_scan_requires_expat_binding_on_the_scanned_bundle(self):
+        root = Path(__file__).resolve().parents[1]
+        script = (root / "deploy/check_image_scan_ci.sh").read_text(encoding="utf-8")
+        scans, separator, policy = script.partition("python -m deploy.qualify_image_scan ")
+        self.assertTrue(separator)
+        self.assertIn('src=$bundle/pamolive-linux-amd64.tar,dst=/image.tar,readonly', scans)
+        self.assertIn('src=$proof/combined.cdx.json,dst=/combined.cdx.json,readonly', scans)
+        self.assertIn("scan os docker-archive /image.tar", scans)
+        self.assertIn("scan compiled sbom /combined.cdx.json", scans)
+        self.assertEqual(shlex.split(policy.replace("\\\n", "")), [
+            "--bundle", "$bundle", "--revision", "$GITHUB_SHA",
+            "--os-report", "$proof/reports/os.json",
+            "--compiled-sbom", "$proof/combined.cdx.json",
+            "--compiled-report", "$proof/reports/compiled.json",
+            "--positive-report", "$proof/reports/positive.json",
+            "--scanner-archive", "$scanner_archive",
+            "--policy", ".github/qualification/image-scan-policy.v1.json",
+            "--verify-expat-binding", "--output", "$proof/policy-result.json",
+        ])
 
     def layered_facts(self, changes, capture_set=False):
         binary = b"\x7fELF\x02\x01" + b"synthetic compiled bytes"

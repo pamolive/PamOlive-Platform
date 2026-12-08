@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import new_advisory_candidate
 import source_audit
 import test_models
 import wide_test_port as wide
@@ -27,13 +28,21 @@ class WideTestPortTests(unittest.TestCase):
             }
             made = source_audit.transform(original, source_audit.capture_patches())
             buffers["tests/misc_tests.c"] = made["expat/tests/misc_tests.c"]
+            recent = new_advisory_candidate.transform(
+                new_advisory_candidate.pinned_inputs(test_models.MATERIALS),
+                new_advisory_candidate.capture_patches(),
+            )
+            buffers["tests/basic_tests.c"] = recent["expat/tests/basic_tests.c"]
+            buffers["tests/misc_tests.c"] = recent["expat/tests/misc_tests.c"]
             return buffers
 
-    def test_exact_closed_bundle_and_original_35_sources_are_accepted(self):
+    def test_exact_closed_bundle_and_five_backport_35_sources_are_accepted(self):
         pins = wide.validate_capture(self.buffers())
-        self.assertEqual(pins["START_TEST_count"], 445)
+        self.assertEqual(pins["START_TEST_count"], 452)
         self.assertEqual(len(pins["changed"]), 7)
-        wide.validate_tree(self.source(), pins["files"], "before")
+        source = self.source()
+        wide.validate_tree(source, pins["files"], "before")
+        wide.validate_suite_shape(source, pins)
 
     def test_corrupt_patch_header_selftest_or_manifest_refuses(self):
         for name in wide.BUNDLE:
@@ -162,4 +171,7 @@ class WideTestPortTests(unittest.TestCase):
         self.assertIn("-DXML_UNICODE", args)
         self.assertNotIn("-DXML_UNICODE_WCHAR_T", args)
         self.assertNotIn("-fshort-wchar", args)
-        self.assertEqual(command.call_args_list[1].kwargs, {"seconds": 5, "cap": 65536})
+        self.assertEqual(command.call_args_list[1].kwargs, {
+            "seconds": 5, "cap": 65536, "local_executable_root": Path("/output"),
+            "local_executable_path": Path("/output/wide-helper-selftest"),
+        })

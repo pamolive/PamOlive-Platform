@@ -133,8 +133,14 @@ class PamQuorumReproductionTests(PamSessionFixtureMixin, TestCase):
         path = reverse("account-security")
         form = browser.get(path)
         self.assertFalse(form.context["enabled"])
-        code = pyotp.TOTP(form.context["secret"]).now()
-        response = browser.post(path, {"password": password, "code": code, "freshness_minutes": 5})
+        enrollment_time = timezone.now()
+        code = pyotp.TOTP(form.context["secret"]).at(enrollment_time)
+        # Enrollment intentionally accepts only the current TOTP interval.
+        # Keep the synthetic request in that interval even at a clock boundary.
+        with patch("platform_core.security.timezone.now", return_value=enrollment_time):
+            response = browser.post(
+                path, {"password": password, "code": code, "freshness_minutes": 5}
+            )
         self.assertTemplateUsed(response, "security/resume.html")
         self.assertIn("mfa_verified_at", browser.session)
         return response.context["codes"]

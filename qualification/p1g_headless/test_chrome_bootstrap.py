@@ -9,7 +9,7 @@ import stat
 import tarfile
 import tempfile
 import unittest
-from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -20,7 +20,14 @@ from qualification.p1g_headless import lab_support
 
 HERE = Path(__file__).resolve().parent
 PINS = json.loads((HERE / "chrome-bootstrap-pins.json").read_bytes())
-NOW = int(datetime(2026, 11, 16, 12, tzinfo=UTC).timestamp())
+NOW = (
+    int(
+        parsedate_to_datetime(
+            boot.fields((HERE / "chrome_materials/Release").read_bytes())["Date"]
+        ).timestamp()
+    )
+    + 3600
+)
 
 
 class PublicJournalTests(unittest.TestCase):
@@ -112,7 +119,18 @@ class RootInterpreterTests(unittest.TestCase):
             "source_sha": "c" * 64,
             "revision": "d" * 40,
         }
-        self.support = SimpleNamespace(tool_pin=lambda path: self.tool(path))
+        class SecureTarget(PurePosixPath):
+            def lstat(self):
+                return SimpleNamespace(st_gid=0)
+
+        self.support = SimpleNamespace(
+            SECURE_TARGET=SecureTarget("/usr/lib/pamolive-ci-browser/opt/google/chrome/chrome"),
+            tool_pin=lambda path: (
+                self.tool(path)
+                if path.as_posix() == boot.ROOT_INTERPRETER
+                else {"sha256": "e" * 64}
+            ),
+        )
 
     def row(self, values=None):
         return SimpleNamespace(
@@ -177,13 +195,14 @@ class RootInterpreterTests(unittest.TestCase):
     def receipt(self):
         return {
             "schema": boot.INSTALLED_SCHEMA,
-            "state": "INSTALLED_AUTHENTICATED_PACKAGE_ONLY",
+            "state": "STAGED_AUTHENTICATED_BUNDLE",
             "package_sha256": PINS["package"]["SHA256"],
             "package_version": PINS["package"]["Version"],
             "revision": self.bindings["revision"],
             "pins_manifest_sha256": self.bindings["pins_sha"],
             "context_receipt_sha256": self.bindings["context_sha"],
             "target": {"sha256": "e" * 64},
+            "secure_target_path": str(self.support.SECURE_TARGET),
             "signature": {},
             "key_scope": {"scope": "model"},
             "root_interpreter": self.runtime(),
@@ -412,6 +431,7 @@ class RootInterpreterTests(unittest.TestCase):
             receipt | {"extra": "PRIVATE"},
             receipt | {"operational_GO": True},
             receipt | {"context_receipt_sha256": "f" * 64},
+            receipt | {"secure_target_path": "/opt/google/chrome/chrome"},
         ]
         for value in cases:
             with self.subTest(keys=list(value)), self.assertRaises((ValueError, TypeError)):
@@ -900,6 +920,86 @@ class ChromeBootstrapTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 boot.payload_target(tar_payload(bad))
 
+    def test_secure_bundle_preflight_rejects_links_paths_modes_and_missing_sandbox(self):
+        directory = ("./opt/google/chrome", b"", 0o755, 0, tarfile.DIRTYPE)
+        binary = ("./opt/google/chrome/chrome", b"\x7fELFsynthetic", 0o755, 0, tarfile.REGTYPE)
+        sandbox = (
+            "./opt/google/chrome/chrome-sandbox",
+            b"\x7fELFhelper",
+            0o4755,
+            0,
+            tarfile.REGTYPE,
+        )
+        expected = {
+            "sha256": hashlib.sha256(binary[1]).hexdigest(),
+            "bytes": len(binary[1]),
+            "uid": 0,
+            "mode": 0o755,
+        }
+        self.assertEqual(
+            boot.secure_bundle_validate(tar_payload([directory, binary, sandbox]), expected), 3
+        )
+        bad = (
+            [directory, binary],
+            [(directory[0], b"x", 0o644, 0, tarfile.REGTYPE), binary, sandbox],
+            [directory, binary, (sandbox[0], sandbox[1], 0o755, 0, tarfile.REGTYPE)],
+            [directory, binary, (sandbox[0], b"", 0o4755, 0, tarfile.SYMTYPE)],
+            [directory, binary, sandbox, binary],
+            [directory, (binary[0], binary[1], 0o777, 0, tarfile.REGTYPE), sandbox],
+            [directory, (binary[0], binary[1], 0o755, 1000, tarfile.REGTYPE), sandbox],
+            [
+                directory, binary, sandbox,
+                ("./opt/google/chrome/../escape", b"x", 0o644, 0, tarfile.REGTYPE),
+            ],
+            [
+                directory, binary, sandbox,
+                ("./opt/google/chrome/extra", b"x", 0o4755, 0, tarfile.REGTYPE),
+            ],
+        )
+        for rows in bad:
+            with self.subTest(rows=len(rows)), self.assertRaises(ValueError):
+                boot.secure_bundle_validate(tar_payload(rows), expected)
+        with self.assertRaisesRegex(ValueError, "secure_bundle_target"):
+            boot.secure_bundle_validate(
+                tar_payload([directory, binary, sandbox]), expected | {"sha256": "0" * 64}
+            )
+
+    def test_secure_prefix_refuses_writable_parent_or_existing_target_before_creation(self):
+        state = {"mode": 0o777, "exists": False}
+
+        class MP(PurePosixPath):
+            def resolve(self, **kwargs):
+                return self
+
+            def lstat(self):
+                return SimpleNamespace(st_mode=stat.S_IFDIR | state["mode"], st_uid=0, st_gid=0)
+
+            def exists(self):
+                return state["exists"]
+
+            def is_symlink(self):
+                return False
+
+            def mkdir(self, **kwargs):
+                raise AssertionError("must_not_create")
+
+        support = SimpleNamespace(
+            SECURE_PREFIX=MP("/usr/lib/pamolive-ci-browser"),
+            SECURE_TARGET=MP("/usr/lib/pamolive-ci-browser/opt/google/chrome/chrome"),
+        )
+        with (
+            patch.object(boot, "Path", MP),
+            patch.object(boot, "TARGET", MP("/opt/google/chrome/chrome")),
+            patch.object(boot.os, "getuid", return_value=0, create=True),
+            patch.object(boot.os, "geteuid", return_value=0, create=True),
+            patch.object(boot, "secure_bundle_validate", return_value=3),
+        ):
+            with self.assertRaisesRegex(ValueError, "secure_parent"):
+                boot.secure_bundle_install(io.BytesIO(), support, {})
+            state.update(mode=0o755, exists=True)
+            with self.assertRaisesRegex(ValueError, "secure_prefix_exists"):
+                boot.secure_bundle_install(io.BytesIO(), support, {})
+
     def test_control_and_APT_plan_require_no_dependency_or_removal_actions(self):
         expected = PINS["package"]
         raw = "\n".join(
@@ -1056,7 +1156,7 @@ class ChromeBootstrapTests(unittest.TestCase):
         ):
             self.assertNotIn(prohibited, body)
         self.assertNotIn("TARGET.chmod", body)
-        self.assertIn("support.tool_pin(TARGET)", body)
+        self.assertIn("support.tool_pin(support.SECURE_TARGET)", body)
 
 
 class AptFailureDiagnosticTests(unittest.TestCase):
@@ -1280,7 +1380,7 @@ class AptFailureDiagnosticTests(unittest.TestCase):
         ]
         self.assertEqual(len(role_calls), 1)
         self.assertIn("--assume-yes", ast.unparse(role_calls[0]))
-        self.assertEqual(boot.INSTALLED_SCHEMA, "pamolive.chrome-bootstrap/2")
+        self.assertEqual(boot.INSTALLED_SCHEMA, "pamolive.chrome-bootstrap/3")
         parent = next(
             n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "root_supervisor"
         )
@@ -1766,7 +1866,11 @@ class RootAptCacheTests(unittest.TestCase):
                 return io.BytesIO()
 
             def lstat(self):
-                return SimpleNamespace(st_gid=0)
+                bad_group = (
+                    failure == "group"
+                    and str(self) == "/usr/lib/pamolive-ci-browser/opt/google/chrome/chrome"
+                )
+                return SimpleNamespace(st_gid=1 if bad_group else 0)
 
         def authenticate(*args, **kwargs):
             events.append("auth")
@@ -1774,6 +1878,7 @@ class RootAptCacheTests(unittest.TestCase):
 
         target = {"sha256": "c" * 64, "bytes": 4, "uid": 0, "mode": 0o755}
         support = SimpleNamespace(
+            SECURE_TARGET=MP("/usr/lib/pamolive-ci-browser/opt/google/chrome/chrome"),
             guard=lambda *a, **k: None,
             source_binding=lambda *a: {},
             resources=lambda p: {},
@@ -1803,12 +1908,12 @@ class RootAptCacheTests(unittest.TestCase):
                         if failure == "simulation":
                             raise ValueError("command_UNKNOWN")
                         return (
-                            b"Inst google-chrome-stable (157.0.8103.78-1)\n"
-                            b"Conf google-chrome-stable (157.0.8103.78-1)\n"
+                            b"Inst google-chrome-stable (158.0.8127.107-1)\n"
+                            b"Conf google-chrome-stable (158.0.8127.107-1)\n"
                         )
                     return b""
                 events.append("query")
-                return b"google-chrome-stable\n157.0.8103.78-1\namd64\ninstall ok installed\n"
+                return b"google-chrome-stable\n158.0.8127.107-1\namd64\ninstall ok installed\n"
 
         def copy(private, source, expected):
             events.append("copy")
@@ -1857,6 +1962,7 @@ class RootAptCacheTests(unittest.TestCase):
             patch.object(boot, "root_cache_copy", copy),
             patch.object(boot, "root_cache_check", check),
             patch.object(boot, "payload_target", return_value=target),
+            patch.object(boot, "secure_bundle_install", return_value=target),
         ):
             rc = boot.main(
                 ["--pins-sha", "f" * 64, "--root-install", "--native-scope-preflight-required"]
@@ -1886,13 +1992,15 @@ class RootAptCacheTests(unittest.TestCase):
         self.assertIs(receipt["operational_GO"], False)
 
     def test_R10_actual_main_failure_never_makes_installed_or_undoes_late_install(self):
-        for failure in ("copy", "simulation", "post_install"):
+        for failure in ("copy", "simulation", "post_install", "group"):
             rc, events, writes = self.controller(failure)
             self.assertEqual(rc, 42)
             self.assertNotIn("/runner/p1g-headless-123-1-chrome/installed.json", writes)
             self.assertIn("/runner/p1g-headless-123-1-chrome/root-UNKNOWN.json", writes)
             apt = [e for e in events if isinstance(e, tuple)]
-            self.assertEqual(len(apt), {"copy": 0, "simulation": 1, "post_install": 2}[failure])
+            self.assertEqual(
+                len(apt), {"copy": 0, "simulation": 1, "post_install": 2, "group": 2}[failure]
+            )
 
     def test_R10_real_workflow_recipe_keeps_negative_first_closed_tools_and_public_leaf(self):
         workflow = (HERE.parents[1] / ".github/workflows/ci.yml").read_text(encoding="utf8")

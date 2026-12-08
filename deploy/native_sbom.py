@@ -267,7 +267,7 @@ def native_components(manifest, report):
 def expat_components(report, image_digest, image_digest_kind):
     """Actual-image file identities; not vendor binary-origin attestation."""
     require(image_digest_kind == "image_config" and isinstance(report, dict)
-            and report.get("schema") == "pamolive.expat-product-image/2"
+            and report.get("schema") == "pamolive.expat-product-image/3"
             and report.get("image_id") == image_digest, "expat_image_binding")
     require(all(report.get(key) is False for key in (
         "fixed4_admitted", "product_qualified", "operational_GO",
@@ -282,7 +282,7 @@ def expat_components(report, image_digest, image_digest_kind):
     components = [{"type": "library", "name": "expat", "version": "2.10.0",
         "bom-ref": source_ref, "purl": "pkg:generic/expat@2.10.0",
         "externalReferences": [{"type": "distribution",
-            "url": "https://deb.debian.org/debian/pool/main/e/expat/expat_2.10.0.orig.tar.gz",
+            "url": "https://snapshot.debian.org/file/ba89468a7ff378547e4449f01f4ed9c9e5aed813",
             "hashes": [{"alg": "SHA-256", "content":
                 "b3644a12f62d7762b62c444f69d169ba0234f13138d0240244bca64cbe35286f"}]}],
         "properties": [{"name": "pamolive:expat:source-rebuild",

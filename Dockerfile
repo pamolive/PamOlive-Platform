@@ -1,5 +1,28 @@
 ARG LIBPQ_DEBIAN_VERSION=17.12-0+deb13u1
 ARG JANSSON_DEBIAN_VERSION=2.14-2+b3
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS ncurses-materials
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpg=2.4.7-21+deb13u1+b5 && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY deploy/ncurses_remediation.py /source/deploy/ncurses_remediation.py
+COPY deploy/ncurses-remediation/ /source/deploy/ncurses-remediation/
+RUN sh deploy/ncurses-remediation/acquire-public.sh /materials
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS ncurses-source-builder
+ENV DEBIAN_FRONTEND=noninteractive PYTHONDONTWRITEBYTECODE=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      autoconf-dickey build-essential clang libclang-rt-dev debhelper dpkg-dev fakeroot \
+      g++-multilib gpgv libgpm-dev patch pkgconf xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY --from=ncurses-materials /materials /materials
+COPY deploy/ncurses_remediation.py /source/deploy/ncurses_remediation.py
+COPY deploy/ncurses-remediation/ /source/deploy/ncurses-remediation/
+RUN --network=none test ! -e /work && mkdir -m 0700 /work \
+    && sh deploy/ncurses-remediation/build-debian.sh /materials /work/build \
+      /materials/keyring-extract/usr/share/keyrings/debian-keyring.gpg \
+      /materials/keyring-extract/usr/share/keyrings/debian-maintainers.gpg \
+      /materials/ncurses-upstream.gpg \
+    && echo 'd2ea7bb3f4a482e5f6162c4d9f9b120615da766952c309799c1416bea5f61090  /work/build/ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb' | sha256sum --check --status
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS expat-prepared
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential binutils patch gpg=2.4.7-21+deb13u1+b5 dpkg-dev debhelper autoconf automake libtool pkg-config docbook-to-man docbook2x libexpat1-dev=2.9.0-1~deb13u1 ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY deploy/expat-remediation/ /opt/expat4/
@@ -23,23 +46,26 @@ RUN --network=none install -m 0755 /python-xml-build/pyexpat.cpython-312-x86_64-
 RUN --network=none python -I -B -S /opt/expat4/abi_gate.py capture /usr/share/pamolive/expat4/after && python -I -B -S /opt/expat4/abi_gate.py compare /expat-before.json /usr/share/pamolive/expat4/after/ABI.json
 RUN --network=none python -I -B -S /opt/expat4/qualify_linux.py /expat-materials /expat-tests
 
-FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-builder
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential curl ca-certificates gpgv debian-archive-keyring dpkg-dev devscripts quilt && rm -rf /var/lib/apt/lists/*
-COPY deploy/build-krb5.sh deploy/krb5-asn1-sequence.patch deploy/krb5-test-keyring-seccomp.patch deploy/check_krb5_asn1.sh deploy/krb5_inventory.py tests/fixtures/krb5_asn1_regression.c /build-fixtures/
-RUN sh /build-fixtures/build-krb5.sh fetch
-RUN python /build-fixtures/krb5_inventory.py --capture-baseline --output /usr/share/pamolive/krb5-backport/baseline.json
-RUN --network=none sh /build-fixtures/build-krb5.sh build
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-official
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ca-certificates gpgv debian-archive-keyring && rm -rf /var/lib/apt/lists/*
+COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
+RUN python /tmp/krb5_official.py acquire --proof /usr/share/pamolive/krb5-official --packages /packages
 
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-runtime
-COPY --from=krb5-builder /packages/runtime /tmp/pamolive-krb5-runtime
+COPY --from=krb5-official /packages/runtime /tmp/pamolive-krb5-runtime
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends /tmp/pamolive-krb5-runtime/*.deb && rm -r /tmp/pamolive-krb5-runtime && rm -rf /var/lib/apt/lists/*
-COPY --from=krb5-builder /usr/share/pamolive/krb5-backport /usr/share/pamolive/krb5-backport
-COPY deploy/krb5_inventory.py /tmp/krb5_inventory.py
-RUN python /tmp/krb5_inventory.py --capture --output /usr/share/pamolive/krb5-backport/inventory.json && chmod 0444 /usr/share/pamolive/krb5-backport/inventory.json && rm /tmp/krb5_inventory.py
+COPY --from=krb5-official /usr/share/pamolive/krb5-official /usr/share/pamolive/krb5-official
+COPY --from=krb5-official /packages/runtime/ /usr/share/pamolive/krb5-official/packages/
+COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
+RUN python /tmp/krb5_official.py capture --output /usr/share/pamolive/krb5-official/inventory.json && chmod 0444 /usr/share/pamolive/krb5-official/inventory.json && python /tmp/krb5_official.py verify --output /tmp/krb5-u2-verification.json && chmod 0555 /usr/share/pamolive/krb5-official && rm /tmp/krb5-u2-verification.json /tmp/krb5_official.py /tmp/krb5_inventory.py
 
 FROM krb5-runtime AS expat-runtime
 COPY --from=expat-source-builder /expat-packages/runtime/ /tmp/expat-runtime/
 RUN --network=none dpkg --install /tmp/expat-runtime/*.deb && rm -r /tmp/expat-runtime
+# Retain the exact source-builder package bytes used by this product graph as
+# public DATA. The SDK package is never installed in the runtime image.
+COPY --from=expat-source-builder /expat-packages/runtime/libexpat1_2.10.0-1+pamolive3_amd64.deb /usr/share/pamolive/expat4/packages/runtime/
+COPY --from=expat-source-builder /expat-packages/sdk/libexpat1-dev_2.10.0-1+pamolive3_amd64.deb /usr/share/pamolive/expat4/packages/sdk/
 COPY --from=expat-python-builder /usr/local/lib/python3.12/lib-dynload/pyexpat.cpython-312-x86_64-linux-gnu.so /usr/local/lib/python3.12/lib-dynload/
 COPY --from=expat-python-builder /usr/local/lib/python3.12/lib-dynload/_elementtree.cpython-312-x86_64-linux-gnu.so /usr/local/lib/python3.12/lib-dynload/
 COPY --from=expat-python-builder /usr/share/pamolive/expat4/after/ABI.json /usr/share/pamolive/expat4/after/ABI.json
@@ -61,11 +87,13 @@ RUN --network=none dpkg --install /tmp/expat-sdk/*.deb && rm -r /tmp/expat-sdk
 FROM expat-sdk AS freerdp-builder
 ARG JANSSON_DEBIAN_VERSION
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential cmake pkg-config curl ca-certificates gnupg patchelf libssl-dev zlib1g-dev libjpeg62-turbo-dev libjansson-dev=${JANSSON_DEBIAN_VERSION} patch libicu-dev liburiparser-dev libcairo2-dev
-COPY --from=krb5-builder /packages/runtime /tmp/pamolive-krb5-runtime
-COPY --from=krb5-builder /packages/sdk /tmp/pamolive-krb5-sdk
+COPY --from=krb5-official /packages/runtime /tmp/pamolive-krb5-runtime
+COPY --from=krb5-official /packages/sdk /tmp/pamolive-krb5-sdk
 RUN apt-get install -y --no-install-recommends /tmp/pamolive-krb5-runtime/*.deb /tmp/pamolive-krb5-sdk/*.deb && rm -r /tmp/pamolive-krb5-runtime /tmp/pamolive-krb5-sdk && rm -rf /var/lib/apt/lists/*
+COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
+RUN python /tmp/krb5_official.py sdk-check && rm /tmp/krb5_official.py /tmp/krb5_inventory.py
 COPY deploy/build-freerdp.sh /build-freerdp.sh
-RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive2' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive2'
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive3' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive3'
 COPY deploy/freerdp-jansson-compat.patch /freerdp-jansson-compat.patch
 RUN sh /build-freerdp.sh
 
@@ -75,13 +103,13 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 COPY deploy/build-guacd.sh /build-guacd.sh
 COPY deploy/guacd-deny-rdp-redirection.patch /guacd-deny-rdp-redirection.patch
 COPY deploy/guacd-freerdp3-gdi-lifecycle.patch /guacd-freerdp3-gdi-lifecycle.patch
-RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive2' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive2'
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive3' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive3'
 RUN sh /build-guacd.sh
 
 FROM expat-sdk AS directory-builder
 ARG LIBPQ_DEBIAN_VERSION
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential libldap2-dev libsasl2-dev libpq-dev=${LIBPQ_DEBIAN_VERSION} libpq5=${LIBPQ_DEBIAN_VERSION} && rm -rf /var/lib/apt/lists/*
-RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive2' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive2'
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive3' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive3'
 COPY requirements-bootstrap.lock requirements-python-runtime-linux.lock requirements-python-build-tools-linux.lock requirements-python-native-sources-linux.lock requirements-python-native-test-linux.lock /tmp/
 COPY deploy/python_materials.py deploy/python-materials.linux-amd64.json /tmp/
 RUN python /tmp/python_materials.py acquire --manifest /tmp/python-materials.linux-amd64.json --locks /tmp --output /opt/python-inputs
@@ -91,6 +119,13 @@ FROM expat-runtime AS runtime-build
 ARG JANSSON_DEBIAN_VERSION
 ARG LIBPQ_DEBIAN_VERSION
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends libcairo2 libpng16-16t64 libjpeg62-turbo libpango-1.0-0 libpangocairo-1.0-0 libssh2-1t64 libssl3t64 libjansson4=${JANSSON_DEBIAN_VERSION} libkrb5-3 libgssapi-krb5-2 libicu76 liburiparser1 zlib1g fonts-dejavu-core libldap2 libsasl2-2 libpq5=${LIBPQ_DEBIAN_VERSION} && rm -rf /var/lib/apt/lists/*
+COPY --from=ncurses-source-builder /work/build/ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb /tmp/pamolive-ncurses-bin.deb
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2' \
+    && echo 'd2ea7bb3f4a482e5f6162c4d9f9b120615da766952c309799c1416bea5f61090  /tmp/pamolive-ncurses-bin.deb' | sha256sum --check --status \
+    && dpkg --install /tmp/pamolive-ncurses-bin.deb \
+    && test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2+pamolive1' \
+    && echo '06a15e9ba1dfbe0f1223e10292f0220a9d98d3c3577cd27b025e7c15ab275b39  /usr/bin/infocmp' | sha256sum --check --status \
+    && rm /tmp/pamolive-ncurses-bin.deb
 COPY --from=freerdp-builder /opt/pamolive-freerdp/lib /opt/pamolive-freerdp/lib
 COPY --from=freerdp-builder /opt/pamolive-freerdp/share/pamolive-freerdp /opt/pamolive-freerdp/share/pamolive-freerdp
 COPY --from=guacd-builder /opt/pamolive-guac /opt/pamolive-guac
@@ -117,8 +152,9 @@ COPY platform_modules/ ./platform_modules/
 COPY templates/ ./templates/
 COPY tests/ ./tests/
 COPY third_party/ ./third_party/
+RUN --network=none python -I -B deploy/ncurses-remediation/verify-runtime.py
 RUN python deploy/native_inventory.py --capture --output /opt/pamolive-native-manifest.json
-RUN python deploy/krb5_inventory.py --verify --output /tmp/krb5-verification.json && rm /tmp/krb5-verification.json
+RUN python deploy/krb5_official.py verify --output /tmp/krb5-verification.json && rm /tmp/krb5-verification.json
 RUN python manage.py collectstatic --noinput
 USER root
 EXPOSE 8000

@@ -10,12 +10,12 @@ import subprocess
 import tempfile
 import threading
 import time
+from contextlib import AsyncExitStack
 from datetime import timedelta
 from pathlib import Path
 from unittest import skipUnless
 from unittest.mock import patch
 
-import asyncssh
 import pyotp
 import uvicorn
 from asgiref.sync import sync_to_async
@@ -53,6 +53,7 @@ from platform_modules.pam.protocol import Instruction, Parser
 from platform_modules.pam.recordings import issue_recording_grant, recording_page
 from platform_modules.pam.trust import launch_payload
 
+from .fixtures.synthetic_ssh_peer import synthetic_ssh_peer
 from .pam_trust_fixtures import TrustFixture
 from .person_fixtures import bind_person
 
@@ -420,50 +421,17 @@ class NativeRelayTests(RelayHarness):
         )
 
     async def exercise(self, termination, private_key=False, shared=False):
-        opened, echoed, lost = asyncio.Event(), asyncio.Event(), asyncio.Event()
-        processes = []
-        account_key = asyncssh.generate_private_key("ssh-ed25519") if private_key else None
-
-        class SSH(asyncssh.SSHServer):
-            authenticated = False
-
-            def begin_auth(self, username):
-                return True
-
-            def password_auth_supported(self):
-                return not private_key
-
-            def public_key_auth_supported(self):
-                return private_key
-
-            def validate_public_key(self, username, key):
-                self.authenticated = (
-                    username == "fixture" and key.public_data == account_key.public_data
-                )
-                return self.authenticated
-
-            def validate_password(self, username, password):
-                self.authenticated = username == "fixture" and password == "fixture-secret"
-                return self.authenticated
-
-            def connection_lost(self, error):
-                if self.authenticated:
-                    lost.set()
-
-        async def terminal(process):
-            processes.append(process)
-            opened.set()
-            process.stdout.write("PAM-olive actual WebSocket SSH fixture\r\n")
-            if (await process.stdin.readline()).strip() == "native-broker-proof":
-                process.stdout.write("Round-trip confirmed\r\n")
-                echoed.set()
-            await process.stdin.read()
-
-        key = asyncssh.generate_private_key("ssh-ed25519")
-        server = await asyncssh.create_server(
-            SSH, "127.0.0.1", 0, server_host_keys=[key], process_factory=terminal
+        fixture_stack = AsyncExitStack()
+        target = await fixture_stack.enter_async_context(
+            synthetic_ssh_peer(password="fixture-secret", private_key=private_key)
         )
-        target_port = server.get_port()
+        opened, echoed, lost = target.opened, target.echoed, target.lost
+        processes, account_key, key, target_port = (
+            target.processes,
+            target.account_key,
+            target.host_key,
+            target.port,
+        )
         try:
             with override_settings(
                 PAM_ALLOWED_HOSTS={f"127.0.0.1:{target_port}"},
@@ -652,5 +620,4 @@ class NativeRelayTests(RelayHarness):
 
                 await sync_to_async(verify_recording)()
         finally:
-            server.close()
-            await server.wait_closed()
+            await fixture_stack.aclose()
