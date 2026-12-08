@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 
 HOST = "pam.example.test"
 BRANCH = "agent/p1-g-headless"
+MAIN_BRANCH = "main"
+MAIN_GATE_BRANCH = "agent/p1g-main-headless-gate"
 EVIDENCE_REVIEW_BRANCH = "agent/p1g-evidence-navigation-main"
 CONVERGENCE_REVIEW_BRANCH = "agent/p1fg-convergence-main"
 NATIVE_FLOW_BRANCH = "agent/p1g-native-browser-flow"
@@ -70,12 +72,31 @@ def guard(env, *, platform=sys.platform, uid=None):
         "disposable_repository_required",
     )
     event = env.get("GITHUB_EVENT_NAME")
-    allowed = event == "push" and env.get("GITHUB_REF") == "refs/heads/" + BRANCH
+    main_push = (
+        event == "push"
+        and env.get("GITHUB_REF") == "refs/heads/" + MAIN_BRANCH
+        and not env.get("GITHUB_HEAD_REF")
+        and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
+    )
+    main_gate_pr = (
+        event == "pull_request"
+        and env.get("GITHUB_HEAD_REF") == MAIN_GATE_BRANCH
+        and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
+        and re.fullmatch(r"refs/pull/[1-9][0-9]{0,9}/merge", env.get("GITHUB_REF", ""))
+        is not None
+    )
+    allowed = event == "push" and not env.get("GITHUB_HEAD_REF") and env.get("GITHUB_REF") in {
+        "refs/heads/" + BRANCH,
+        "refs/heads/" + MAIN_BRANCH,
+    }
+    if event == "push" and env.get("GITHUB_REF") == "refs/heads/" + MAIN_BRANCH:
+        allowed = main_push
     allowed |= (
         event == "pull_request"
         and env.get("GITHUB_HEAD_REF")
         in {
             BRANCH,
+            MAIN_GATE_BRANCH,
             EVIDENCE_REVIEW_BRANCH,
             CONVERGENCE_REVIEW_BRANCH,
             NATIVE_FLOW_BRANCH,
@@ -89,6 +110,8 @@ def guard(env, *, platform=sys.platform, uid=None):
         }
         and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
     )
+    if event == "pull_request" and env.get("GITHUB_HEAD_REF") == MAIN_GATE_BRANCH:
+        allowed = main_gate_pr
     need(
         allowed and re.fullmatch(r"[a-f0-9]{40}", env.get("GITHUB_SHA", "")) is not None,
         "closed_event_ref_required",
@@ -119,41 +142,63 @@ def guard(env, *, platform=sys.platform, uid=None):
         (
             rdp_disposable
             and not scim_disposable
-            and event == "pull_request"
-            and env.get("GITHUB_HEAD_REF") in {
-                NATIVE_RDP_BRANCH, SCIM_CUTOVER_BRANCH, CONVERGENCE_REVIEW_BRANCH
-            }
+            and (
+                main_push
+                or main_gate_pr
+                or (
+                    event == "pull_request"
+                    and env.get("GITHUB_HEAD_REF") in {
+                        NATIVE_RDP_BRANCH, SCIM_CUTOVER_BRANCH, CONVERGENCE_REVIEW_BRANCH
+                    }
+                )
+            )
             and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser_rdp"
         )
         or (
             scim_disposable
             and not rdp_disposable
-            and event == "pull_request"
-            and env.get("GITHUB_HEAD_REF")
-            in {
-                SCIM_JOURNEY_BRANCH,
-                SCIM_JOINER_BRANCH,
-                SCIM_MOVER_BRANCH,
-                SCIM_CUTOVER_BRANCH,
-                SCIM_DECISION_BRANCH,
-                SCIM_EXPIRY_BRANCH,
-                CONVERGENCE_REVIEW_BRANCH,
-            }
+            and (
+                main_push
+                or main_gate_pr
+                or (
+                    event == "pull_request"
+                    and env.get("GITHUB_HEAD_REF")
+                    in {
+                        SCIM_JOURNEY_BRANCH,
+                        SCIM_JOINER_BRANCH,
+                        SCIM_MOVER_BRANCH,
+                        SCIM_CUTOVER_BRANCH,
+                        SCIM_DECISION_BRANCH,
+                        SCIM_EXPIRY_BRANCH,
+                        CONVERGENCE_REVIEW_BRANCH,
+                    }
+                )
+            )
             and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser_scim"
         )
         or (
             not rdp_disposable
             and not scim_disposable
-            and env.get("GITHUB_EVENT_NAME") == "pull_request"
-            and env.get("GITHUB_HEAD_REF") in {
-                SCIM_CUTOVER_BRANCH, CONVERGENCE_REVIEW_BRANCH
-            }
+            and (
+                main_push
+                or main_gate_pr
+                or (
+                    event == "pull_request"
+                    and env.get("GITHUB_HEAD_REF") in {
+                        SCIM_CUTOVER_BRANCH, CONVERGENCE_REVIEW_BRANCH
+                    }
+                )
+            )
             and env.get("P1G_NATIVE_DISPOSABLE") == "1"
             and env.get("PAMOLIVE_TEST_DATABASE_NAME") == "test_pamolive_p1g_browser_ssh"
         )
         or (
             not rdp_disposable
             and not scim_disposable
+            and not (
+                (main_push or main_gate_pr)
+                and env.get("P1G_NATIVE_DISPOSABLE") == "1"
+            )
             and not (
                 env.get("GITHUB_HEAD_REF") in {
                     SCIM_CUTOVER_BRANCH, CONVERGENCE_REVIEW_BRANCH

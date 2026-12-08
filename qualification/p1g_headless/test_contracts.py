@@ -289,6 +289,18 @@ class Contracts(unittest.TestCase):
     def test_exact_disposable_push_and_same_repository_PR(self):
         env = environment()
         lab.guard(env, platform="linux", uid=1001)
+        main = {
+            **env,
+            "GITHUB_REF": "refs/heads/main",
+            "P1G_HEAD_REPOSITORY": "pamolive/PamOlive-Platform",
+        }
+        lab.guard(main, platform="linux", uid=1001)
+        for override in (
+            {"P1G_HEAD_REPOSITORY": "foreign/fork"},
+            {"GITHUB_HEAD_REF": lab.MAIN_GATE_BRANCH},
+        ):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                lab.guard({**main, **override}, platform="linux", uid=1001)
         env.update(
             GITHUB_EVENT_NAME="pull_request",
             GITHUB_HEAD_REF="agent/p1-g-headless",
@@ -301,6 +313,11 @@ class Contracts(unittest.TestCase):
         lab.guard(env, platform="linux", uid=1001)
         env["GITHUB_HEAD_REF"] = "agent/p1g-native-browser-flow"
         lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = lab.MAIN_GATE_BRANCH
+        env["GITHUB_REF"] = "refs/pull/42/merge"
+        lab.guard(env, platform="linux", uid=1001)
+        with self.assertRaises(ValueError):
+            lab.guard({**env, "GITHUB_REF": "refs/heads/main"}, platform="linux", uid=1001)
         env["GITHUB_HEAD_REF"] = "agent/unreviewed"
         with self.assertRaises(ValueError):
             lab.guard(env, platform="linux", uid=1001)
@@ -315,7 +332,7 @@ class Contracts(unittest.TestCase):
                 lab.guard(environment(), platform=platform, uid=uid)
         for key, value in (
             ("GITHUB_EVENT_NAME", "workflow_dispatch"),
-            ("GITHUB_REF", "refs/heads/main"),
+            ("GITHUB_REF", "refs/heads/unreviewed"),
             ("GITHUB_REPOSITORY", "foreign/repo"),
             ("PAMOLIVE_P1G_DISPOSABLE", "0"),
             ("GITHUB_SHA", "not_a_commit"),
