@@ -27,6 +27,57 @@ class SCIMLabWiringTests(unittest.TestCase):
             "P1G_SCIM_DISPOSABLE": "1",
         }
 
+    def test_exact_main_and_review_branch_use_only_disposable_profiles(self):
+        main = {
+            **self.environment(),
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_HEAD_REF": "",
+        }
+        review = {
+            **self.environment(),
+            "GITHUB_REF": "refs/pull/42/merge",
+            "GITHUB_HEAD_REF": lab_support.MAIN_GATE_BRANCH,
+        }
+        for context in (main, review):
+            for profile, database in (
+                ({"P1G_SCIM_DISPOSABLE": "1"}, "test_pamolive_p1g_browser_scim"),
+                ({"P1G_RDP_DISPOSABLE": "1"}, "test_pamolive_p1g_browser_rdp"),
+                ({"P1G_NATIVE_DISPOSABLE": "1"}, "test_pamolive_p1g_browser_ssh"),
+                ({}, "test_pamolive_p1g_browser"),
+            ):
+                env = {
+                    **context,
+                    "P1G_SCIM_DISPOSABLE": "0",
+                    **profile,
+                    "PAMOLIVE_TEST_DATABASE_NAME": database,
+                }
+                with self.subTest(context=context["GITHUB_EVENT_NAME"], database=database):
+                    lab_support.guard(env, platform="linux", uid=1001)
+                    with self.assertRaises(ValueError):
+                        lab_support.guard(
+                            {
+                                **env,
+                                "PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser_wrong",
+                            },
+                            platform="linux",
+                            uid=1001,
+                        )
+                    with self.assertRaises(ValueError):
+                        lab_support.guard(
+                            {**env, "P1G_HEAD_REPOSITORY": "foreign/fork"},
+                            platform="linux",
+                            uid=1001,
+                        )
+        self.assertEqual(
+            run_lab.test_database_name(native=True, main_push=True),
+            "test_pamolive_p1g_browser_ssh",
+        )
+        self.assertEqual(
+            run_lab.test_database_name(native=True, head_ref=lab_support.MAIN_GATE_BRANCH),
+            "test_pamolive_p1g_browser_ssh",
+        )
+
     def test_scim_requires_same_repository_pr_and_its_own_database(self):
         accepted = self.environment()
         lab_support.guard(accepted, platform="linux", uid=1001)
@@ -235,6 +286,37 @@ class SCIMLabWiringTests(unittest.TestCase):
             )
         self.assertIn("PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser_rdp", rdp)
         self.assertIn("run_lab.py\" --rdp", rdp)
+
+    def test_exact_main_workflow_runs_scim_ssh_and_rdp_with_reviewed_ref(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(
+            encoding="utf-8"
+        )
+        job = workflow.split("  p1g-headless:\n", 1)[1].split("    runs-on:", 1)[0]
+        self.assertIn("github.ref == 'refs/heads/main'", job)
+        self.assertIn("github.head_ref == '" + lab_support.MAIN_GATE_BRANCH + "'", job)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", job)
+
+        def step(name):
+            start = workflow.index("      - name: " + name)
+            end = workflow.find("      - name: ", start + 1)
+            return workflow[start:] if end < 0 else workflow[start:end]
+
+        for name in (
+            "Exercise synthetic browser SCIM membership, joiner, mover, cutover "
+            "and refusal journeys",
+            "Build and verify the sealed test-only RDP image",
+            "Exercise browser to WSS to a disposable RDP target",
+        ):
+            body = step(name)
+            self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", body)
+            self.assertIn("github.head_ref == '" + lab_support.MAIN_GATE_BRANCH + "'", body)
+            self.assertIn(
+                "github.event.pull_request.head.repo.full_name == github.repository", body
+            )
+        ssh = step("Exercise browser to WSS to a disposable SSH target")
+        self.assertIn("github.ref == 'refs/heads/main'", ssh)
+        self.assertIn("github.head_ref == '" + lab_support.MAIN_GATE_BRANCH + "'", ssh)
+        self.assertIn("'test_pamolive_p1g_browser_ssh'", ssh)
 
     def test_scim_report_and_paths_are_distinct(self):
         self.assertEqual(run_lab.expected_tests(scim=True), 6)

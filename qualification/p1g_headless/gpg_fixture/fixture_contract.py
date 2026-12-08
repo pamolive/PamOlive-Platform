@@ -66,7 +66,11 @@ def ci_context(env):
             "CI_fork_or_ref",
         )
     else:
-        need(re.fullmatch(r"refs/heads/agent/[A-Za-z0-9_.-]{1,96}", ref), "CI_branch")
+        need(
+            (event == "push" and ref == "refs/heads/main")
+            or re.fullmatch(r"refs/heads/agent/[A-Za-z0-9_.-]{1,96}", ref),
+            "CI_branch",
+        )
     fields = {
         key: env.get(key, "")
         for key in ("GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB")

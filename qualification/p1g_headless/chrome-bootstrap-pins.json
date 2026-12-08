@@ -38,23 +38,23 @@
     "qualification/p1g_headless/chrome_bootstrap.py": "631bbd8c0c59f8fc9f5b8e64c4a6d2f5e8ff162028aa3bc38c99d2f8706e8375",
     "qualification/p1g_headless/chrome_gpg.py": "001d178e5876df97156bf2061df19a51fc56bbf5b9bfa102098999bc10357512",
     "qualification/p1g_headless/chrome_key_scope.py": "1ee01826ddd241e5bde35a98363b1c1d36f59946e44cf552b370f82b80bbad1c",
-    "qualification/p1g_headless/chrome_key_scope_native.py": "9541a7c6ed9ec068fe86bae1e50c299f740dea30bd984eff0b7385688b47afff",
+    "qualification/p1g_headless/chrome_key_scope_native.py": "2f07a8c3be92558bfedee69bc92d241390070b0b4081cf4314d522fe128af94e",
     "qualification/p1g_headless/gpg_fixture/agent_exec.py": "276798947ee7f7b9502eb3e999e4d137b93c4352804190400245d85895c2ae26",
     "qualification/p1g_headless/gpg_fixture/bounded_io.py": "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a",
     "qualification/p1g_headless/gpg_fixture/crypto_guard.py": "001d178e5876df97156bf2061df19a51fc56bbf5b9bfa102098999bc10357512",
-    "qualification/p1g_headless/gpg_fixture/fixture_contract.py": "9f1492162d9d8c2357f095b4f2d74360b14f329e1286c1f13fcaf0025b740c17",
+    "qualification/p1g_headless/gpg_fixture/fixture_contract.py": "d349fbb2c9bff69dc8dd5086873dc7e45f133e3879e3380b9199d11b6aa87847",
     "qualification/p1g_headless/gpg_fixture/fixture_owner.py": "99e198d2c452513e73e2cc3dd3f57ccb952f6306757892a009ca1636a335a4ae",
     "qualification/p1g_headless/gpg_fixture/public_packets.py": "1ee01826ddd241e5bde35a98363b1c1d36f59946e44cf552b370f82b80bbad1c",
-    "qualification/p1g_headless/lab_support.py": "452de0539c5a02fdb6aabb35d77df21717f68eb3af5afa25ed7ae123a1205c70"
+    "qualification/p1g_headless/lab_support.py": "8b95544d95183eecf81761821bef7abe54637b17e68815b9ed869c68ea52b75d"
   },
   "test_files": {
     "qualification/p1g_headless/chrome_scope_fixtures/primary-expired.asc": "6f609a78bb44446a781b1ee6c51119af2425168a88beb69acd03ef7295281d65",
     "qualification/p1g_headless/chrome_scope_fixtures/primary-revoked.pgp": "e332cfcd0f62174f9f07ed1910251050addc445ca45090e87dc528fb7fe02cdf",
-    "qualification/p1g_headless/chrome_scope_native_fixtures.json": "cce3a506be2aa27d8ce65454e5697dd5290c943100586bf8eb4e7e4a5a0370c1",
-    "qualification/p1g_headless/gpg_fixture/source-pins.json": "90d74d4bfdf2ffb76b4bb93157339906cc07d2594de2715972b88a3f9b75ef04",
-    "qualification/p1g_headless/gpg_fixture/test_fixture.py": "7f0800d1c9f9b74eb9b043c727fb7455223c704fe7bd9df75e45811ab8df986c",
+    "qualification/p1g_headless/chrome_scope_native_fixtures.json": "098c0e44e3f3eab7b15636b6f1da80c831bfc86678467bf914449ecf16504a6b",
+    "qualification/p1g_headless/gpg_fixture/source-pins.json": "6005258087e4e7a469e8a7e98874537eef819d93726667095e46966eddf3449e",
+    "qualification/p1g_headless/gpg_fixture/test_fixture.py": "90c54d27f5defaf2ac4b3c26e04fb6240b0399ec46d8e2e109d943f0b0ebe727",
     "qualification/p1g_headless/run_chrome_pure.py": "f99155a607c5d638bc7c7fab4987bf534615f9821cd57299629b52c8f2940d48",
     "qualification/p1g_headless/test_chrome_bootstrap.py": "b591b1b3e7e26df6513ec5700ebb33dcbfd4f60d96690f7d1ef11b7603852edc",
-    "qualification/p1g_headless/test_chrome_key_scope.py": "322a7683e0e5434aa16bfaa2ae64e450c0c13d93336755ae62c57b822ecc289e"
+    "qualification/p1g_headless/test_chrome_key_scope.py": "dfb6232374135d84647d89b339c09a4608328279b53740eaf10aa9eacda03e5d"
   }
 }
