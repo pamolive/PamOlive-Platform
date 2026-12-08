@@ -18,7 +18,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: a166b090174f1c6fd36ec1c844274a3b6a3d6a1bf4373822cae7909c5602518c
+      SOURCE_LIST_SHA256: 41ee00b3f505976abf636ae0b67ae477a9f1ef27fdf42fd5dd90bf5e06e42db7
       PREPARED_IMAGE: pamolive-expat4-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       LAB_BASE_IMAGE: pamolive-expat4-lab:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -133,6 +133,13 @@ jobs:
             --platform linux/amd64 --target expat-qualification-evidence --provenance=false --sbom=false --progress=plain \
             --file "$CONTEXT/deploy/expat-remediation/Dockerfile.lab" \
             --output "type=tar,dest=$EVIDENCE/native-evidence.tar" "$CONTEXT" 2>&1 | tee "$EVIDENCE/proof-export.log"
+      - name: Verify the two pinned package bytes in the public evidence
+        id: packages
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          python3 -I -B -S "$CONTEXT/deploy/expat-remediation/verify_package_export.py" \
+            "$EVIDENCE/native-evidence.tar" "$EVIDENCE/package-export.json"
       - name: Record outcomes without promoting incomplete native evidence
         if: always() && steps.source.outcome == 'success'
         timeout-minutes: 1
@@ -140,11 +147,12 @@ jobs:
           AUTH_OUTCOME: ${{ steps.authentication.outcome }}
           NATIVE_OUTCOME: ${{ steps.native.outcome }}
           EXPORT_OUTCOME: ${{ steps.export.outcome }}
+          PACKAGES_OUTCOME: ${{ steps.packages.outcome }}
         run: |
           python3 -I -S -B - <<'PY'
           import json,os
           from pathlib import Path
-          data={k:os.environ[k] for k in ('AUTH_OUTCOME','NATIVE_OUTCOME','EXPORT_OUTCOME')}
+          data={k:os.environ[k] for k in ('AUTH_OUTCOME','NATIVE_OUTCOME','EXPORT_OUTCOME','PACKAGES_OUTCOME')}
           data.update(product_qualified=False,fixed4_admitted=False,complete_platform_ci_pending=True,
                       missing_internal_journals='UNKNOWN if build/export failed; VM teardown is not evidence')
           Path(os.environ['EVIDENCE'],'outcomes.json').write_text(json.dumps(data,indent=2)+'\n')
@@ -168,6 +176,7 @@ jobs:
             ${{ env.EVIDENCE }}/native-build.log
             ${{ env.EVIDENCE }}/proof-export.log
             ${{ env.EVIDENCE }}/native-evidence.tar
+            ${{ env.EVIDENCE }}/package-export.json
             ${{ env.EVIDENCE }}/outcomes.json
           if-no-files-found: error
           retention-days: 7
