@@ -85,12 +85,22 @@ fail closed. This profile does not replace Governance for existing targets.
 
 `sql/schema.sql` is an **explicit migration**, to be run by a separate migration
 identity on a new isolated W database. Provision NOLOGIN `usage_anchor_owner` and
-restricted `usage_anchor_runtime` separately. Revoke PUBLIC CREATE on database
-and schema; the runtime must have no memberships, SUPERUSER, CREATEDB,
+restricted `usage_anchor_runtime` separately. For cold-history recovery, also
+provision a distinct LOGIN `usage_anchor_observer` before applying the schema:
+the migration grants it schema USAGE and SELECT only on the six tables read by
+the cold-history path. Revoke PUBLIC CREATE
+and TEMP on the database and PUBLIC CREATE on the schema; the runtime and
+observer must have no memberships, SUPERUSER, CREATEDB,
 CREATEROLE, REPLICATION, BYPASSRLS or server-files/program privileges. Runtime
 startup and every transaction check its role; fsync must be on and transactions
 use synchronous_commit=on. No schema creation, context seeding, re-opening or
 incarnation repair occurs in the service.
+
+For a database created with the earlier schema, pre-provision the observer role
+and apply `sql/observer_grants.sql` using the migration identity before starting
+the cold-history process. The script grants schema USAGE and SELECT on those six tables;
+it does not change existing rows or the runtime role. The installer must check
+the observer's effective rights and database TEMP revocation before activation.
 
 All mutations lock context, principal quota, lease, operation/challenge,
 activations sorted by canonical ASCII credential ID, then audit head. New bind

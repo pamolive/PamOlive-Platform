@@ -2,6 +2,9 @@
 -- Roles/database provisioning is external. Owner usage_anchor_owner must be NOLOGIN.
 -- Runtime usage_anchor_runtime: NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
 -- NOBYPASSRLS, no memberships, no database/schema CREATE or server-file privileges.
+-- Observer usage_anchor_observer is provisioned separately as LOGIN with the same
+-- role restrictions, no database TEMP/CREATE, and no schema CREATE. A missing
+-- observer role aborts this migration; no runtime principal creates it.
 BEGIN;
 CREATE SCHEMA pam_usage_anchor AUTHORIZATION usage_anchor_owner;
 REVOKE ALL ON SCHEMA pam_usage_anchor FROM PUBLIC;
@@ -136,6 +139,10 @@ GRANT EXECUTE ON FUNCTION pam_usage_anchor.operation_transition(),pam_usage_anch
 REVOKE ALL ON ALL TABLES IN SCHEMA pam_usage_anchor FROM PUBLIC;
 GRANT USAGE ON SCHEMA pam_usage_anchor TO usage_anchor_runtime;
 GRANT SELECT ON ALL TABLES IN SCHEMA pam_usage_anchor TO usage_anchor_runtime;
+GRANT USAGE ON SCHEMA pam_usage_anchor TO usage_anchor_observer;
+GRANT SELECT ON pam_usage_anchor.contexts,pam_usage_anchor.quotas,
+ pam_usage_anchor.leases,pam_usage_anchor.operations,
+ pam_usage_anchor.audit_heads,pam_usage_anchor.audit_events TO usage_anchor_observer;
 GRANT UPDATE(lock_marker) ON pam_usage_anchor.contexts,pam_usage_anchor.quotas,pam_usage_anchor.leases TO usage_anchor_runtime;
 GRANT INSERT ON pam_usage_anchor.operations,pam_usage_anchor.activation_challenges,
  pam_usage_anchor.proof_uses,pam_usage_anchor.audit_events TO usage_anchor_runtime;
