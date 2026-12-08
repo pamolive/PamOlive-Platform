@@ -774,6 +774,7 @@ jobs:
        (github.event_name == 'pull_request' &&
         (github.head_ref == 'agent/p1-g-headless' ||
          github.head_ref == 'agent/p1g-main-headless-gate' ||
+         github.head_ref == 'agent/p1g-mandate-withdrawal' ||
          github.head_ref == 'agent/p1g-evidence-navigation-main' ||
          github.head_ref == 'agent/p1fg-convergence-main' ||
          github.head_ref == 'agent/p1g-native-browser-flow' ||
@@ -834,7 +835,7 @@ jobs:
           PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          P1G_CHROME_PINS_SHA: d789ce8a9691d1b1082a836efcdd0d23ae536079c5ae137306fb98c49d89213f
+          P1G_CHROME_PINS_SHA: cde2043e7b4a17f41afc838c8480e050d319c68b0e952fb80fc4b894398d39e6
         shell: bash
         run: |
           set -euo pipefail
@@ -1133,7 +1134,7 @@ jobs:
               assert len(raw) == row.st_size and len(raw) <= cap
               return raw
           name = "qualification/p1g_headless/chrome-bootstrap-pins.json"
-          expected = "d789ce8a9691d1b1082a836efcdd0d23ae536079c5ae137306fb98c49d89213f"
+          expected = "cde2043e7b4a17f41afc838c8480e050d319c68b0e952fb80fc4b894398d39e6"
           raw = read(root / name, 131072)
           assert len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == expected
           receipt = json.loads(read(receipt_path, 4 * 1024**2))
@@ -1149,7 +1150,7 @@ jobs:
               assert hashlib.sha256(raw).hexdigest() == expected == receipt["files"][name]
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
-          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha d789ce8a9691d1b1082a836efcdd0d23ae536079c5ae137306fb98c49d89213f --native-scope-preflight-required
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha cde2043e7b4a17f41afc838c8480e050d319c68b0e952fb80fc4b894398d39e6 --native-scope-preflight-required
       - name: Classify fixed Chrome parent metadata after refusal
         if: failure()
         shell: bash
@@ -1251,7 +1252,7 @@ jobs:
         shell: bash
         env:
           DATABASE_URL: postgresql://p1g:p1g-synthetic-disposable-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pamolive_p1g
-          PAMOLIVE_TEST_DATABASE_NAME: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'agent/p1g-main-headless-gate' || github.head_ref == 'agent/p1g-browser-scim-cutover' || github.head_ref == 'agent/p1fg-convergence-main') && 'test_pamolive_p1g_browser_ssh' || 'test_pamolive_p1g_browser' }}
+          PAMOLIVE_TEST_DATABASE_NAME: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'agent/p1g-main-headless-gate' || github.head_ref == 'agent/p1g-mandate-withdrawal' || github.head_ref == 'agent/p1g-browser-scim-cutover' || github.head_ref == 'agent/p1fg-convergence-main') && 'test_pamolive_p1g_browser_ssh' || 'test_pamolive_p1g_browser' }}
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_NATIVE_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -1294,6 +1295,7 @@ jobs:
           (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
           (github.event_name == 'pull_request' &&
            (github.head_ref == 'agent/p1g-main-headless-gate' ||
+            github.head_ref == 'agent/p1g-mandate-withdrawal' ||
             github.head_ref == 'agent/p1g-native-browser-rdp' ||
             github.head_ref == 'agent/p1g-browser-scim-cutover' ||
             github.head_ref == 'agent/p1fg-convergence-main') &&
@@ -1322,6 +1324,7 @@ jobs:
           (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
           (github.event_name == 'pull_request' &&
            (github.head_ref == 'agent/p1g-main-headless-gate' ||
+            github.head_ref == 'agent/p1g-mandate-withdrawal' ||
             github.head_ref == 'agent/p1g-native-browser-rdp' ||
             github.head_ref == 'agent/p1g-browser-scim-cutover' ||
             github.head_ref == 'agent/p1fg-convergence-main') &&

@@ -28,3 +28,16 @@ ignorés sous leurs gardes, sans échec après stabilisation de l'heure TOTP dan
 la fixture du quorum. Une première exécution avait échoué à l'enrôlement sur
 un changement d'intervalle de 30 secondes ; le test a été corrigé sans élargir
 la fenêtre d'acceptation MFA du produit.
+
+## Complément navigateur du 8 décembre 2026
+
+Le banc synthétique ajoute deux parcours de retrait du même mandat ouvert :
+SSH et RDP. Chaque parcours accepte une observation de collecteur via l'API,
+vérifie son reçu de provenance V8 et son rapprochement avec l'intention,
+affiche l'observation sur le contrat, puis déclenche le retrait par le vrai
+formulaire du demandeur. Il vérifie la fermeture du WebSocket et de la cible,
+le motif et les événements d'audit, ainsi que l'intégrité de la capture. Le reçu
+atteste l'acceptation de l'observation par PamOlive, pas la vérité de la cible.
+Le banc utilise des cibles et secrets synthétiques en boucle locale. Ces deux
+nouveaux parcours restent candidats tant que leur CI sur la révision précise
+ne les a pas exécutés sans échec ni test ignoré.
