@@ -236,6 +236,8 @@ class ExpatProductTests(unittest.TestCase):
             "build_debian.py", "run_pure.py", "test_os_release.py",
             "compare_independent.py", "test_compare_independent.py",
             "freeze_container_outputs.py", "test_freeze_container_outputs.py",
+            "common.py", "wide_test_port.py", "test_wide_test_port.py",
+            "test_common_local_tool.py",
         ):
             path = root / "deploy/expat-remediation" / name
             self.assertEqual(by_name[f"deploy/expat-remediation/{name}"],

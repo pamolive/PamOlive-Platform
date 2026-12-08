@@ -171,4 +171,7 @@ class WideTestPortTests(unittest.TestCase):
         self.assertIn("-DXML_UNICODE", args)
         self.assertNotIn("-DXML_UNICODE_WCHAR_T", args)
         self.assertNotIn("-fshort-wchar", args)
-        self.assertEqual(command.call_args_list[1].kwargs, {"seconds": 5, "cap": 65536})
+        self.assertEqual(command.call_args_list[1].kwargs, {
+            "seconds": 5, "cap": 65536, "local_executable_root": Path("/output"),
+            "local_executable_path": Path("/output/wide-helper-selftest"),
+        })

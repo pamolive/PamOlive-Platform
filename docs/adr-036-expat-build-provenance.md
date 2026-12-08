@@ -167,6 +167,19 @@ pas effectifs. La préparation BuildKit conserve une limite de temps et un contr
 préalable d'espace libre sur la VM éphémère, mais **n'a pas encore de quota
 Docker de stockage propre** ; un dépassement ou un échec signifie `HOLD`.
 
+Le test `wide-helper-run` de `build_debian.py` exécute un binaire synthétique
+compilé dans son output privé sous l'UID non privilégié du job. L'opt-in de
+`common.command` est limité à ce chemin attendu, sous une racine possédée par
+cet UID en mode `0700`. Le fichier doit être régulier, exécutable par son
+propriétaire, sans lien ni bit de privilège ; son inode et ses octets sont
+contrôlés avant et après l'exécution, avec lecture `O_NOFOLLOW`. Les outils
+système gardent l'exigence UID 0. Cette borne suppose qu'aucun autre processus
+du même UID n'écrit dans l'output pendant l'intervalle de lancement ; les
+contrôles avant/après ne constituent pas une défense contre un échange puis
+une restauration du chemin pendant cet intervalle. Les autres exécutables
+compilés dans `qualify_linux.py` et `check_sanitizer.py` restent hors de cet
+opt-in et nécessitent une revue séparée si leurs étapes les atteignent.
+
 Un troisième job lit les identifiants d'artefacts, empreintes ZIP, commit,
 run/tentative et jobs depuis les sorties CI, hors des artefacts. Il télécharge
 les ZIP par ID exact, compare leur SHA-256 aux sorties CI et métadonnées GitHub

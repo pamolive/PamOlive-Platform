@@ -41,6 +41,7 @@ def audit(event, args):
 
 sys.addaudithook(audit)
 import test_build_diagnostics  # noqa: E402 -- audit before tested module imports
+import test_common_local_tool  # noqa: E402 -- narrow private executable opt-in
 import test_compare_independent  # noqa: E402 -- synthetic passive artifact comparison
 import test_freeze_container_outputs  # noqa: E402 -- post-container snapshot boundary
 import test_models  # noqa: E402 -- audit must be installed before importing tests
@@ -57,6 +58,7 @@ if len(sys.argv) == 3:
 suite = unittest.TestSuite(
     [
         unittest.defaultTestLoader.loadTestsFromModule(test_build_diagnostics),
+        unittest.defaultTestLoader.loadTestsFromModule(test_common_local_tool),
         unittest.defaultTestLoader.loadTestsFromModule(test_compare_independent),
         unittest.defaultTestLoader.loadTestsFromModule(test_freeze_container_outputs),
         unittest.defaultTestLoader.loadTestsFromModule(test_models),
