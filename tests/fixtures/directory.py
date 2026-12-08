@@ -31,6 +31,10 @@ class GraphPeer:
         self.tenant_id, self.requests, self.pages = tenant_id, [], []
         self.membership_pages = {}
         self.redirect = None
+        self.error_status = None
+        self.interrupt_response = False
+        self.chunked_response = False
+        self.declared_length_override = None
         self.server = _TLSServer(("127.0.0.1", 0), self.handler())
         self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
         self.url = f"https://localhost:{self.server.server_port}/v1.0/users"
@@ -62,6 +66,13 @@ class GraphPeer:
                     self.send_header("Location", peer.redirect)
                     self.end_headers()
                     return
+                if peer.error_status is not None:
+                    # The error body is deliberately announced but never sent:
+                    # the client must classify the status without waiting for it.
+                    self.send_response(peer.error_status)
+                    self.send_header("Content-Length", "1")
+                    self.end_headers()
+                    return
                 path = urlsplit(self.path).path
                 if path == "/v1.0/organization":
                     value = {"value": [{"id": peer.tenant_id}]}
@@ -72,10 +83,24 @@ class GraphPeer:
                 else:
                     value = {"value": []}
                 body = json.dumps(value).encode()
+                if peer.chunked_response:
+                    self.protocol_version = "HTTP/1.1"
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
+                if peer.chunked_response:
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.end_headers()
+                    self.wfile.write(f"{len(body):x}\r\n".encode("ascii") + body + b"\r\n0\r\n\r\n")
+                    return
+                declared_length = (
+                    str(len(body))
+                    if peer.declared_length_override is None
+                    else peer.declared_length_override
+                )
+                self.send_header("Content-Length", declared_length)
                 self.end_headers()
-                self.wfile.write(body)
+                if peer.declared_length_override is not None:
+                    return
+                self.wfile.write(body[: len(body) // 2] if peer.interrupt_response else body)
 
         return Handler
