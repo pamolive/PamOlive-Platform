@@ -44,7 +44,157 @@ def fixture(root):
         path.write_bytes(body)
 
 
+def failure_fixture(root, step="before-build/configure"):
+    root = Path(root)
+    folder = root / step
+    folder.mkdir(parents=True, exist_ok=True)
+    cpu = {"configure": 120, "build": 300, "compile": 60}[step.rsplit("/", 1)[1]]
+    executable = {"configure": "/private/expat/configure", "build": "/usr/bin/make",
+                  "compile": "/usr/bin/gcc"}[step.rsplit("/", 1)[1]]
+    body = {
+        "intent.json": json.dumps({
+            "state": "PENDING", "argv": ["/usr/bin/prlimit", "--as=1073741824",
+                                        f"--cpu={cpu}", "--", executable],
+            "tool_sha256": "a" * 64,
+        }).encode(),
+        "pid.json": b'{"pid":123}',
+        "result.json": json.dumps({
+            "pid": 123, "returncode": 1, "reason": "nonzero_exit",
+            "owned_child_reaped": True, "drains_complete": True,
+            "stdout_bytes": 6, "stderr_bytes": 5,
+        }).encode(),
+        "stdout": b"check\n", "stderr": b"fail\n",
+        "unknown.json": b'{"state":"UNKNOWN"}',
+    }
+    for name, raw in body.items():
+        (folder / name).write_bytes(raw)
+    return folder
+
+
+def nonzero_member_padding(raw):
+    changed = bytearray(raw)
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
+        row = next(item for item in archive if item.size % 512)
+    changed[row.offset_data + row.size] = 0x41
+    return bytes(changed)
+
+
+def changed_header_uid_with_valid_checksum(raw):
+    changed = bytearray(raw)
+    header = changed[:512]
+    header[108:116] = b"0000001\0"
+    header[148:156] = b" " * 8
+    header[148:156] = f"{sum(header):06o}\0 ".encode("ascii")
+    changed[:512] = header
+    with tarfile.open(fileobj=io.BytesIO(changed), mode="r:") as archive:
+        assert next(iter(archive)).uid == 1
+    return bytes(changed)
+
+
 class OracleExportTests(unittest.TestCase):
+    def test_both_verifiers_refuse_member_padding_and_changed_valid_header(self):
+        for label, setup, writer, verifier in (
+            ("success", fixture, exporter.stream, exporter.verify_archive),
+            ("failure", failure_fixture, exporter.stream_failure,
+             exporter.verify_failure_archive),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                setup(root)
+                output = io.BytesIO()
+                writer(root, output)
+                for mutation in (nonzero_member_padding,
+                                 changed_header_uid_with_valid_checksum):
+                    with self.subTest(mutation=mutation.__name__):
+                        archive = root / "mutated.tar"
+                        archive.write_bytes(mutation(output.getvalue()))
+                        with self.assertRaisesRegex(ValueError, "canonical_tar"):
+                            verifier(archive)
+
+    def test_failure_verifier_matches_json_and_total_export_budgets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            failure_fixture(root)
+            base = exporter.failure_payload(root)
+            inflated_json = dict(base)
+            inflated_json["FAILURE.json"] = b" " * (exporter.FAILURE_JSON_CAP + 1)
+            archive = root / "oversize-json.tar"
+            archive.write_bytes(exporter.canonical_tar(inflated_json))
+            with self.assertRaisesRegex(ValueError, "oracle_failure_member"):
+                exporter.verify_failure_archive(archive)
+
+            inflated_total = dict(base)
+            for step in ("before-build/configure", "before-build/build"):
+                for stream in ("stdout", "stderr"):
+                    inflated_total[step + "/" + stream] = (
+                        b"x" * exporter.FAILURE_STREAM_CAP)
+            archive.write_bytes(exporter.canonical_tar(inflated_total))
+            with self.assertRaisesRegex(ValueError, "oracle_failure_budget"):
+                exporter.verify_failure_archive(archive)
+
+    def test_failed_configure_exports_only_bounded_H1_and_stays_nonproduct(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            failure_fixture(root)
+            (root / "work").mkdir()
+            (root / "work/private-source.c").write_bytes(b"not for export")
+            output = io.BytesIO()
+            exporter.stream_failure(root, output)
+            archive = root / "failure.tar"
+            archive.write_bytes(output.getvalue())
+            with tarfile.open(fileobj=io.BytesIO(output.getvalue()), mode="r:") as tar:
+                names = {row.name for row in tar.getmembers()}
+                self.assertEqual(names, {"FAILURE.json", "PUBLIC-MANIFEST.json"}
+                                 | {"before-build/configure/" + name
+                                    for name in exporter.FAILURE_NAMES})
+                self.assertNotIn("work/private-source.c", names)
+            verified = exporter.verify_failure_archive(archive)
+            self.assertEqual(verified["step"], "before-build/configure")
+            self.assertEqual(verified["returncode"], 1)
+            self.assertFalse(verified["product_qualified"])
+
+    def test_failure_diagnostic_refuses_success_missing_oversize_or_ambiguous_H1(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            folder = failure_fixture(root)
+            result = folder / "result.json"
+            result.write_bytes(result.read_bytes().replace(b'"returncode": 1',
+                                                     b'"returncode": 0').replace(
+                                                         b'"nonzero_exit"', b'null'))
+            with self.assertRaisesRegex(ValueError, "oracle_failure_H1"):
+                exporter.failure_payload(root)
+            failure_fixture(root)
+            (folder / "stderr").unlink()
+            with self.assertRaises((FileNotFoundError, ValueError)):
+                exporter.failure_payload(root)
+            failure_fixture(root)
+            (folder / "stdout").write_bytes(b"x" * (exporter.FAILURE_STREAM_CAP + 1))
+            with self.assertRaises(ValueError):
+                exporter.failure_payload(root)
+            failure_fixture(root)
+            failure_fixture(root, "after-build/configure")
+            with self.assertRaisesRegex(ValueError, "oracle_failure_step_closure"):
+                exporter.failure_payload(root)
+
+    def test_failure_archive_rejects_trailing_or_extra_members(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            failure_fixture(root)
+            output = io.BytesIO()
+            exporter.stream_failure(root, output)
+            archive = root / "trailing.tar"
+            archive.write_bytes(output.getvalue() + b"private-after-end-marker")
+            with self.assertRaisesRegex(ValueError, "oracle_failure_trailing_data"):
+                exporter.verify_failure_archive(archive)
+            changed = io.BytesIO(output.getvalue())
+            with tarfile.open(fileobj=changed, mode="a") as tar:
+                row = tarfile.TarInfo("work/private-source.c")
+                row.size = 1
+                tar.addfile(row, io.BytesIO(b"x"))
+            archive.write_bytes(changed.getvalue())
+            with self.assertRaisesRegex(ValueError, "oracle_failure_member"):
+                exporter.verify_failure_archive(archive)
+
     def test_only_allowlisted_public_receipts_are_exported(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

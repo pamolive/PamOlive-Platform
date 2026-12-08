@@ -84,5 +84,32 @@ arbres source, binaires de test, fichiers d'entrée et charges synthétiques
 restent dans le tmpfs du conteneur puis disparaissent avec lui. La sortie
 porte toujours `product_qualified=false` et `advisory_admitted=false`.
 
-Ce workflow n'a pas encore été exécuté sur Linux. Son succès éventuel ne
-modifiera pas la politique de scan et ne qualifiera pas l'image produit.
+Le run Linux dédié `48054930055` au SHA `005118d` a échoué pendant le premier
+`configure`. Le journal hôte montre seulement `child_failed_or_unknown` ; le
+fichier H1 complet était dans le tmpfs du conteneur et le shell quittait avant
+l'exporteur. Aucune cause du retour non nul n'est déduite de ce message.
+
+En cas d'échec d'une étape de build, l'exporteur de diagnostic sélectionne
+exactement le journal H1 marqué `UNKNOWN` parmi les six étapes `configure`,
+`make` et `gcc` avant/après. Il n'exporte que `intent.json`, `pid.json`,
+`result.json`, `unknown.json`, `stdout` et `stderr` de cette étape, ainsi qu'un
+manifeste de hachages et un reçu marqué `product_qualified=false`. Les deux
+flux sont chacun plafonnés à 128 Kio ; les JSON à 16 Kio et la charge totale
+à 512 Kio côté émetteur et vérificateur. Le lecteur refuse aussi toute archive
+TAR de plus de 1 Mio.
+Tout manque, dépassement, étape ambiguë, résultat de succès ou membre
+supplémentaire est refusé. L'hôte revérifie l'archive et publie le statut de
+cette vérification, mais le statut original de l'oracle garde le job en échec.
+Les sources, binaires, charges synthétiques et `config.log` restent dans le
+tmpfs ; aucun fichier de source n'est membre de l'archive. Le diagnostic peut
+contenir les sorties du `configure` exécuté sur la source publique épinglée ;
+ces sorties ne constituent aucune preuve de qualification. Une sortie dépassant
+128 Kio ne sera pas exportée : ce refus conserve la confidentialité et les
+limites, mais laisse alors la cause à investiguer dans un nouveau run isolé.
+Les deux vérificateurs réémettent ensuite l'archive TAR canonique à partir des
+corps validés et exigent une égalité octet par octet. Ce contrôle ferme les
+octets de padding entre membres, les en-têtes (même si leur checksum TAR est
+recalculé), les extensions et les zones finales non interprétées.
+
+Le workflow Linux devra être rejoué avec ce diagnostic. Même un succès futur
+ne modifierait pas la politique de scan et ne qualifierait pas l'image produit.

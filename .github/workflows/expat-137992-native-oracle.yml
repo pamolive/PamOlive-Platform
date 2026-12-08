@@ -23,7 +23,7 @@ jobs:
     env:
       DOCKER_BUILDKIT: '1'
       SOURCE_LIST_SHA256: a166b090174f1c6fd36ec1c844274a3b6a3d6a1bf4373822cae7909c5602518c
-      ORACLE_LIST_SHA256: 06a77e21f794591b99eb1ee522c07d59549b4afde6f951568e2231c85562eb0c
+      ORACLE_LIST_SHA256: d192fd2ba86442fbb01dc41dd92917b1452f957c72ba614b48f70396e20881d9
       PREPARED_IMAGE: pamolive-expat137992-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -116,13 +116,26 @@ jobs:
             --ulimit core=0:0 --ulimit nofile=256:256 --ulimit fsize=67108864:67108864 \
             --tmpfs /tmp:size=64m,mode=1777 --tmpfs /oracle-output:size=512m,mode=0700 \
             --entrypoint /bin/sh "$IMAGE_ID" -euc \
-            'python -I -B -S /opt/expat4/oracle_137992.py /expat-materials /oracle-output/run;
+            'oracle_status=0;
+             python -I -B -S /opt/expat4/oracle_137992.py /expat-materials /oracle-output/run || oracle_status=$?;
+             if [ "$oracle_status" -ne 0 ]; then
+               python -I -B -S /opt/expat4/oracle_export_137992.py --failure /oracle-output/run;
+               exit "$oracle_status";
+             fi;
              exec python -I -B -S /opt/expat4/oracle_export_137992.py /oracle-output/run' \
             2> "$EVIDENCE/native.stderr.pipe" | head -c 100663297 > "$EVIDENCE/public-evidence.tar" || status=$?
           stderr_status=0
           wait "$stderr_cap_pid" || stderr_status=$?
           rm "$EVIDENCE/native.stderr.pipe"
           test "$(stat -c%s "$EVIDENCE/public-evidence.tar")" -le 100663296
+          if test "$status" -ne 0 && test -s "$EVIDENCE/public-evidence.tar"; then
+            diagnostic_status=0
+            python3 -I -B -S "$CONTEXT/deploy/expat-remediation/oracle_export_137992.py" \
+              --verify-failure "$EVIDENCE/public-evidence.tar" \
+              > "$EVIDENCE/failure-verification.json" || diagnostic_status=$?
+            printf '{"verification_exit":%s,"product_qualified":false}\n' \
+              "$diagnostic_status" > "$EVIDENCE/failure-verification-status.json"
+          fi
           test "$status" -eq 0
           test "$stderr_status" -eq 0
           python3 -I -B -S "$CONTEXT/deploy/expat-remediation/oracle_export_137992.py" \
@@ -180,6 +193,8 @@ jobs:
             ${{ env.EVIDENCE }}/native-stderr-status.json
             ${{ env.EVIDENCE }}/public-evidence.tar
             ${{ env.EVIDENCE }}/public-verification.json
+            ${{ env.EVIDENCE }}/failure-verification.json
+            ${{ env.EVIDENCE }}/failure-verification-status.json
             ${{ env.EVIDENCE }}/cleanup.json
             ${{ env.EVIDENCE }}/outcomes.json
           if-no-files-found: warn

@@ -87,6 +87,18 @@ class OracleWorkflowTests(unittest.TestCase):
         self.assertIn("test \"$status\" -eq 0", body)
         self.assertIn("test \"$stderr_status\" -eq 0", body)
 
+    def test_native_failure_exports_only_bounded_H1_and_still_fails(self):
+        body = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("oracle_137992.py /expat-materials /oracle-output/run "
+                      "|| oracle_status=$?", body)
+        self.assertIn("oracle_export_137992.py --failure /oracle-output/run", body)
+        self.assertIn('exit "$oracle_status"', body)
+        self.assertIn('if test "$status" -ne 0 && test -s "$EVIDENCE/public-evidence.tar"', body)
+        self.assertIn('--verify-failure "$EVIDENCE/public-evidence.tar"', body)
+        self.assertIn("test \"$status\" -eq 0", body)
+        for name in ("failure-verification.json", "failure-verification-status.json"):
+            self.assertIn("${{ env.EVIDENCE }}/" + name, body)
+
 
 if __name__ == "__main__":
     unittest.main()
