@@ -2,6 +2,8 @@
 
 import base64
 import json
+import os
+import stat
 import sys
 from pathlib import Path
 
@@ -124,10 +126,53 @@ def check_tree(source, output, tree):
         raise
 
 
-def main(materials, output):
-    materials, output = Path(materials).resolve(), Path(output).resolve()
+def prepare_output(path, uid, *, pre_mounted=False):
+    raw = Path(path)
+    need(not raw.is_symlink() and (not pre_mounted or str(raw) == "/expat-packages"),
+         "output_path")
+    output = raw.resolve()
+    need(output == raw.absolute(), "output_path_resolved")
+    existed = output.exists()
+    need(pre_mounted or not existed, "output_already_exists")
+    need(not pre_mounted or existed, "output_mount_missing")
+    if not existed:
+        output.mkdir(mode=0o700)
+    info = output.lstat()
+    need(stat.S_ISDIR(info.st_mode) and info.st_uid == uid
+         and stat.S_IMODE(info.st_mode) == 0o700 and not any(output.iterdir()),
+         "output_private_empty_directory")
+    if pre_mounted:
+        with Path("/proc/self/mountinfo").open("rb") as stream:
+            raw_mountinfo = stream.read(1024**2 + 1)
+        need(0 < len(raw_mountinfo) <= 1024**2, "mountinfo_budget")
+        mountinfo = raw_mountinfo.decode("ascii")
+        scratch = Path("/tmp")
+        scratch_info = scratch.lstat()
+        need(stat.S_ISDIR(scratch_info.st_mode) and scratch_info.st_uid == 0
+             and stat.S_IMODE(scratch_info.st_mode) == 0o1777,
+             "scratch_private_mode")
+        for path, maximum in ((output, 2 * 1024**3), (scratch, 64 * 1024**2)):
+            mounts = [line for line in mountinfo.splitlines()
+                      if line.split(" - ", 1)[0].split()[4:5] == [str(path)]]
+            need(len(mounts) == 1, "private_mount_identity")
+            before, after = mounts[0].split(" - ", 1)
+            need(after.split()[0] == "tmpfs" and
+                 {"nosuid", "nodev"} <= set(before.split()[5].split(",")),
+                 "private_mount_flags")
+            fs = os.statvfs(path)
+            need(not fs.f_flag & os.ST_NOEXEC and fs.f_flag & os.ST_NOSUID
+                 and fs.f_flag & os.ST_NODEV
+                 and 0 < fs.f_blocks * fs.f_frsize <= maximum,
+                 "private_mount_budget_flags")
+    return output
+
+
+def main(materials, output, *, pre_mounted=False):
+    materials = Path(materials).resolve()
     need(read("/usr/lib/os-release", 32768).find(b"VERSION_CODENAME=trixie\n") >= 0, "trixie_only")
-    output.mkdir(mode=0o700)
+    # A private, empty tmpfs mount is permitted for the independent bounded
+    # rebuild. Both builders still use the identical /expat-packages path.
+    output = prepare_output(output, os.geteuid(), pre_mounted=pre_mounted)
     authenticate(materials, output / "authentication")
     work = output / "work"
     work.mkdir(mode=0o700)
@@ -217,5 +262,7 @@ def main(materials, output):
 
 
 if __name__ == "__main__":
-    need(len(sys.argv) == 3, "usage_materials_new_output")
-    main(*sys.argv[1:])
+    need(len(sys.argv) in (3, 4), "usage_materials_new_output")
+    need(len(sys.argv) == 3 or sys.argv[3] == "--pre-mounted-private-tmpfs",
+         "usage_pre_mounted_output")
+    main(sys.argv[1], sys.argv[2], pre_mounted=len(sys.argv) == 4)

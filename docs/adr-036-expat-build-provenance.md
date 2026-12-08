@@ -131,3 +131,36 @@ la qualification reste `HOLD`. Aucune admission VEX des sept CVE Expat ni
 fusion de PR ne découle de cet ADR ou d'une comparaison réussie seule : chaque
 avis exige encore sa preuve de correction ou de non-applicabilité et le scan
 de l'image exacte.
+
+## Incrément de comparaison proposé pour la CI
+
+Le workflow `expat4-linux-qualification.yml` prépare un second build dans un
+**nouveau job et une nouvelle VM**, après le premier. Ce job ne lit aucun
+artefact du premier : il extrait le même commit dans un contexte neuf, vérifie
+le manifeste de source, reconstruit l'image préparée sans cache partagé, puis
+réexécute l'authentification et `build_debian.py` hors réseau. Le chemin de
+travail `/expat-packages` reste identique ; le second build n'accepte un
+répertoire préexistant que sous l'option explicite de tmpfs privé, vide,
+appartenant au principal non privilégié et monté `exec,nosuid,nodev`.
+
+Le conteneur secondaire est limité à deux CPU, 6 Gio de RAM sans swap, 128 PID,
+2 Gio de tmpfs de travail et 64 Mio pour `/tmp`. Son export est borné par un
+tmpfs hôte privé de 32 Mio, `noexec,nosuid,nodev`. Le job vérifie ces montages
+et refuse le build si les modes, l'identité ou les plafonds ne sont pas
+effectifs. La préparation BuildKit conserve une limite de temps et un contrôle
+préalable d'espace libre sur la VM éphémère, mais **n'a pas encore de quota
+Docker de stockage propre** ; un dépassement ou un échec signifie `HOLD`.
+
+Un troisième job lit les identifiants d'artefacts, empreintes ZIP, commit,
+run/tentative et jobs depuis les sorties CI, hors des artefacts. Il télécharge
+les ZIP par ID exact, compare leur SHA-256 aux sorties CI et métadonnées GitHub
+avant de les ouvrir, puis refuse les membres supplémentaires, liens, tailles
+excessives et mélanges de tentatives. Il lie le Dockerfile, son digest de base,
+`materials.json`, le contexte du commit, le manifeste de source, les versions
+et empreintes des outils critiques ainsi que l'inventaire complet des paquets.
+Il compare les octets complets des deux `.deb`. Le reçu reste exclusivement
+diagnostique : `source_to_binary_proved=false`,
+`reproducible_under_recorded_tcb=false`, `product_qualified=false`, aucune
+admission VEX ni autorisation de publication. Les premiers tests Linux du
+second job, l'identité des ELF dans l'image OCI exacte et la revue indépendante
+restent nécessaires avant toute promotion de cette preuve.

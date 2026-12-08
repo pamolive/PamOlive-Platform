@@ -212,6 +212,33 @@ class ExpatProductTests(unittest.TestCase):
         self.assertIn("verify_package_export.py", workflow)
         self.assertIn('"$EVIDENCE/native-evidence.tar" "$EVIDENCE/package-export.json"', workflow)
         self.assertIn("${{ env.EVIDENCE }}/package-export.json", workflow)
+        self.assertEqual(workflow.count(f"SOURCE_LIST_SHA256: {digest(checksums)}"), 3)
+        for marker in (
+            "expat4-independent:", "expat4-compare:",
+            "needs: [expat4-linux, expat4-independent]",
+            "steps.upload.outputs.artifact-id", "steps.upload.outputs.artifact-digest",
+            "--network none", "--read-only --cpus 2 --memory 6g",
+            "--pids-limit 128", "/expat-packages:rw,exec,nosuid,nodev,size=2g,mode=0700",
+            "--pre-mounted-private-tmpfs", "sudo -n mount -t tmpfs",
+            "size=32m,mode=0700", "full-packages.txt",
+            "sha256sum \"$CHECK/$side.zip\"",
+            "compare_independent.py", "--max-filesize",
+        ):
+            self.assertIn(marker, workflow)
+        for key in ("product_qualified", "fixed4_admitted", "publication_authorized"):
+            self.assertNotIn(f"{key}=true", workflow)
+        by_name = {
+            name: sha for sha, name in (
+                line.split("  ", 1) for line in checksums.decode("ascii").splitlines()
+            )
+        }
+        for name in (
+            "build_debian.py", "run_pure.py", "test_os_release.py",
+            "compare_independent.py", "test_compare_independent.py",
+        ):
+            path = root / "deploy/expat-remediation" / name
+            self.assertEqual(by_name[f"deploy/expat-remediation/{name}"],
+                             digest(path.read_bytes()))
 
     def test_snapshot_diagnostic_numeric_changes_never_publish_paths_or_targets(self):
         name = "/PRIVATE-PATH/PRIVATE-FILENAME"
