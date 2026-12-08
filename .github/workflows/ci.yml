@@ -22,7 +22,7 @@ jobs:
           python -m pip install -r requirements-security.lock
           python -m pip check
       - name: Verify native inventory and SBOM qualification tools
-        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_product tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition
+        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_deb_payload tests.test_expat_product tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition
       - name: Verify closed public restore report projection
         run: python -m unittest tests.test_restore_public_report
       - name: Verify public metadata projections without Engine or network
@@ -764,13 +764,17 @@ jobs:
           path: ${{ runner.temp }}/pamolive-p2-work/report.json
           if-no-files-found: warn
           retention-days: 7
-# Insert this job under jobs: in existing ci.yml. No separate/unregistered workflow.
+# Synthetic browser qualification for the exact main revision and reviewed internal PRs.
   p1g-headless:
     if: >-
       github.repository == 'pamolive/PamOlive-Platform' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/agent/p1-g-headless') ||
+      ((github.event_name == 'push' &&
+        (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/agent/p1-g-headless')) ||
        (github.event_name == 'pull_request' &&
         (github.head_ref == 'agent/p1-g-headless' ||
+         github.head_ref == 'agent/p1g-main-headless-gate' ||
+         github.head_ref == 'agent/p1g-mandate-withdrawal' ||
          github.head_ref == 'agent/p1g-evidence-navigation-main' ||
          github.head_ref == 'agent/p1fg-convergence-main' ||
          github.head_ref == 'agent/p1g-native-browser-flow' ||
@@ -831,7 +835,7 @@ jobs:
           PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          P1G_CHROME_PINS_SHA: aff87a3e70c091c6952e44a30546c24eeb90aff582921bf0232cbab93995385f
+          P1G_CHROME_PINS_SHA: cde2043e7b4a17f41afc838c8480e050d319c68b0e952fb80fc4b894398d39e6
         shell: bash
         run: |
           set -euo pipefail
@@ -1130,7 +1134,7 @@ jobs:
               assert len(raw) == row.st_size and len(raw) <= cap
               return raw
           name = "qualification/p1g_headless/chrome-bootstrap-pins.json"
-          expected = "aff87a3e70c091c6952e44a30546c24eeb90aff582921bf0232cbab93995385f"
+          expected = "cde2043e7b4a17f41afc838c8480e050d319c68b0e952fb80fc4b894398d39e6"
           raw = read(root / name, 131072)
           assert len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == expected
           receipt = json.loads(read(receipt_path, 4 * 1024**2))
@@ -1146,7 +1150,7 @@ jobs:
               assert hashlib.sha256(raw).hexdigest() == expected == receipt["files"][name]
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
-          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha aff87a3e70c091c6952e44a30546c24eeb90aff582921bf0232cbab93995385f --native-scope-preflight-required
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha cde2043e7b4a17f41afc838c8480e050d319c68b0e952fb80fc4b894398d39e6 --native-scope-preflight-required
       - name: Classify fixed Chrome parent metadata after refusal
         if: failure()
         shell: bash
@@ -1178,15 +1182,17 @@ jobs:
         run: '"$RUNNER_TEMP/p1g-venv/bin/python" -I -B "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/run_lab.py"'
       - name: Exercise synthetic browser SCIM membership, joiner, mover, cutover and refusal journeys
         if: >-
-          github.event_name == 'pull_request' &&
-          (github.head_ref == 'agent/p1g-browser-scim-journey' ||
-           github.head_ref == 'agent/p1g-browser-scim-joiner' ||
-           github.head_ref == 'agent/p1g-browser-scim-mover' ||
-           github.head_ref == 'agent/p1g-browser-scim-cutover' ||
-           github.head_ref == 'agent/p1g-browser-approval-expiry' ||
-           github.head_ref == 'agent/scim-expiry-inflight-compensation' ||
-           github.head_ref == 'agent/p1fg-convergence-main') &&
-          github.event.pull_request.head.repo.full_name == github.repository
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' &&
+           (github.head_ref == 'agent/p1g-main-headless-gate' ||
+            github.head_ref == 'agent/p1g-browser-scim-journey' ||
+            github.head_ref == 'agent/p1g-browser-scim-joiner' ||
+            github.head_ref == 'agent/p1g-browser-scim-mover' ||
+            github.head_ref == 'agent/p1g-browser-scim-cutover' ||
+            github.head_ref == 'agent/p1g-browser-approval-expiry' ||
+            github.head_ref == 'agent/scim-expiry-inflight-compensation' ||
+            github.head_ref == 'agent/p1fg-convergence-main') &&
+           github.event.pull_request.head.repo.full_name == github.repository)
         timeout-minutes: 15
         env:
           DATABASE_URL: postgresql://p1g:p1g-synthetic-disposable-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pamolive_p1g
@@ -1246,7 +1252,7 @@ jobs:
         shell: bash
         env:
           DATABASE_URL: postgresql://p1g:p1g-synthetic-disposable-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pamolive_p1g
-          PAMOLIVE_TEST_DATABASE_NAME: ${{ (github.head_ref == 'agent/p1g-browser-scim-cutover' || github.head_ref == 'agent/p1fg-convergence-main') && 'test_pamolive_p1g_browser_ssh' || 'test_pamolive_p1g_browser' }}
+          PAMOLIVE_TEST_DATABASE_NAME: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'agent/p1g-main-headless-gate' || github.head_ref == 'agent/p1g-mandate-withdrawal' || github.head_ref == 'agent/p1g-browser-scim-cutover' || github.head_ref == 'agent/p1fg-convergence-main') && 'test_pamolive_p1g_browser_ssh' || 'test_pamolive_p1g_browser' }}
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_NATIVE_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -1286,11 +1292,14 @@ jobs:
             "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/run_lab.py" --native
       - name: Build and verify the sealed test-only RDP image
         if: >-
-          github.event_name == 'pull_request' &&
-          (github.head_ref == 'agent/p1g-native-browser-rdp' ||
-           github.head_ref == 'agent/p1g-browser-scim-cutover' ||
-           github.head_ref == 'agent/p1fg-convergence-main') &&
-          github.event.pull_request.head.repo.full_name == github.repository
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' &&
+           (github.head_ref == 'agent/p1g-main-headless-gate' ||
+            github.head_ref == 'agent/p1g-mandate-withdrawal' ||
+            github.head_ref == 'agent/p1g-native-browser-rdp' ||
+            github.head_ref == 'agent/p1g-browser-scim-cutover' ||
+            github.head_ref == 'agent/p1fg-convergence-main') &&
+           github.event.pull_request.head.repo.full_name == github.repository)
         timeout-minutes: 25
         shell: bash
         run: |
@@ -1312,11 +1321,14 @@ jobs:
             pamolive-platform:native-test -m deploy.check_native_rdp
       - name: Exercise browser to WSS to a disposable RDP target
         if: >-
-          github.event_name == 'pull_request' &&
-          (github.head_ref == 'agent/p1g-native-browser-rdp' ||
-           github.head_ref == 'agent/p1g-browser-scim-cutover' ||
-           github.head_ref == 'agent/p1fg-convergence-main') &&
-          github.event.pull_request.head.repo.full_name == github.repository
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' &&
+           (github.head_ref == 'agent/p1g-main-headless-gate' ||
+            github.head_ref == 'agent/p1g-mandate-withdrawal' ||
+            github.head_ref == 'agent/p1g-native-browser-rdp' ||
+            github.head_ref == 'agent/p1g-browser-scim-cutover' ||
+            github.head_ref == 'agent/p1fg-convergence-main') &&
+           github.event.pull_request.head.repo.full_name == github.repository)
         timeout-minutes: 18
         shell: bash
         env:

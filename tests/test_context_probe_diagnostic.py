@@ -1,5 +1,6 @@
 """Pure probe CLI diagnostics: memory filesystem/process doubles only."""
 
+import hashlib
 import io
 import json
 import stat
@@ -224,6 +225,12 @@ class ContextProbeDiagnosticTests(TestCase):
         self.assertIn("persist-credentials: false", text)
         self.assertNotIn("id-token", text)
         self.assertNotIn("pull_request_target", text)
+
+    def test_workflow_pin_matches_current_build_context_source(self):
+        source = Path(__file__).resolve().parents[1] / "deploy/build_context.py"
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        self.assertIn(f"BUILD_CONTEXT_SHA256: {digest}", self.workflow())
+        self.assertEqual(self.workflow().count("BUILD_CONTEXT_SHA256:"), 1)
 
     def test_workflow_retains_only_four_json_leaves_without_tar_or_image(self):
         text = self.workflow()

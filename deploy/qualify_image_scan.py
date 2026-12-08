@@ -1246,6 +1246,66 @@ def check_fixture(fixture):
         "positive_fixture_identity")
 
 
+def verify_expat_binding(archive, config_id, archive_sha256, compiled_sbom):
+    """Observe the reviewed Expat rebuild and its exact SBOM projection."""
+    from deploy import expat_image, native_sbom
+
+    report = expat_image.examine(archive, config_id, reviewed_rebuild=True)
+    require(report["archive_sha256"] == archive_sha256, "expat_rebuild_archive")
+    expected, dependencies, roots = native_sbom.expat_components(report, config_id, "image_config")
+    prefixes = (native_sbom.PREFIX + "expat:", native_sbom.PREFIX + "expat-file:")
+    names = {item["name"] for item in expected} | {"libexpat1", "libexpat1-dev"}
+    purl_prefixes = ("pkg:generic/expat@", "pkg:deb/debian/libexpat1@",
+                     "pkg:deb/debian/libexpat1-dev@")
+    path_keys = {"pamolive:native:path", "pamolive:native:alias"}
+    paths = {prop["value"] for item in expected for prop in item.get("properties", [])
+             if prop["name"] in path_keys}
+    image_ref = native_sbom.PREFIX + "image:image_config:" + config_id
+    images, observed = [], []
+    pending = list(compiled_sbom["components"])
+    metadata = compiled_sbom["metadata"]
+    if "component" in metadata:
+        pending.append(metadata["component"])
+    count = 0
+    while pending:
+        item = pending.pop()
+        count += 1
+        children = item.get("components", [])
+        require(count + len(pending) + len(children) <= 5000, "expat_sbom_component_budget")
+        pending.extend(children)
+        ref = item.get("bom-ref", "")
+        if ref == image_ref:
+            images.append(item)
+        if (ref.startswith(prefixes) or item.get("name") in names
+                or item.get("purl", "").startswith(purl_prefixes)
+                or any(prop["name"] in path_keys and prop["value"] in paths
+                       for prop in item.get("properties", []))):
+            observed.append(item)
+    observed_edges = [row for row in compiled_sbom["dependencies"]
+                      if row["ref"].startswith(prefixes)]
+    image_edges = [row for row in compiled_sbom["dependencies"] if row["ref"] == image_ref]
+    require(
+        sorted(observed, key=canonical) == sorted(expected, key=canonical)
+        and sorted(observed_edges, key=canonical) == sorted(dependencies, key=canonical)
+        and len(images) == len(image_edges) == 1 and images[0]["type"] == "container"
+        and isinstance(image_edges[0].get("dependsOn"), list)
+        and all(image_edges[0]["dependsOn"].count(ref) == 1 for ref in roots),
+        "expat_sbom_components",
+    )
+    report_sha256 = hashlib.sha256(expat_image.report_bytes(report)).hexdigest()
+    require(
+        [p["value"] for p in metadata.get("properties", [])
+         if p["name"] == "pamolive:sbom:expat-input-sha256"] == [report_sha256],
+        "expat_sbom_binding",
+    )
+    return {
+        "image_id": config_id,
+        "archive_sha256": archive_sha256,
+        "report_sha256": report_sha256,
+        "authorizes_exception": False,
+    }
+
+
 def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, *,
             config_id, config_bytes, facts, repo, now=None, archive=None):
     """Pure policy evaluation after files/archive identities have been checked."""
@@ -1339,6 +1399,8 @@ def main(argv=None):
     for name in ("bundle", "revision", "os-report", "compiled-sbom", "compiled-report",
                  "positive-report", "scanner-archive", "policy", "output"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--verify-expat-binding", action="store_true",
+                        help="Verify Expat archive and SBOM evidence without a disposition.")
     args = parser.parse_args(argv)
     fd = None
     try:
@@ -1383,6 +1445,10 @@ def main(argv=None):
         result = qualify(os_report, compiled, positive, sbom, policy,
                          config_id=metadata["image_id"], config_bytes=config, facts=facts,
                          repo=repo, archive=archive)
+        if args.verify_expat_binding:
+            result["expat_binding"] = verify_expat_binding(
+                archive, metadata["image_id"], metadata["archive_sha256"], sbom
+            )
         result["krb5_official"] = official_krb5
         try:
             ncurses_facts = archive_facts(

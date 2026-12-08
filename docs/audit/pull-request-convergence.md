@@ -1,5 +1,28 @@
 # Convergence des PR — relevé du 6 décembre 2026
 
+## Actualisation du 8 décembre 2026
+
+À 18:19 UTC, la #123 a été fusionnée dans main au commit
+413c3a101a7c8080b3871c1961d039deff07e933. La #31 a ensuite été close :
+son code est déjà dans main et sa note historique est désormais publiée.
+La CI du nouveau SHA de main reste à vérifier ; le scan précédent ne qualifie
+aucune image.
+
+### Relevé avant la fusion de #123
+
+- Main : dd3736916894a05974394bbb57e5c21156472cf9, après les fusions #111 et #122.
+- 82 PR sont ouvertes à ce relevé, dont 12 visent directement main.
+- Les #113 à #121 ont été closes : leurs têtes étaient déjà ancêtres de main via #111.
+- La #30 a été close après vérification de son contenu dans le commit main d85fcc0.
+- Les fonctionnalités de #31 et #105 sont dans main, mais leurs notes historiques
+  doivent être publiées avant leur clôture. La #103 conserve un scénario
+  navigateur de retrait de mandat absent du banc courant.
+- La #123 valide le navigateur sur une branche de revue ; elle reste distincte
+  de la preuve au futur SHA exact de main. Son scan image ne peut pas lever les
+  29 groupes High bloquants observés sur main dd373691.
+
+Le relevé du 6 décembre ci-dessous est conservé comme photographie historique.
+
 ## État vérifié
 
 - `main` : `35322327567f141c07fce29c1059bf019605ba48`.

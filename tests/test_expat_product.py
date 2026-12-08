@@ -4,7 +4,10 @@ import copy
 import hashlib
 import io
 import json
+import lzma
 import shutil
+import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -44,6 +47,46 @@ def tar_bytes(files):
     return out.getvalue()
 
 
+def synthetic_deb(package_name, files):
+    def ar_member(name, body):
+        header = (
+            f"{name:<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n"
+        ).encode("ascii")
+        assert len(header) == 60
+        return header + body + (b"\n" if len(body) % 2 else b"")
+
+    control = (
+        f"Package: {package_name}\nSource: expat\n"
+        "Version: 2.10.0-1+pamolive3\nArchitecture: amd64\n"
+    ).encode("ascii")
+    return b"!<arch>\n" + b"".join((
+        ar_member("debian-binary", b"2.0\n"),
+        ar_member("control.tar.xz", lzma.compress(tar_bytes({"./control": control}))),
+        ar_member("data.tar.xz", lzma.compress(tar_bytes({
+            "./" + name.lstrip("/"): raw for name, raw in files.items()
+        }))),
+    ))
+
+
+SYNTHETIC_HEADERS = {
+    "/usr/include/expat.h": b"synthetic expat.h\n",
+    "/usr/include/x86_64-linux-gnu/expat_config.h": b"synthetic expat_config.h\n",
+}
+SYNTHETIC_PACKAGES = {
+    "libexpat1": synthetic_deb("libexpat1", {
+        "/usr/lib/x86_64-linux-gnu/libexpat.so.1.13.1": elf(b"libexpat.so.1"),
+        "/usr/lib/x86_64-linux-gnu/libexpatw.so.1.13.1": elf(b"libexpatw.so.1"),
+        "/usr/lib/x86_64-linux-gnu/libexpat.so.1": (
+            "symlink", "libexpat.so.1.13.1"
+        ),
+        "/usr/lib/x86_64-linux-gnu/libexpatw.so.1": (
+            "symlink", "libexpatw.so.1.13.1"
+        ),
+    }),
+    "libexpat1-dev": synthetic_deb("libexpat1-dev", SYNTHETIC_HEADERS),
+}
+
+
 def fixture(extra_layers=(), mutate=None, mutate_files=None):
     active, before, files = {}, {}, {}
     for key in expat.KEYS:
@@ -76,8 +119,8 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
             {
                 "package": name,
                 "version": "2.10.0-1+pamolive3",
-                "sha256": ("a" if name == "libexpat1" else "b") * 64,
-                "bytes": 100,
+                "sha256": digest(SYNTHETIC_PACKAGES[name]),
+                "bytes": len(SYNTHETIC_PACKAGES[name]),
             }
             for name in ("libexpat1", "libexpat1-dev")
         ],
@@ -85,7 +128,17 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
     proof = {
         expat.PATHS[0]: before,
         expat.PATHS[1]: active,
-        expat.PATHS[2]: {"optimization": {"policy": "xml-local-no-pgo-v1"}},
+        expat.PATHS[2]: {
+            "optimization": {"policy": "xml-local-no-pgo-v1"},
+            "expat_header_sha256": digest(SYNTHETIC_HEADERS["/usr/include/expat.h"]),
+            "expat_config_sha256": digest(
+                SYNTHETIC_HEADERS["/usr/include/x86_64-linux-gnu/expat_config.h"]
+            ),
+            "modules": {
+                key: {"new_sha256": digest(elf(key.encode()))}
+                for key in expat.MODULES
+            },
+        },
         expat.PATHS[3]: source,
         expat.PATHS[4]: {"metadata_equal": True, "base_origin_attested": False},
         expat.PATHS[5]: {
@@ -130,13 +183,15 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
     }
     if mutate:
         mutate(proof, files)
+    for package, path in expat.PACKAGE_FILES.items():
+        files[path] = SYNTHETIC_PACKAGES[package]
     for name, value in proof.items():
         files[name] = (
             (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
             if name in expat.PATHS[6:9] else json.dumps(value).encode()
         )
     files[expat.PATHS[-1]] = (
-        b"Package: libexpat1\nStatus: install ok installed\n"
+        b"Package: libexpat1\nSource: expat\nStatus: install ok installed\n"
         b"Architecture: amd64\nVersion: 2.10.0-1+pamolive3\n\n"
     )
     if mutate_files:
@@ -174,6 +229,123 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
 
 
 class ExpatProductTests(unittest.TestCase):
+    def test_package_export_cli_in_isolated_python_with_synthetic_packages(self):
+        script = (
+            Path(__file__).resolve().parents[1] / "deploy/expat-remediation/export_package_data.py"
+        )
+        version = "2.10.0-1+pamolive3"
+        packages = {
+            "runtime": (f"libexpat1_{version}_amd64.deb", b"synthetic runtime package"),
+            "sdk": (f"libexpat1-dev_{version}_amd64.deb", b"synthetic sdk package"),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for folder, (name, body) in packages.items():
+                target = root / folder
+                target.mkdir()
+                (target / name).write_bytes(body)
+            output = root / "packages.tar"
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", "-S", str(script), str(root), str(output)],
+                cwd=root, capture_output=True, timeout=15, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+            with tarfile.open(output, mode="r:") as archive:
+                rows = [(member.name, archive.extractfile(member).read()) for member in archive]
+            self.assertEqual(rows, [value for value in packages.values()])
+
+    def test_package_export_workflow_contract_on_host(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/expat4-linux-qualification.yml").read_text(
+            encoding="utf-8"
+        )
+        checksums = (root / "deploy/expat-remediation/source-checksums.sha256").read_bytes()
+        self.assertIn(f"SOURCE_LIST_SHA256: {digest(checksums)}", workflow)
+        self.assertIn("id: packages", workflow)
+        self.assertIn("verify_package_export.py", workflow)
+        self.assertIn('"$EVIDENCE/native-evidence.tar" "$EVIDENCE/package-export.json"', workflow)
+        self.assertIn("${{ env.EVIDENCE }}/package-export.json", workflow)
+        self.assertEqual(workflow.count(f"SOURCE_LIST_SHA256: {digest(checksums)}"), 3)
+        for marker in (
+            "expat4-independent:", "expat4-compare:",
+            "needs: [expat4-linux, expat4-independent]",
+            "steps.upload.outputs.artifact-id", "steps.upload.outputs.artifact-digest",
+            "--network none", "--read-only --cpus 2 --memory 6g",
+            "--pids-limit 128", "/expat-packages:rw,exec,nosuid,nodev,size=2g,mode=0700",
+            "--pre-mounted-private-tmpfs", "sudo -n mount -t tmpfs",
+            "size=32m,mode=0700", "full-packages.txt",
+            "sha256sum \"$CHECK/$side.zip\"",
+            "compare_independent.py", "--max-filesize",
+        ):
+            self.assertIn(marker, workflow)
+        for key in ("product_qualified", "fixed4_admitted", "publication_authorized"):
+            self.assertNotIn(f"{key}=true", workflow)
+        by_name = {
+            name: sha for sha, name in (
+                line.split("  ", 1) for line in checksums.decode("ascii").splitlines()
+            )
+        }
+        for name in (
+            "build_debian.py", "run_pure.py", "test_os_release.py",
+            "compare_independent.py", "test_compare_independent.py",
+            "freeze_container_outputs.py", "test_freeze_container_outputs.py",
+            "common.py", "wide_test_port.py", "test_wide_test_port.py",
+            "test_common_local_tool.py",
+        ):
+            path = root / "deploy/expat-remediation" / name
+            self.assertEqual(by_name[f"deploy/expat-remediation/{name}"],
+                             digest(path.read_bytes()))
+
+    def test_independent_failure_diagnostics_and_cleanup_contract(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/expat4-linux-qualification.yml").read_text(
+            encoding="utf-8"
+        )
+        build = workflow.split("- name: Rebuild offline with bounded private mounts", 1)[1]
+        build = build.split("- name: Remove only the acknowledged independent container", 1)[0]
+        cleanup = workflow.split("- name: Remove only the acknowledged independent container", 1)[1]
+        cleanup = cleanup.split("- name: Freeze independent outputs only after", 1)[0]
+        self.assertIn('"$EVIDENCE/independent.log" 2>&1 || status=$?', build)
+        self.assertIn('test "$status" -eq 0', build)
+        self.assertLess(build.index('"build_succeeded":false'), build.index('test "$status" -eq 0'))
+        self.assertIn('"log_over_budget":%s', build)
+        self.assertIn('"$owner" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|$GITHUB_SHA"', cleanup)
+        self.assertLess(cleanup.index('"$owner" ='), cleanup.index('docker container rm --force'))
+        self.assertLess(cleanup.index('docker container rm --force'),
+                        cleanup.index('test "$oom" = false'))
+        self.assertNotIn("= 'false|0' || unknown", cleanup)
+        self.assertIn('--mount "type=bind,source=$SCRATCH,target=/independent"', build)
+        self.assertNotIn('--mount "type=bind,source=$EVIDENCE', workflow)
+        self.assertIn('source=$AUTH_WORK,target=/authentication', workflow)
+        self.assertIn('size=64m,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev,noexec',
+                      workflow)
+        self.assertIn('pamolive-expat4-auth-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT', workflow)
+        self.assertIn('sudo -n umount "$AUTH_WORK"', workflow)
+        auth = workflow.split("- name: Replay pure guards then authenticate", 1)[1]
+        auth = auth.split("- name: Remove only the acknowledged authentication container", 1)[0]
+        self.assertNotIn('cp "$AUTH_WORK/', auth)
+        self.assertNotIn('tar --exclude=', workflow)
+        self.assertIn('authentication "$AUTH_WORK" "$EVIDENCE"', workflow)
+        self.assertLess(workflow.index('docker container rm --force "$cid"'),
+                        workflow.index('authentication "$AUTH_WORK" "$EVIDENCE"'))
+        self.assertLess(workflow.index('Freeze independent outputs only after'),
+                        workflow.index('name: expat4-independent-${{ github.sha }}'))
+        self.assertIn("cap=12582912", workflow)
+        for name in ("independent.log", "build-status.json", "cleanup.json",
+                     "snapshot.json", "authentication-snapshot.json"):
+            self.assertIn(f"${{{{ env.EVIDENCE }}}}/{name}", workflow)
+
+    def test_isolated_snapshot_cli_imports_without_pythonpath(self):
+        root = Path(__file__).resolve().parents[1]
+        script = root / "deploy/expat-remediation/freeze_container_outputs.py"
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", "-S", str(script), "invalid", "x", "y"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("freeze_mode", result.stderr)
+        self.assertNotIn("ModuleNotFoundError", result.stderr)
+
     def test_snapshot_diagnostic_numeric_changes_never_publish_paths_or_targets(self):
         name = "/PRIVATE-PATH/PRIVATE-FILENAME"
         row = {
@@ -263,10 +435,190 @@ class ExpatProductTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def examine(self, raw, image_id):
+    def examine(self, raw, image_id, *, reviewed_rebuild=False):
         path = self.root / "image.tar"
         path.write_bytes(raw)
-        return expat.examine(path, image_id)
+        return expat.examine(path, image_id, reviewed_rebuild=reviewed_rebuild)
+
+    def reviewed_fixture(self):
+        raw, image_id = fixture()
+        ordinary = self.examine(raw, image_id)
+        pins = patch.multiple(
+            expat,
+            REVIEWED_ACTIVE_ELF={k: v["sha256"] for k, v in ordinary["active"].items()},
+            REVIEWED_OLD_ELF=set(ordinary["old_ELF_hashes_absent_all_layers"]),
+            REVIEWED_REBUILD_SHA256=digest(gate.canonical(ordinary["source_rebuild"]).encode()),
+            REVIEWED_PACKAGE_PINS={
+                package: (len(body), digest(body))
+                for package, body in SYNTHETIC_PACKAGES.items()
+            },
+        )
+        return raw, image_id, ordinary, pins
+
+    def test_reviewed_binding_keeps_report_schemas_and_confirms_exact_bytes(self):
+        raw, image_id, ordinary, pins = self.reviewed_fixture()
+        with pins:
+            reviewed = self.examine(raw, image_id, reviewed_rebuild=True)
+        self.assertEqual(reviewed, ordinary)
+        self.assertEqual(set(reviewed["embedded_packages"]), set(expat.PACKAGE_FILES))
+        self.assertEqual(reviewed["schema"], "pamolive.expat-product-image/3")
+        self.assertEqual(reviewed["source_rebuild"]["schema"], "pamolive.expat-source-rebuild/3")
+        self.assertFalse(reviewed["fixed4_admitted"])
+        self.assertFalse(reviewed["product_qualified"])
+
+    def test_product_graph_embeds_both_exact_source_builder_packages(self):
+        dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(
+            encoding="utf-8"
+        )
+        for package, path in expat.PACKAGE_FILES.items():
+            folder = "runtime" if package == "libexpat1" else "sdk"
+            name = Path(path).name
+            self.assertIn(
+                f"COPY --from=expat-source-builder /expat-packages/{folder}/{name} "
+                f"{Path(path).parent.as_posix()}/",
+                dockerfile,
+            )
+
+    def test_package_missing_substituted_and_ambiguous_namespaces_fail(self):
+        runtime = expat.PACKAGE_FILES["libexpat1"]
+        sdk = expat.PACKAGE_FILES["libexpat1-dev"]
+        cases = (
+            (lambda files: files.pop(runtime), "expat_package_namespace"),
+            (lambda files: files.__setitem__(sdk, b"other SDK package"),
+             "expat_package_declared_bytes"),
+            (lambda files: files.__setitem__(runtime, ("symlink", Path(sdk).name)),
+             "expat_package_file"),
+            (lambda files: files.__setitem__(
+                expat.PREFIX + "packages/sdk/unreviewed.deb", b"extra"
+            ), "expat_package_namespace"),
+        )
+        for change, reason in cases:
+            with self.subTest(reason=reason):
+                raw, image_id = fixture(mutate_files=change)
+                with self.assertRaisesRegex(gate.ScanPolicyError, reason):
+                    self.examine(raw, image_id)
+
+    def test_self_consistent_package_replacement_fails_external_review_pin(self):
+        _, _, _, pins = self.reviewed_fixture()
+        replacement = b"different public runtime package bytes"
+
+        def change_source(proof, _):
+            row = proof[expat.PATHS[3]]["packages"][0]
+            row["sha256"] = digest(replacement)
+            row["bytes"] = len(replacement)
+
+        def change_package(files):
+            files[expat.PACKAGE_FILES["libexpat1"]] = replacement
+
+        raw, image_id = fixture(mutate=change_source, mutate_files=change_package)
+        with self.assertRaisesRegex(ValueError, "deb_magic"):
+            self.examine(raw, image_id)
+        with pins, self.assertRaisesRegex(gate.ScanPolicyError, "expat_reviewed_package_bytes"):
+            self.examine(raw, image_id, reviewed_rebuild=True)
+
+    def test_reviewed_rebuild_refuses_self_consistent_replacements(self):
+        _, _, _, pins = self.reviewed_fixture()
+
+        def change_library(proof, files):
+            row = proof[expat.PATHS[1]]["libexpat.so.1"]
+            replacement = elf(b"synthetic-replacement")
+            files[row["target"]] = replacement
+            row["sha256"] = digest(replacement)
+
+        def change_target(proof, files):
+            row = proof[expat.PATHS[1]]["libexpat.so.1"]
+            new_target = row["alias"] + ".13.2"
+            files[new_target] = files.pop(row["target"])
+            files[row["alias"]] = ("symlink", Path(new_target).name)
+            row["target"] = new_target
+
+        cases = (
+            (change_library, "expat_reviewed_ELF", "deb_runtime_elf_bytes"),
+            (change_target, "expat_reviewed_target", "deb_runtime_elf_bytes"),
+            (lambda proof, _: proof[expat.PATHS[0]]["pyexpat"].update(sha256="b" * 64),
+             "expat_reviewed_old_ELF", None),
+        )
+        with pins:
+            for mutate, reason, ordinary_reason in cases:
+                with self.subTest(reason=reason):
+                    raw, image_id = fixture(mutate=mutate)
+                    if ordinary_reason:
+                        with self.assertRaisesRegex(ValueError, ordinary_reason):
+                            self.examine(raw, image_id)
+                    else:
+                        self.examine(raw, image_id)
+                    with self.assertRaisesRegex(gate.ScanPolicyError, reason):
+                        self.examine(raw, image_id, reviewed_rebuild=True)
+
+    def test_reviewed_rebuild_requires_exact_installed_source_scope(self):
+        _, _, _, pins = self.reviewed_fixture()
+        status = expat.PATHS[-1]
+        cases = (
+            lambda files: files[status].replace(b"Source: expat", b"Source: fake-xml"),
+            lambda files: files[status] + (
+                b"Package: libexpat1-dev\nSource: expat\nStatus: install ok installed\n"
+                b"Architecture: amd64\nVersion: 2.10.0-1+pamolive3\n\n"
+            ),
+        )
+        with pins:
+            for change in cases:
+                with self.subTest(change=change):
+                    raw, image_id = fixture(mutate_files=lambda files: files.update(
+                        {status: change(files)}
+                    ))
+                    self.examine(raw, image_id)
+                    with self.assertRaisesRegex(gate.ScanPolicyError, "expat_reviewed_dpkg_source"):
+                        self.examine(raw, image_id, reviewed_rebuild=True)
+
+    def test_expat_sbom_binding_refuses_archive_hash_projection_and_graph_changes(self):
+        from tests import test_native_sbom as existing
+
+        raw, image_id, report, pins = self.reviewed_fixture()
+        native = existing.NativeSbomTests()
+        native.setUp()
+        report_hash = digest(expat.report_bytes(report))
+        combined = sbom.merge(
+            native.app,
+            native.manifest,
+            native.report,
+            image_digest=image_id,
+            image_digest_kind="image_config",
+            input_hashes={**native.hashes, "expat": report_hash},
+            expat_report=report,
+        )
+        archive_path = self.root / "image.tar"
+        archive_sha = digest(raw)
+        with pins:
+            verified = gate.verify_expat_binding(archive_path, image_id, archive_sha, combined)
+            self.assertEqual(verified, {
+                "image_id": image_id,
+                "archive_sha256": archive_sha,
+                "report_sha256": report_hash,
+                "authorizes_exception": False,
+            })
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_rebuild_archive"):
+                gate.verify_expat_binding(archive_path, image_id, "0" * 64, combined)
+
+            stale = copy.deepcopy(combined)
+            for prop in stale["metadata"]["properties"]:
+                if prop["name"] == "pamolive:sbom:expat-input-sha256":
+                    prop["value"] = "0" * 64
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_sbom_binding"):
+                gate.verify_expat_binding(archive_path, image_id, archive_sha, stale)
+
+            duplicate = copy.deepcopy(combined)
+            duplicate["metadata"]["component"] = {"name": "nested", "components": [
+                {"name": "alternate", "purl": "pkg:deb/debian/libexpat1@old"},
+            ]}
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_sbom_components"):
+                gate.verify_expat_binding(archive_path, image_id, archive_sha, duplicate)
+
+            detached = copy.deepcopy(combined)
+            image_edge = next(row for row in detached["dependencies"]
+                              if row["ref"].startswith(sbom.PREFIX + "image:"))
+            image_edge["dependsOn"].remove(sbom.PREFIX + "expat:2.10.0")
+            with self.assertRaisesRegex(gate.ScanPolicyError, "expat_sbom_components"):
+                gate.verify_expat_binding(archive_path, image_id, archive_sha, detached)
 
     def test_same_archive_hash_and_active_bytes_are_bound(self):
         raw, image_id = fixture()

@@ -28,10 +28,13 @@ from qualification.p1g_headless.asgi_fixture import ASGILiveServerTestCase
 from qualification.p1g_headless.browser_case import FACTS, TLS, P1GBrowser
 from qualification.p1g_headless.native_browser_case import unexpected_socket_pattern
 from tests.fixtures.paint import PaintProof
+from tests.test_identity_pam_journey import ingest_collector_observation
 
 
 class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
     """UI request, approval, launch and stop against the real synthetic RDP peer."""
+
+    termination_mode = "operator_stop"
 
     @classmethod
     def setUpClass(cls):
@@ -329,14 +332,36 @@ class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
         self.assertFalse(row["invalid"], "rdp_WSS_display_invalid")
         self.assertFalse(row["closed"], "rdp_WSS_closed_before_UI_stop")
 
-        # A second tab preserves the live page while the operator requests stop.
+        # A second tab preserves the live page while the operator withdraws
+        # the same mandate or requests a direct stop.
         stopper = page.context.new_page()
-        self.goto(stopper, "pam-connection", connection_id)
-        stop = stopper.locator(
-            'form[action="' + reverse("pam-stop", args=[connection_id]) + '"]'
-        )
-        with stopper.expect_navigation(wait_until="domcontentloaded", timeout=15000):
-            stop.locator("button").click()
+        if self.termination_mode == "mandate_revoke":
+            self.phase("browser_native_RDP_collector_observation_then_same_mandate_revoke")
+            event_id = self.db(
+                lambda: ingest_collector_observation(
+                    self, intent, f"synthetic-native-rdp-{connection_id}"
+                )
+            )
+            self.goto(stopper, "access-contract-detail", intent.pk)
+            self.visible(stopper, f"observation {event_id}")
+            revoke_path = reverse("pam-mandate-revoke", args=[intent.pk])
+            with stopper.expect_navigation(wait_until="domcontentloaded", timeout=15000):
+                stopper.locator(f'form[action="{revoke_path}"] button').click()
+            self.assertEqual(stopper.locator(f'form[action="{revoke_path}"]').count(), 0)
+            self.goto(stopper, "pam-home")
+            self.assertEqual(
+                stopper.locator(
+                    'form[action="' + reverse("pam-launch", args=[intent.pk]) + '"]'
+                ).count(),
+                0,
+            )
+        else:
+            self.goto(stopper, "pam-connection", connection_id)
+            stop = stopper.locator(
+                'form[action="' + reverse("pam-stop", args=[connection_id]) + '"]'
+            )
+            with stopper.expect_navigation(wait_until="domcontentloaded", timeout=15000):
+                stop.locator("button").click()
         self._assert_page_secret_absent(stopper)
         disconnected = self._peer_event(
             "disconnected", after=key["cursor"], connection=nla["connection"], timeout=10
@@ -388,6 +413,17 @@ class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
                 ).count(),
                 1,
             )
+            if self.termination_mode == "mandate_revoke":
+                intent.refresh_from_db()
+                self.assertEqual(intent.status, "revoked")
+                self.assertIsNotNone(intent.revoked_at)
+                event = AuditEvent.objects.get(
+                    organization=self.org,
+                    action="pam.mandate.revoked.v1",
+                    object_id=str(intent.pk),
+                )
+                self.assertEqual(event.actor_id, self.operator.pk)
+                self.assertEqual(event.metadata["relay_stop_requests"], 1)
             with recent_authentication(self.operator, self.org, time.time()):
                 grant = issue_recording_grant(item, self.operator, session_key)
             parser, pixels = Parser(), PaintProof()
@@ -419,5 +455,17 @@ class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
         self.assertFalse(row["leak"], "rdp_secret_in_WSS")
         self.assertFalse(row["invalid"], "rdp_WSS_display_invalid")
         FACTS["native_RDP_transport_observed"] = True
-        FACTS["browser_native_RDP_stop_recording_verified"] = True
-        FACTS["observed_UI_phases"].append("browser_RDP_NLA_pixels_stop_capture")
+        if self.termination_mode == "mandate_revoke":
+            FACTS["browser_native_RDP_same_mandate_withdrawal_verified"] = True
+            FACTS["observed_UI_phases"].append(
+                "browser_V8_observation_then_same_mandate_revoke_cuts_live_WSS_RDP"
+            )
+        else:
+            FACTS["browser_native_RDP_stop_recording_verified"] = True
+            FACTS["observed_UI_phases"].append("browser_RDP_NLA_pixels_stop_capture")
+
+
+class NativeP1GBrowserRDPMandateRevoke(NativeP1GBrowserRDP):
+    """The observed live RDP mandate is withdrawn by its requester in the browser."""
+
+    termination_mode = "mandate_revoke"

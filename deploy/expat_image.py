@@ -9,6 +9,7 @@ import stat
 import tarfile
 from pathlib import Path, PurePosixPath
 
+from deploy import expat_deb_payload as deb_payload
 from deploy import qualified_image as image
 from deploy import qualify_image_scan as gate
 
@@ -35,6 +36,30 @@ MODULES = {
     ),
 }
 KEYS = {"libexpat.so.1", "libexpatw.so.1", *MODULES}
+PACKAGE_FILES = {
+    "libexpat1": PREFIX + "packages/runtime/libexpat1_2.10.0-1+pamolive3_amd64.deb",
+    "libexpat1-dev": PREFIX + "packages/sdk/libexpat1-dev_2.10.0-1+pamolive3_amd64.deb",
+}
+# Independently compared laboratory package bytes (run 48094273099). These
+# pins are external to SOURCE-REBUILD/3, which remains self-asserted DATA.
+REVIEWED_PACKAGE_PINS = {
+    "libexpat1": (131908, "831a9558bbb11aac550a0e7c9489d2ffda60326c05d26dcf38aa1d0a97d93474"),
+    "libexpat1-dev": (190428, "b6ba798ac7574a80f812e85e26eeeadef6ff0f903f1de08ed807e8cce0d7b7cb"),
+}
+# Reviewed in the exact PR #111 image for aca66de (tested merge f852567).
+REVIEWED_REBUILD_SHA256 = "541f1f1c9dda8a990ab914df22103e1fbb5ef5d3b0cf043d739d15fb20682ddb"
+REVIEWED_ACTIVE_ELF = {
+    "_elementtree": "08986d651312fef49e9c2450193d7ceecb43b65605ce880c96051953cc0a6629",
+    "libexpat.so.1": "9d570b36934c7b8c1e0fe920e7e71a5bb5fe8981dabafb7da9f159a827bbbbf8",
+    "libexpatw.so.1": "c7317fe8b082712de398604ee829554c7dbb9e606f09a9699cc3ef83df2c3065",
+    "pyexpat": "4e9d0af8b9b0af4bb998f0bff493d608adebe11f534fc5d771e860cf1b2f9e92",
+}
+REVIEWED_OLD_ELF = {
+    "36e7e50d21edcabed383bfddc594bb261c1c7cce456afdf23c5f53e849cda67c",
+    "47441b4b394664b6efd5b4ad6780a627962d4f105fcc8407929175fce0c0b013",
+    "5c099081b395cf25acfca1feda283c6730dc3647a70f3221f4d95b48fffe0219",
+    "c57ac6e6d574898e3b38e82217264b7a5da9531fd0b98fb82577a9f69512accf",
+}
 BASE_ENV = [
     "PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "LANG=C.UTF-8",
@@ -215,6 +240,39 @@ def check_source_rebuild(value):
                  "expat_new_advisory_rebuild_authority")
 
 
+def check_embedded_packages(facts, source_rebuild, *, reviewed_rebuild):
+    """Bind product-graph package bodies to the image and, when reviewed, lab pins."""
+    expected_paths = set(PACKAGE_FILES.values())
+    actual_paths = {
+        path for path, node in facts.final_nodes.items()
+        if path.startswith(PREFIX + "packages/") and node.get("type") != "directory"
+    }
+    gate.require(actual_paths == expected_paths, "expat_package_namespace")
+    source_rows = {row["package"]: row for row in source_rebuild["packages"]}
+    report = {}
+    for package, path in PACKAGE_FILES.items():
+        node = facts.final_nodes.get(path, {})
+        raw = facts.captured.get(path)
+        gate.require(
+            node.get("type") == "file" and path not in facts.ambiguous_nodes
+            and type(raw) is bytes and 0 < len(raw) <= 1024**2,
+            "expat_package_file",
+        )
+        size, digest = len(raw), hashlib.sha256(raw).hexdigest()
+        declared = source_rows[package]
+        gate.require(
+            declared.get("bytes") == size and declared.get("sha256") == digest,
+            "expat_package_declared_bytes",
+        )
+        if reviewed_rebuild:
+            gate.require(
+                (size, digest) == REVIEWED_PACKAGE_PINS[package],
+                "expat_reviewed_package_bytes",
+            )
+        report[package] = {"path": path, "bytes": size, "sha256": digest}
+    return report
+
+
 def check_embedded_receipts(source_audit, sanitizer, qualification, source_rebuild, runtime):
     """Validate bounded DATA receipts, not source-to-binary or CVE admission."""
     gate.require(gate.canonical(source_audit) == gate.canonical({
@@ -266,7 +324,38 @@ def identity(info):
     return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size, info.st_mtime_ns)
 
 
-def examine(archive, expected_image_id):
+def check_reviewed_rebuild(active, source_rebuild, status):
+    from deploy.krb5_official import status_paragraphs
+
+    gate.require(
+        hashlib.sha256(gate.canonical(source_rebuild).encode()).hexdigest()
+        == REVIEWED_REBUILD_SHA256,
+        "expat_reviewed_rebuild",
+    )
+    gate.require(
+        {name: row["sha256"] for name, row in active.items()} == REVIEWED_ACTIVE_ELF,
+        "expat_reviewed_ELF",
+    )
+    for name, row in active.items():
+        target = MODULES.get(name, "/usr/lib/x86_64-linux-gnu/" + name + ".13.1")
+        gate.require(row["target"] == target, "expat_reviewed_target")
+    expat_packages = []
+    for row in status_paragraphs(status):
+        name = row["Package"]
+        package_source = row.get("Source", name).partition(" ")[0]
+        if row["Status"].endswith(" installed") and (
+            package_source == "expat" or name in {"expat", "libexpat1", "libexpat1-dev"}
+        ):
+            expat_packages.append(row)
+    gate.require(
+        len(expat_packages) == 1
+        and expat_packages[0]["Package"] == "libexpat1"
+        and expat_packages[0].get("Source") in ("expat", "expat (2.10.0-1+pamolive3)"),
+        "expat_reviewed_dpkg_source",
+    )
+
+
+def examine(archive, expected_image_id, *, reviewed_rebuild=False):
     gate.require(bool(re.fullmatch(r"sha256:[0-9a-f]{64}", expected_image_id)), "expat_image_id")
     path = Path(archive)
     before = path.lstat()
@@ -290,7 +379,8 @@ def examine(archive, expected_image_id):
         check_config(gate.json_bytes(config_raw))
         stream.seek(0)
         facts = gate.archive_facts(
-            None, [{"kind": "elf_set"}], read_paths=PATHS, archive_stream=stream
+            None, [{"kind": "elf_set"}],
+            read_paths=PATHS + list(PACKAGE_FILES.values()), archive_stream=stream
         )
         gate.require(all(name in facts.captured for name in PATHS), "expat_receipt_missing")
         data = {name: gate.json_bytes(facts.captured[name]) for name in PATHS[:-1]}
@@ -305,6 +395,8 @@ def examine(archive, expected_image_id):
             gate.require(gate.SHA.fullmatch(old[key]["sha256"]), "expat_old_hash")
             forbidden.add(old[key]["sha256"])
         gate.require(len(forbidden) == 4, "expat_old_hash_count")
+        if reviewed_rebuild:
+            gate.require(forbidden == REVIEWED_OLD_ELF, "expat_reviewed_old_ELF")
         stream.seek(0)
         gate.archive_facts(
             None, [{"kind": "elf_set"}], archive_stream=stream, forbidden_elf_sha256=forbidden
@@ -354,9 +446,14 @@ def examine(archive, expected_image_id):
             "expat_runtime_receipt",
         )
         check_source_rebuild(data[PATHS[3]])
+        packages = check_embedded_packages(
+            facts, data[PATHS[3]], reviewed_rebuild=reviewed_rebuild
+        )
         check_embedded_receipts(
             data[PATHS[6]], data[PATHS[7]], data[PATHS[8]], data[PATHS[3]], runtime
         )
+        if reviewed_rebuild:
+            check_reviewed_rebuild(active, data[PATHS[3]], facts.captured[PATHS[-1]])
         snapshot = data[PATHS[4]]
         gate.require(
             snapshot["metadata_equal"] is True and snapshot["base_origin_attested"] is False,
@@ -365,6 +462,12 @@ def examine(archive, expected_image_id):
         build = data[PATHS[2]]
         gate.require(
             build["optimization"]["policy"] == "xml-local-no-pgo-v1", "expat_optimization_policy"
+        )
+        payload_binding = deb_payload.bind(
+            facts.captured[PACKAGE_FILES["libexpat1"]],
+            facts.captured[PACKAGE_FILES["libexpat1-dev"]],
+            active,
+            build,
         )
         # Same FD/buffer identity through all passes; never a late pathname hash.
         gate.require(
@@ -385,6 +488,8 @@ def examine(archive, expected_image_id):
         "active": active,
         "old_ELF_hashes_absent_all_layers": sorted(forbidden),
         "source_rebuild": data[PATHS[3]],
+        "embedded_packages": packages,
+        "payload_binding": payload_binding,
         "python_build": build,
         "snapshot": snapshot,
         "runtime": runtime,
@@ -399,6 +504,10 @@ def examine(archive, expected_image_id):
     }
 
 
+def report_bytes(report):
+    return (json.dumps(report, sort_keys=True) + "\n").encode("utf-8")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--archive", required=True)
@@ -406,9 +515,8 @@ def main(argv=None):
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     value = examine(args.archive, args.image_id)
-    with Path(args.output).open("x", encoding="utf8") as stream:
-        json.dump(value, stream, sort_keys=True)
-        stream.write("\n")
+    with Path(args.output).open("xb") as stream:
+        stream.write(report_bytes(value))
 
 
 if __name__ == "__main__":

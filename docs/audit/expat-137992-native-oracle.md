@@ -1,7 +1,9 @@
 # Témoin natif borné pour CVE-2026-137992
 
-État : code et gardes purs locaux ; **aucune exécution Linux, admission de CVE,
-disposition VEX ou qualification de l'image produit** n'est revendiquée.
+État : témoin natif exécuté sur Linux isolé au SHA `a637789f4327e5af9f8b8e9af18cdbe1b5cf9d08`.
+**Aucune admission de CVE, disposition VEX ou qualification de l'image produit**
+n'est revendiquée. Le résultat doit être rejoué sur le SHA issu de la
+réconciliation avec `main` avant intégration.
 
 La PR #104 au SHA `fb02e9614d6fa9aec0557b234909a69c1e81644e` possède une
 décision `fixed_by_backport` pour cette CVE et un paquet Expat local plus récent.
@@ -149,5 +151,18 @@ corps validés et exigent une égalité octet par octet. Ce contrôle ferme les
 octets de padding entre membres, les en-têtes (même si leur checksum TAR est
 recalculé), les extensions et les zones finales non interprétées.
 
-Le workflow Linux devra être rejoué avec ce diagnostic. Même un succès futur
-ne modifierait pas la politique de scan et ne qualifierait pas l'image produit.
+Le run Linux dédié
+[`48062805308`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48062805308)
+au SHA `a637789f4327e5af9f8b8e9af18cdbe1b5cf9d08` a réussi. Son artefact
+`16168507127` contient le TAR public canonique, dont l'empreinte SHA-256 est
+`0f672a7a108186ec3ca26a19181b5a9352b60bd87e685ed7de0c5799201aaad5`.
+Le vérificateur hôte rejoué localement a accepté ses 70 fichiers. Le reçu
+`ORACLE-137992.json` atteste les séries `[16,256]` avant et `[1,1]` après,
+pour le même corpus synthétique. Le reçu `MOUNTS.json` atteste deux périphériques
+distincts pour travail exécutable et preuves non exécutables. Le nettoyage
+du conteneur propre au run est accusé par `REMOVED_ACKNOWLEDGED_CID`.
+`outcomes.json` conserve `product_qualified=false`,
+`advisory_admitted=false`, `image_scan_pending=true` et
+`publication_authorized=false`. Ce succès établit uniquement le comportement
+du témoin natif ; la liaison aux octets du produit et le scan de son image
+exacte restent des portes distinctes.

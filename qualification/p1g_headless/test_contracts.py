@@ -252,6 +252,18 @@ class Contracts(unittest.TestCase):
         )
         return pins, manifest, receipt
 
+    def test_checked_in_UI_pins_match_all_thirty_source_files(self):
+        root = Path(__file__).resolve().parents[2]
+        manifest = root / "qualification/p1g_headless/ui-input-pins.json"
+        pins = json.loads(manifest.read_bytes())
+        self.assertEqual(len(pins), 30)
+        for name, expected in pins.items():
+            with self.subTest(name=name):
+                path = root / name
+                self.assertTrue(path.is_file() and not path.is_symlink())
+                self.assertLessEqual(path.stat().st_size, 1024**2)
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), expected)
+
     def test_pin_manifest_cannot_hide_mutated_or_omitted_input(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -289,6 +301,18 @@ class Contracts(unittest.TestCase):
     def test_exact_disposable_push_and_same_repository_PR(self):
         env = environment()
         lab.guard(env, platform="linux", uid=1001)
+        main = {
+            **env,
+            "GITHUB_REF": "refs/heads/main",
+            "P1G_HEAD_REPOSITORY": "pamolive/PamOlive-Platform",
+        }
+        lab.guard(main, platform="linux", uid=1001)
+        for override in (
+            {"P1G_HEAD_REPOSITORY": "foreign/fork"},
+            {"GITHUB_HEAD_REF": lab.MAIN_GATE_BRANCH},
+        ):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                lab.guard({**main, **override}, platform="linux", uid=1001)
         env.update(
             GITHUB_EVENT_NAME="pull_request",
             GITHUB_HEAD_REF="agent/p1-g-headless",
@@ -301,6 +325,11 @@ class Contracts(unittest.TestCase):
         lab.guard(env, platform="linux", uid=1001)
         env["GITHUB_HEAD_REF"] = "agent/p1g-native-browser-flow"
         lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = lab.MAIN_GATE_BRANCH
+        env["GITHUB_REF"] = "refs/pull/42/merge"
+        lab.guard(env, platform="linux", uid=1001)
+        with self.assertRaises(ValueError):
+            lab.guard({**env, "GITHUB_REF": "refs/heads/main"}, platform="linux", uid=1001)
         env["GITHUB_HEAD_REF"] = "agent/unreviewed"
         with self.assertRaises(ValueError):
             lab.guard(env, platform="linux", uid=1001)
@@ -315,7 +344,7 @@ class Contracts(unittest.TestCase):
                 lab.guard(environment(), platform=platform, uid=uid)
         for key, value in (
             ("GITHUB_EVENT_NAME", "workflow_dispatch"),
-            ("GITHUB_REF", "refs/heads/main"),
+            ("GITHUB_REF", "refs/heads/unreviewed"),
             ("GITHUB_REPOSITORY", "foreign/repo"),
             ("PAMOLIVE_P1G_DISPOSABLE", "0"),
             ("GITHUB_SHA", "not_a_commit"),

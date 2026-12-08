@@ -83,9 +83,14 @@ def validate_suite_shape(buffers, pins):
          "wide_case_registration_pin")
 
 
-def public_test_command(args, cwd, log, stage, publish_failure, seconds, cap=65536):
+def public_test_command(args, cwd, log, stage, publish_failure, seconds, cap=65536,
+                        local_executable_root=None, local_executable_path=None):
     try:
-        return command(args, cwd, log, seconds=seconds, cap=cap)
+        options = {"seconds": seconds, "cap": cap}
+        if local_executable_root is not None:
+            options["local_executable_root"] = local_executable_root
+            options["local_executable_path"] = local_executable_path
+        return command(args, cwd, log, **options)
     except BaseException as original:
         try:
             publish_failure(log, stage=stage)
@@ -165,7 +170,8 @@ def check_helpers(source, output, publish_failure):
         seconds=60,
     )
     public_test_command(
-        [str(binary)], source, output / "helper-run", "wide-helper-run", publish_failure, seconds=5
+        [str(binary)], source, output / "helper-run", "wide-helper-run", publish_failure,
+        seconds=5, local_executable_root=output, local_executable_path=binary,
     )
 
 
