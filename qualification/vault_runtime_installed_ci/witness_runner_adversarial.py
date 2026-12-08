@@ -409,6 +409,68 @@ class OrchestrationTests(unittest.TestCase):
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.execute.assert_not_called()
 
+    def test_reader_scope_executes_well_formed_catalog_sql_for_both_roles(self):
+        statements = []
+        readers = ("usage_anchor_observer", "usage_anchor_admin", "w01_inspector")
+        tables = witness_driver.INSPECTION_TABLES
+
+        class Cursor:
+            def __init__(self, user):
+                self.user = user
+                self.query = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def execute(self, query, _params=None):
+                self.query = query
+                statements.append((self.user, query))
+                if "ORDER BY relname::text COLLATE" in query:
+                    self_test.assertTrue(query.rstrip().endswith('COLLATE "C"'))
+                    self_test.assertNotIn("FROM pam_usage_anchor.proof_uses", query)
+
+            def fetchone(self):
+                if "pg_stat_ssl" in self.query:
+                    return (
+                        f"w01_{RUN}_wpg", self.user, self.user,
+                        witness_driver.HOSTS["wpg"][1], 5432, True,
+                        False, False, False, False, False, False,
+                        self.user == "usage_anchor_admin",
+                        "on" if self.user == "w01_inspector" else "off",
+                    )
+                return (False,)
+
+            def fetchall(self):
+                visible = set(tables if self.user == "w01_inspector" else (
+                    "contexts", "quotas", "leases", "operations", "audit_heads", "audit_events"
+                ))
+                return [(name, name in visible, name in visible, False) for name in sorted(tables)]
+
+        class Connection:
+            def __init__(self, user):
+                self.user = user
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def cursor(self):
+                return Cursor(self.user)
+
+        self_test = self
+        factories = {user: (lambda name=user: Connection(name)) for user in readers}
+        with patch.object(witness_driver, "ROLES", {"wpg": readers}):
+            witness_driver.check_database_roles(RUN, factories)
+        scope = [(user, query) for user, query in statements
+                 if "ORDER BY relname::text COLLATE" in query]
+        self.assertEqual([user for user, _ in scope],
+                         ["usage_anchor_observer", "w01_inspector"])
+
     def test_lab_inspector_is_not_history_or_service_principal(self):
         root = Path(__file__).resolve().parent
         for name in ("witness_server.py", "witness_archive_cases.py", "witness_history_cases.py"):

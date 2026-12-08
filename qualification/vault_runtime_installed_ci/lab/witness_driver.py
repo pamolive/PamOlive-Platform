@@ -344,7 +344,8 @@ def check_database_roles(run, factories):
                                FROM pg_class
                                WHERE relnamespace='pam_usage_anchor'::regnamespace
                                  AND relkind='r'
-                               ORDER BY relname::text COLLATE "C"""
+                               ORDER BY relname::text COLLATE "C"
+                            """
                         )
                         rows = cursor.fetchall()
                         cursor.execute(

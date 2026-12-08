@@ -20,7 +20,7 @@ les trois refus et les neuf droits limités de l'inspecteur. Aucun parcours
 d'inspection ne requête les trois tables exclues via l'observateur.
 
 Les tests locaux hors réseau passent : 32 scénarios de propriété, 29 de
-PostgreSQL simulé, 21 du pilote, 14 de restauration simulée, sept de PITR
+PostgreSQL simulé, 22 du pilote, 14 de restauration simulée, sept de PITR
 simulé et 13 du profil Docker ; les 65 tests du harnais Vault, ses 11 tests de
 transfert privé, sept tests de capture et 17 tests de wheel passent aussi après
 la capture locale des 36 fichiers. Les 36 sources W1 et 94 sources du contrôleur
