@@ -174,6 +174,18 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
 
 
 class ExpatProductTests(unittest.TestCase):
+    def test_package_export_workflow_contract_on_host(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/expat4-linux-qualification.yml").read_text(
+            encoding="utf-8"
+        )
+        checksums = (root / "deploy/expat-remediation/source-checksums.sha256").read_bytes()
+        self.assertIn(f"SOURCE_LIST_SHA256: {digest(checksums)}", workflow)
+        self.assertIn("id: packages", workflow)
+        self.assertIn("verify_package_export.py", workflow)
+        self.assertIn('"$EVIDENCE/native-evidence.tar" "$EVIDENCE/package-export.json"', workflow)
+        self.assertIn("${{ env.EVIDENCE }}/package-export.json", workflow)
+
     def test_snapshot_diagnostic_numeric_changes_never_publish_paths_or_targets(self):
         name = "/PRIVATE-PATH/PRIVATE-FILENAME"
         row = {

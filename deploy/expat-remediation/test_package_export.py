@@ -3,7 +3,6 @@
 import hashlib
 import io
 import json
-import re
 import sys
 import tarfile
 import tempfile
@@ -146,31 +145,40 @@ class PackageExportTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verifier.verify_package_tar(raw)
 
-    def test_build_and_workflow_wiring_is_pinned(self):
-        root = HERE.parents[1]
+    def test_builder_export_wiring_is_pinned(self):
+        # This test also runs at /opt/expat4 in the prepared Linux container.
+        # The GitHub workflow is intentionally outside that sealed context.
         dockerfile = (HERE / "Dockerfile.lab").read_text(encoding="utf-8")
-        workflow = (root / ".github/workflows/expat4-linux-qualification.yml").read_text(
-            encoding="utf-8"
-        )
         checksums = (HERE / "source-checksums.sha256").read_bytes()
         self.assertIn(
             "/opt/expat4/export_package_data.py /expat-packages /expat-proof/packages.tar",
             dockerfile,
         )
         self.assertIn("COPY --from=expat-builder /expat-proof/ /build/", dockerfile)
-        self.assertIn('id: packages', workflow)
-        self.assertIn('verify_package_export.py', workflow)
-        self.assertIn('"$EVIDENCE/native-evidence.tar" "$EVIDENCE/package-export.json"', workflow)
-        pinned = re.search(r"SOURCE_LIST_SHA256: ([0-9a-f]{64})", workflow)
-        self.assertIsNotNone(pinned)
-        self.assertEqual(pinned[1], hashlib.sha256(checksums).hexdigest())
-        paths = {line.split("  ", 1)[1] for line in checksums.decode().splitlines()}
-        self.assertTrue({
+        pins = dict(line.split("  ", 1) for line in checksums.decode().splitlines())
+        by_path = {path: sha for sha, path in pins.items()}
+        required = {
             "deploy/expat-remediation/Dockerfile.lab",
             "deploy/expat-remediation/export_package_data.py",
             "deploy/expat-remediation/verify_package_export.py",
             "deploy/expat-remediation/test_package_export.py",
-        } <= paths)
+        }
+        self.assertTrue(required <= set(by_path))
+        for path in required - {"deploy/expat-remediation/test_package_export.py"}:
+            actual = hashlib.sha256((HERE / Path(path).name).read_bytes()).hexdigest()
+            self.assertEqual(actual, by_path[path])
+
+    def test_builder_wiring_without_host_workflow(self):
+        # Reproduce the prepared container's limited /opt/expat4 file view.
+        with tempfile.TemporaryDirectory() as tmp:
+            isolated = Path(tmp)
+            for name in (
+                "Dockerfile.lab", "source-checksums.sha256",
+                "export_package_data.py", "verify_package_export.py",
+            ):
+                (isolated / name).write_bytes((HERE / name).read_bytes())
+            with mock.patch.object(sys.modules[__name__], "HERE", isolated):
+                self.test_builder_export_wiring_is_pinned()
 
 
 if __name__ == "__main__":
