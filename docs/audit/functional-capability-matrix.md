@@ -2,8 +2,10 @@
 
 ## Portée actuelle — 8 décembre 2026
 
-`main` est `f3d5740355a5648664b8aa0af52b28967f91c1ae` après les fusions
-#127 et #128. Le contrat des onze modules demeure
+Le dernier commit applicatif testé de `main` est
+`f3d5740355a5648664b8aa0af52b28967f91c1ae` après les fusions #127 et
+#128. La fusion documentaire #129 ne modifie pas ce code. Le contrat des
+onze modules demeure
 [`pamolive.product-modules/1`](../../platform_core/product_modules.py).
 Le lecteur froid `usage-anchor` et le cadrage HTTP Graph sont intégrés ; les
 preuves sur données synthétiques n'établissent ni l'indépendance de personnes

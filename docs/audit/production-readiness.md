@@ -2,8 +2,10 @@
 
 ## État courant — 8 décembre 2026
 
-Le `main` exact est `f3d5740355a5648664b8aa0af52b28967f91c1ae` après
-les fusions #127 et #128. Les tests de #128 ont passé 1 903 scénarios
+Le dernier commit applicatif testé de `main` est
+`f3d5740355a5648664b8aa0af52b28967f91c1ae` après les fusions #127
+et #128. La fusion documentaire #129 ne modifie pas ce code. Les tests de
+#128 ont passé 1 903 scénarios
 PostgreSQL/P0 (42 ignorés) et 145 scénarios annuaire. La [CI du nouveau `main`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48176741320)
 confirme ces totaux, ainsi que 14 parcours navigateur synthétiques. Compose
 vierge, transports natifs, HA, restauration et migrations ont passé ; le scan
