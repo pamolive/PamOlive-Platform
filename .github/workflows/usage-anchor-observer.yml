@@ -1,0 +1,49 @@
+name: Usage anchor observer PostgreSQL
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'components/usage-anchor/**'
+      - '.github/workflows/usage-anchor-observer.yml'
+  pull_request:
+    paths:
+      - 'components/usage-anchor/**'
+      - '.github/workflows/usage-anchor-observer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observer-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: docker.io/library/postgres@sha256:6f7593c161689b6b02c78668b314af7da8811b592c5519108c57a49d0b6ad788 # 17.12 linux/amd64
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-${{ github.run_id }}
+          POSTGRES_DB: usage_anchor_ci
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      USAGE_ANCHOR_TEST_PG_PASSWORD: ci-only-${{ github.run_id }}
+      PSYCOPG_IMPL: python
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install only the public PostgreSQL client library
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpq5
+      - name: Install only reviewed PostgreSQL client wheels
+        run: >-
+          python -m pip install --require-hashes --only-binary=:all:
+          -r components/usage-anchor/tests/requirements-observer-pg.lock
+      - name: Check client dependencies
+        run: python -m pip check
+      - name: Verify fresh and exact historical upgrade on isolated PostgreSQL
+        run: python -I -B components/usage-anchor/tests/run_pg_observer.py
