@@ -22,6 +22,9 @@ PATHS = [
         "source-rebuild.json",
         "snapshot.json",
         "runtime-product/RUNTIME.json",
+        "source-audit.json",
+        "sanitizer.json",
+        "qualification.json",
     )
 ]
 PATHS.append("/var/lib/dpkg/status")
@@ -32,6 +35,20 @@ MODULES = {
     ),
 }
 KEYS = {"libexpat.so.1", "libexpatw.so.1", *MODULES}
+# Reviewed in the exact PR #111 image for aca66de (tested merge f852567).
+REVIEWED_REBUILD_SHA256 = "541f1f1c9dda8a990ab914df22103e1fbb5ef5d3b0cf043d739d15fb20682ddb"
+REVIEWED_ACTIVE_ELF = {
+    "_elementtree": "08986d651312fef49e9c2450193d7ceecb43b65605ce880c96051953cc0a6629",
+    "libexpat.so.1": "9d570b36934c7b8c1e0fe920e7e71a5bb5fe8981dabafb7da9f159a827bbbbf8",
+    "libexpatw.so.1": "c7317fe8b082712de398604ee829554c7dbb9e606f09a9699cc3ef83df2c3065",
+    "pyexpat": "4e9d0af8b9b0af4bb998f0bff493d608adebe11f534fc5d771e860cf1b2f9e92",
+}
+REVIEWED_OLD_ELF = {
+    "36e7e50d21edcabed383bfddc594bb261c1c7cce456afdf23c5f53e849cda67c",
+    "47441b4b394664b6efd5b4ad6780a627962d4f105fcc8407929175fce0c0b013",
+    "5c099081b395cf25acfca1feda283c6730dc3647a70f3221f4d95b48fffe0219",
+    "c57ac6e6d574898e3b38e82217264b7a5da9531fd0b98fb82577a9f69512accf",
+}
 BASE_ENV = [
     "PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "LANG=C.UTF-8",
@@ -88,7 +105,7 @@ def check_package(raw):
         matches.append(fields)
     gate.require(
         len(matches) == 1
-        and matches[0].get("Version") == "2.10.0-1+pamolive2"
+        and matches[0].get("Version") == "2.10.0-1+pamolive3"
         and matches[0].get("Status") == "install ok installed"
         and matches[0].get("Architecture") == "amd64",
         "expat_dpkg_identity",
@@ -128,12 +145,65 @@ LOCAL_BACKPORT_PROOF = {
     "product_qualified": False,
     "operational_go": False,
 }
+NEW_ADVISORY_PROOF = {
+    "schema": "pamolive.expat-three-advisory-local-backports/1",
+    "local_package_version": "2.10.0-1+pamolive3",
+    "release_sha256": "5466a341f9c692ef7a958a6881311be597f8e1ce345984cf78414f54793dea4c",
+    "upstream": (
+        {"pr": 1537, "merge_commit": "ae1ada35c87169f48202ac37b007c27c92cc5a61",
+         "diff_sha256": "9391b67e603ec4e67f082b7cc3ffac93c42ab583f8df7ba51c992f720012e4c3"},
+        {"pr": 1535, "merge_commit": "d6febd894fd9e1df62af203d16bd478f7e7e50b4",
+         "diff_sha256": "dfca54c32148a0d6d42f9addd8a69734c2cce3450ab7f4caba21717277264ab2"},
+        {"pr": 1545, "merge_commit": "c878885fe8fbee8b63ab2d7068be70c83cd7f1b4",
+         "diff_sha256": "bb8ed7773937b38537c43bd170d1c435be98319cccefe1ea000429511bb3b15e"},
+    ),
+    "local_patches": {
+        "CVE-2026-137992.patch": "9cd6b667103b698b540f58c4fc06ecbc2f47c8e66060bd3793eeeebc3fc0dd85",
+        "CVE-2026-141595.patch": "79f199e93e452c0a0f1b550aa4d1d1d79085814258164dc3001c8ec4a11f7412",
+        "CVE-2026-141596.patch": "fb290adc9d38fa50458d5d7b6d15cc499c92d7027bd85d667943dd42ca6c998e",
+    },
+    "source_files": {
+        "expat/lib/xmlparse.c": {
+            "pre_sha256": "9443794afe78dfab5cccf27e803b30359a55dbf9eaadbd54297522b72356833c",
+            "post_sha256": "e39c623fccd8f7a1d39930d2c2ba1cbc849382d9c461622ae294884408574366",
+        },
+        "expat/lib/entities.h": {
+            "pre_sha256": "ed3546fec0e33f14a99c95753357becfaec7c577965dc442d1cefd437acc5e92",
+            "post_sha256": "a932c25aeec55bb2d3a0e714739d89380c0c0f2b3452063466ad51441d89c4e1",
+        },
+        "expat/tests/basic_tests.c": {
+            "pre_sha256": "441a7e5b3919758896b4f46396b0cac774dc109693b5108a07eb122060fa72ca",
+            "post_sha256": "2ce9634b8982ca5ade33146669c1370fff8bc145f6d19c9fd50e1713b431377a",
+        },
+        "expat/tests/misc_tests.c": {
+            "pre_sha256": "828923bf773317386dff577ccf26c0e2b04d3b6762fdd633bbe6324214a13dcf",
+            "post_sha256": "ddef6dbfaff091f3f5974b41163c1ad61a303bf938e088926f32bc94c235e651",
+        },
+    },
+    "old_local_patches_preserved": True,
+    "source_only_receipt": True,
+    "upstream_signature_covers_local_rebase": False,
+    "signature_reverified_here": False,
+    "binary_built": False,
+    "advisories_admitted": False,
+    "product_qualified": False,
+}
+SOURCE_AUDIT_HASHES = {
+    "lib/xmlparse.c": "9443794afe78dfab5cccf27e803b30359a55dbf9eaadbd54297522b72356833c",
+    "Changes": "b200119004e21b89102f35b551bcdd26a479d0b882c98435e6b53e08ca75dd39",
+    "tests/acc_tests.c": "b14268ec3f20b830742b66ee0144dd9264f70de5371de651ab34346f24a80c1b",
+    "tests/alloc_tests.c": "0ae93e47a57c670beec81b899108a2691f0a46af74a389762c41aff53ddfa8b9",
+}
+PYTHON_CASES = [
+    "utf8", "latin1", "charrefs", "quadratic", "attributes", "entities", "external",
+    "capsule-first", "capsule-last",
+]
 
 
 def check_source_rebuild(value):
     # Receipt DATA, never crypto/Root admission. Exact current policy; no V1 fallback.
     gate.require(
-        type(value) is dict and value.get("schema") == "pamolive.expat-source-rebuild/2",
+        type(value) is dict and value.get("schema") == "pamolive.expat-source-rebuild/3",
         "expat_local_rebuild_schema",
     )
     gate.require(
@@ -141,22 +211,107 @@ def check_source_rebuild(value):
         == json.dumps(LOCAL_BACKPORT_PROOF, sort_keys=True),
         "expat_local_backport_proof",
     )
+    gate.require(
+        gate.canonical(value.get("new_advisory_backports"))
+        == gate.canonical(NEW_ADVISORY_PROOF),
+        "expat_new_advisory_backport_proof",
+    )
     rows = value.get("packages")
     gate.require(
         type(rows) is list
         and len(rows) == 2
         and {r.get("package") for r in rows} == {"libexpat1", "libexpat1-dev"}
-        and all(r.get("version") == "2.10.0-1+pamolive2" for r in rows),
+        and all(r.get("version") == "2.10.0-1+pamolive3" for r in rows),
         "expat_local_rebuild_packages",
     )
     gate.require(value.get("fixed4_admitted") is False, "expat_local_rebuild_authority")
+    gate.require(value.get("new_advisories_admitted") is False,
+                 "expat_new_advisory_rebuild_authority")
+
+
+def check_embedded_receipts(source_audit, sanitizer, qualification, source_rebuild, runtime):
+    """Validate bounded DATA receipts, not source-to-binary or CVE admission."""
+    gate.require(gate.canonical(source_audit) == gate.canonical({
+        "local_backports": LOCAL_BACKPORT_PROOF,
+        "new_advisory_backports": NEW_ADVISORY_PROOF,
+        "equal_source_hashes": SOURCE_AUDIT_HASHES,
+        "overflow_checks": "source only; no huge trigger executed",
+        "crypto_or_runtime_proved": False,
+    }), "expat_source_audit_receipt")
+    gate.require(gate.canonical(sanitizer) == gate.canonical({
+        "schema": "pamolive.expat-sanitizer/3",
+        "local_backports": LOCAL_BACKPORT_PROOF,
+        "new_advisory_backports": NEW_ADVISORY_PROOF,
+        "test_only_source_delta": "two actual-local size_t static assertions",
+        "UBSan": True,
+        "full_huge_attribute_trigger_executed": False,
+        "installed_in_runtime": False,
+        "fixed4_admitted": False,
+        "new_advisories_admitted": False,
+    }), "expat_sanitizer_receipt")
+    gate.require(gate.canonical(qualification) == gate.canonical({
+        "native_fixture": True,
+        "wide_exported_C_regression": True,
+        "wide_CXX_exported_ABI_smoke": True,
+        "full_CXX_suite_claimed": False,
+        "python_cases": PYTHON_CASES,
+        "cpython_stdlib": ["test_pyexpat", "test_xml_etree", "test_xml_etree_c"],
+        "fixed4_admitted": False,
+        "remaining": [
+            "full upstream narrow/wide logs",
+            "ABI comparison",
+            "UBSan source build on bounded attribute corpus",
+            "exact-image inventory/new scan and consumers",
+        ],
+    }), "expat_qualification_receipt")
+    gate.require(runtime.get("cases") == PYTHON_CASES and
+                 source_rebuild.get("local_backports") == source_audit["local_backports"] ==
+                 sanitizer["local_backports"] and
+                 source_rebuild.get("new_advisory_backports") ==
+                 source_audit["new_advisory_backports"] ==
+                 sanitizer["new_advisory_backports"] and
+                 source_rebuild.get("tests") == ["build/check", "buildw/tests/check"] and
+                 source_rebuild.get("full_CXX_suite_claimed") is False and
+                 source_rebuild.get("local_build_attestation") is False,
+                 "expat_receipt_lineage")
 
 
 def identity(info):
     return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size, info.st_mtime_ns)
 
 
-def examine(archive, expected_image_id):
+def check_reviewed_rebuild(active, source_rebuild, status):
+    from deploy.krb5_official import status_paragraphs
+
+    gate.require(
+        hashlib.sha256(gate.canonical(source_rebuild).encode()).hexdigest()
+        == REVIEWED_REBUILD_SHA256,
+        "expat_reviewed_rebuild",
+    )
+    gate.require(
+        {name: row["sha256"] for name, row in active.items()} == REVIEWED_ACTIVE_ELF,
+        "expat_reviewed_ELF",
+    )
+    for name, row in active.items():
+        target = MODULES.get(name, "/usr/lib/x86_64-linux-gnu/" + name + ".13.1")
+        gate.require(row["target"] == target, "expat_reviewed_target")
+    expat_packages = []
+    for row in status_paragraphs(status):
+        name = row["Package"]
+        package_source = row.get("Source", name).partition(" ")[0]
+        if row["Status"].endswith(" installed") and (
+            package_source == "expat" or name in {"expat", "libexpat1", "libexpat1-dev"}
+        ):
+            expat_packages.append(row)
+    gate.require(
+        len(expat_packages) == 1
+        and expat_packages[0]["Package"] == "libexpat1"
+        and expat_packages[0].get("Source") in ("expat", "expat (2.10.0-1+pamolive3)"),
+        "expat_reviewed_dpkg_source",
+    )
+
+
+def examine(archive, expected_image_id, *, reviewed_rebuild=False):
     gate.require(bool(re.fullmatch(r"sha256:[0-9a-f]{64}", expected_image_id)), "expat_image_id")
     path = Path(archive)
     before = path.lstat()
@@ -182,7 +337,11 @@ def examine(archive, expected_image_id):
         facts = gate.archive_facts(
             None, [{"kind": "elf_set"}], read_paths=PATHS, archive_stream=stream
         )
+        gate.require(all(name in facts.captured for name in PATHS), "expat_receipt_missing")
         data = {name: gate.json_bytes(facts.captured[name]) for name in PATHS[:-1]}
+        for name in PATHS[6:9]:
+            expected = (json.dumps(data[name], sort_keys=True, indent=2) + "\n").encode()
+            gate.require(facts.captured[name] == expected, "expat_receipt_encoding")
         check_package(facts.captured[PATHS[-1]])
         old, active = data[PATHS[0]], data[PATHS[1]]
         gate.require(set(old) == set(active) == KEYS, "expat_ABI_closure")
@@ -191,6 +350,8 @@ def examine(archive, expected_image_id):
             gate.require(gate.SHA.fullmatch(old[key]["sha256"]), "expat_old_hash")
             forbidden.add(old[key]["sha256"])
         gate.require(len(forbidden) == 4, "expat_old_hash_count")
+        if reviewed_rebuild:
+            gate.require(forbidden == REVIEWED_OLD_ELF, "expat_reviewed_old_ELF")
         stream.seek(0)
         gate.archive_facts(
             None, [{"kind": "elf_set"}], archive_stream=stream, forbidden_elf_sha256=forbidden
@@ -235,11 +396,16 @@ def examine(archive, expected_image_id):
         runtime = data[PATHS[5]]
         gate.require(
             runtime.get("schema") == "pamolive.expat-runtime/2"
-            and runtime["package_version"] == "2.10.0-1+pamolive2"
+            and runtime["package_version"] == "2.10.0-1+pamolive3"
             and runtime["fixed4_admitted"] is False,
             "expat_runtime_receipt",
         )
         check_source_rebuild(data[PATHS[3]])
+        check_embedded_receipts(
+            data[PATHS[6]], data[PATHS[7]], data[PATHS[8]], data[PATHS[3]], runtime
+        )
+        if reviewed_rebuild:
+            check_reviewed_rebuild(active, data[PATHS[3]], facts.captured[PATHS[-1]])
         snapshot = data[PATHS[4]]
         gate.require(
             snapshot["metadata_equal"] is True and snapshot["base_origin_attested"] is False,
@@ -262,7 +428,7 @@ def examine(archive, expected_image_id):
             "expat_archive_changed",
         )
     return {
-        "schema": "pamolive.expat-product-image/2",
+        "schema": "pamolive.expat-product-image/3",
         "image_id": expected_image_id,
         "archive_sha256": archive_sha,
         "active": active,
@@ -271,11 +437,19 @@ def examine(archive, expected_image_id):
         "python_build": build,
         "snapshot": snapshot,
         "runtime": runtime,
+        "embedded_receipts_sha256": {
+            name.removeprefix(PREFIX): hashlib.sha256(facts.captured[name]).hexdigest()
+            for name in PATHS[6:9]
+        },
         "native_report_metadata_attested": False,
         "fixed4_admitted": False,
         "product_qualified": False,
         "operational_GO": False,
     }
+
+
+def report_bytes(report):
+    return (json.dumps(report, sort_keys=True) + "\n").encode("utf-8")
 
 
 def main(argv=None):
@@ -285,9 +459,8 @@ def main(argv=None):
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     value = examine(args.archive, args.image_id)
-    with Path(args.output).open("x", encoding="utf8") as stream:
-        json.dump(value, stream, sort_keys=True)
-        stream.write("\n")
+    with Path(args.output).open("xb") as stream:
+        stream.write(report_bytes(value))
 
 
 if __name__ == "__main__":

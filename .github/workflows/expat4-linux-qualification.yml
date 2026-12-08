@@ -13,12 +13,19 @@ jobs:
     if: github.repository == 'pamolive/PamOlive-Platform' && github.ref == 'refs/heads/agent/expat4-linux-qualification'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+      revision: ${{ steps.source.outputs.revision }}
+      run_id: ${{ steps.source.outputs.run_id }}
+      run_attempt: ${{ steps.source.outputs.run_attempt }}
+      job_name: ${{ steps.source.outputs.job_name }}
     defaults:
       run:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 1d3c832212b4ce8d1f9a044f63c075c0d211bb317bb00ca5c433fe8f7fc2c5a5
+      SOURCE_LIST_SHA256: 7e4e3fa9ea91a00a03f9529111d08e2ae089982f4f7abc73f11e1f1369d8d564
       PREPARED_IMAGE: pamolive-expat4-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       LAB_BASE_IMAGE: pamolive-expat4-lab:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -39,18 +46,32 @@ jobs:
           test "$GITHUB_REF" = refs/heads/agent/expat4-linux-qualification
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'revision=%s\nrun_id=%s\nrun_attempt=%s\njob_name=%s\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" >> "$GITHUB_OUTPUT"
           printf 'EVIDENCE=%s\nCONTEXT=%s\nAUTH_WORK=%s\n' "$EVIDENCE" "$CONTEXT" "$AUTH_WORK" >> "$GITHUB_ENV"
           test ! -e "$EVIDENCE"
           test ! -e "$CONTEXT"
           test ! -e "$AUTH_WORK"
           mkdir "$EVIDENCE" "$AUTH_WORK"
+          sudo -n mount -t tmpfs -o "size=64m,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev,noexec" \
+            "pamolive-expat4-auth-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$AUTH_WORK"
+          test "$(findmnt -rn -o SOURCE,FSTYPE,TARGET --mountpoint "$AUTH_WORK")" = \
+            "pamolive-expat4-auth-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT tmpfs $AUTH_WORK"
+          test "$(stat -c '%u:%g:%a' "$AUTH_WORK")" = "$(id -u):$(id -g):700"
+          AUTH_WORK="$AUTH_WORK" python3 -I -S -B - <<'PY'
+          import os
+          fs=os.statvfs(os.environ['AUTH_WORK'])
+          assert 0<fs.f_blocks*fs.f_frsize<=64*1024**2
+          assert fs.f_flag & os.ST_NOEXEC and fs.f_flag & os.ST_NOSUID
+          assert fs.f_flag & os.ST_NODEV
+          PY
           printf '%s  deploy/expat-remediation/source-checksums.sha256\n' "$SOURCE_LIST_SHA256" | sha256sum --check --strict
           sha256sum --check --strict deploy/expat-remediation/source-checksums.sha256 > "$EVIDENCE/source-checks.txt"
           cp deploy/expat-remediation/source-checksums.sha256 "$EVIDENCE/inputs.sha256"
           TREE_SHA="$(git rev-parse HEAD^{tree})" python3 -I -S -B - <<'PY'
           import json,os
           from pathlib import Path
-          keys=('GITHUB_SHA','GITHUB_REF','GITHUB_EVENT_NAME','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','GITHUB_JOB','RUNNER_OS','RUNNER_ARCH','ImageOS','ImageVersion','TREE_SHA')
+          keys=('GITHUB_SHA','GITHUB_REF','GITHUB_REPOSITORY','GITHUB_EVENT_NAME','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','GITHUB_JOB','RUNNER_OS','RUNNER_ARCH','ImageOS','ImageVersion','TREE_SHA')
           data={k:os.environ.get(k) for k in keys}
           data.update(product_qualified=False,publication_authorized=False)
           Path(os.environ['EVIDENCE'],'run.json').write_text(json.dumps(data,indent=2)+'\n')
@@ -76,6 +97,8 @@ jobs:
         timeout-minutes: 7
         run: |
           set -euo pipefail
+          umask 077
+          ulimit -f 2048
           status=0
           timeout --signal=TERM --kill-after=10s 360s docker run \
             --cidfile "$EVIDENCE/authentication.cid" \
@@ -87,6 +110,8 @@ jobs:
             --mount "type=bind,source=$AUTH_WORK,target=/authentication" \
             --entrypoint /bin/sh "$PREPARED_IMAGE" -euc \
             'dpkg-query -W gpg libexpat1 libexpat1-dev gcc binutils dpkg-dev debhelper autoconf automake libtool pkg-config docbook-to-man docbook2x > /authentication/toolchain.txt;
+            dpkg-query -W > /authentication/full-packages.txt;
+            sha256sum /usr/bin/dpkg-buildpackage /usr/bin/dpkg-source /usr/bin/dpkg-deb /usr/bin/dpkg-checkbuilddeps /usr/bin/gcc /usr/bin/g++ /usr/bin/make /usr/bin/ar /usr/bin/tar /usr/bin/gzip /usr/bin/patch /usr/local/bin/python /usr/bin/gpg /usr/bin/ld /usr/bin/as "$(gcc -print-prog-name=cc1)" > /authentication/binaries.sha256;
             python -I -B -S -c "import json,sys,sysconfig;sys.path.insert(0,\"/opt/expat4\");from build_python_xml import KEYS;print(json.dumps(dict(version=sys.version,sysconfig={k:sysconfig.get_config_var(k) for k in KEYS}),sort_keys=True))" > /authentication/python-config.json;
             python -I -B -S /opt/expat4/run_pure.py /authentication/pure.json /expat-materials;
             exec python -I -B -S /opt/expat4/authenticate.py /expat-materials /authentication/session' \
@@ -98,23 +123,37 @@ jobs:
         timeout-minutes: 2
         run: |
           set -euo pipefail
-          unknown() { printf '{"state":"UNKNOWN","product_qualified":false}\n' > "$EVIDENCE/authentication-cleanup.json"; exit 1; }
+          unknown() { printf '{"schema":"pamolive.expat-authentication-cleanup/1","state":"UNKNOWN","product_qualified":false}\n' > "$EVIDENCE/authentication-cleanup.json"; exit 1; }
           test -s "$EVIDENCE/authentication.cid" || unknown
           test "$(wc -c < "$EVIDENCE/authentication.cid")" -le 65 || unknown
           cid="$(cat "$EVIDENCE/authentication.cid")"
           [[ "$cid" =~ ^[a-f0-9]{64}$ ]] || unknown
           owner="$(timeout --kill-after=5s 20s docker container inspect --format '{{index .Config.Labels "io.pamolive.expat4.run"}}|{{index .Config.Labels "io.pamolive.expat4.revision"}}' "$cid")" || unknown
           test "$owner" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|$GITHUB_SHA" || unknown
-          timeout --kill-after=5s 30s docker container rm --force "$cid" > "$EVIDENCE/removed.cid" || unknown
-          test "$(cat "$EVIDENCE/removed.cid")" = "$cid" || unknown
-          printf '{"state":"REMOVED_ACKNOWLEDGED_CID","product_qualified":false}\n' > "$EVIDENCE/authentication-cleanup.json"
-      - name: Retain only the public GPG and pure-test journals, including partial failures
+          facts="$(timeout --kill-after=5s 30s docker inspect --format '{{.State.OOMKilled}}|{{.State.ExitCode}}|{{.State.Running}}' "$cid")" || facts=''
+          known=false
+          if [[ "$facts" =~ ^(true|false)\|([0-9]{1,3})\|(true|false)$ ]]; then
+            oom="${BASH_REMATCH[1]}"
+            child_exit="${BASH_REMATCH[2]}"
+            running="${BASH_REMATCH[3]}"
+            known=true
+          fi
+          test "$(timeout --kill-after=5s 30s docker container rm --force "$cid")" = "$cid" || unknown
+          if test "$known" = false; then
+            printf '{"schema":"pamolive.expat-authentication-cleanup/1","state":"REMOVED_ACKNOWLEDGED_CID_UNKNOWN_CHILD_STATE","product_qualified":false}\n' > "$EVIDENCE/authentication-cleanup.json"
+            exit 1
+          fi
+          printf '{"schema":"pamolive.expat-authentication-cleanup/1","state":"REMOVED_ACKNOWLEDGED_CID","oom_killed":%s,"child_exit":%s,"running_before_cleanup":%s,"product_qualified":false}\n' \
+            "$oom" "$child_exit" "$running" > "$EVIDENCE/authentication-cleanup.json"
+          test "$oom" = false && test "$child_exit" -eq 0 && test "$running" = false
+      - name: Freeze bounded authentication outputs after acknowledged removal
         if: always() && (steps.authentication.outcome == 'success' || steps.authentication.outcome == 'failure')
         timeout-minutes: 1
         run: |
           set -euo pipefail
-          timeout --kill-after=5s 30s tar --exclude='./session/inputs' --exclude='./session/*-home' \
-            -cf "$EVIDENCE/authentication-journals.tar" -C "$AUTH_WORK" .
+          python3 -I -B -S "$CONTEXT/deploy/expat-remediation/freeze_container_outputs.py" \
+            authentication "$AUTH_WORK" "$EVIDENCE"
+          printf '%s  %s\n' 4f607f4c6f525cfaced66cf2cfa0ee774376218607c62e2f29d2d07fa35e4f59 "$EVIDENCE/toolchain.txt" | sha256sum --check --strict
       - name: Build the real patched base, ABI, UBSan and bounded native oracles
         id: native
         timeout-minutes: 35
@@ -133,6 +172,13 @@ jobs:
             --platform linux/amd64 --target expat-qualification-evidence --provenance=false --sbom=false --progress=plain \
             --file "$CONTEXT/deploy/expat-remediation/Dockerfile.lab" \
             --output "type=tar,dest=$EVIDENCE/native-evidence.tar" "$CONTEXT" 2>&1 | tee "$EVIDENCE/proof-export.log"
+      - name: Verify the two pinned package bytes in the public evidence
+        id: packages
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          python3 -I -B -S "$CONTEXT/deploy/expat-remediation/verify_package_export.py" \
+            "$EVIDENCE/native-evidence.tar" "$EVIDENCE/package-export.json"
       - name: Record outcomes without promoting incomplete native evidence
         if: always() && steps.source.outcome == 'success'
         timeout-minutes: 1
@@ -140,16 +186,18 @@ jobs:
           AUTH_OUTCOME: ${{ steps.authentication.outcome }}
           NATIVE_OUTCOME: ${{ steps.native.outcome }}
           EXPORT_OUTCOME: ${{ steps.export.outcome }}
+          PACKAGES_OUTCOME: ${{ steps.packages.outcome }}
         run: |
           python3 -I -S -B - <<'PY'
           import json,os
           from pathlib import Path
-          data={k:os.environ[k] for k in ('AUTH_OUTCOME','NATIVE_OUTCOME','EXPORT_OUTCOME')}
+          data={k:os.environ[k] for k in ('AUTH_OUTCOME','NATIVE_OUTCOME','EXPORT_OUTCOME','PACKAGES_OUTCOME')}
           data.update(product_qualified=False,fixed4_admitted=False,complete_platform_ci_pending=True,
                       missing_internal_journals='UNKNOWN if build/export failed; VM teardown is not evidence')
           Path(os.environ['EVIDENCE'],'outcomes.json').write_text(json.dumps(data,indent=2)+'\n')
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
         if: always() && steps.source.outcome == 'success'
         timeout-minutes: 2
         with:
@@ -165,9 +213,325 @@ jobs:
             ${{ env.EVIDENCE }}/authentication-status.json
             ${{ env.EVIDENCE }}/authentication-cleanup.json
             ${{ env.EVIDENCE }}/authentication-journals.tar
+            ${{ env.EVIDENCE }}/authentication-snapshot.json
+            ${{ env.EVIDENCE }}/toolchain.txt
+            ${{ env.EVIDENCE }}/full-packages.txt
+            ${{ env.EVIDENCE }}/binaries.sha256
             ${{ env.EVIDENCE }}/native-build.log
             ${{ env.EVIDENCE }}/proof-export.log
             ${{ env.EVIDENCE }}/native-evidence.tar
+            ${{ env.EVIDENCE }}/package-export.json
             ${{ env.EVIDENCE }}/outcomes.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Unmount only this job's private authentication scratch
+        if: always()
+        timeout-minutes: 1
+        env:
+          AUTH_WORK: ${{ runner.temp }}/expat4-auth-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          actual="$(findmnt -rn -o SOURCE,FSTYPE,TARGET --mountpoint "$AUTH_WORK" || true)"
+          test -n "$actual" || exit 0
+          test "$actual" = \
+            "pamolive-expat4-auth-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT tmpfs $AUTH_WORK"
+          sudo -n umount "$AUTH_WORK"
+  expat4-independent:
+    needs: expat4-linux
+    if: needs['expat4-linux'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && github.ref == 'refs/heads/agent/expat4-linux-qualification'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+      revision: ${{ steps.source.outputs.revision }}
+      run_id: ${{ steps.source.outputs.run_id }}
+      run_attempt: ${{ steps.source.outputs.run_attempt }}
+      job_name: ${{ steps.source.outputs.job_name }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOCKER_BUILDKIT: '1'
+      SOURCE_LIST_SHA256: 7e4e3fa9ea91a00a03f9529111d08e2ae089982f4f7abc73f11e1f1369d8d564
+      PREPARED_IMAGE: pamolive-expat4-independent:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Bind independent source, context and fresh output
+        id: source
+        timeout-minutes: 2
+        env:
+          EVIDENCE: ${{ runner.temp }}/expat4-independent-${{ github.run_id }}-${{ github.run_attempt }}
+          CONTEXT: ${{ runner.temp }}/expat4-independent-context-${{ github.run_id }}-${{ github.run_attempt }}
+          SCRATCH: ${{ runner.temp }}/expat4-independent-scratch-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REF" = refs/heads/agent/expat4-linux-qualification
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'revision=%s\nrun_id=%s\nrun_attempt=%s\njob_name=%s\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" >> "$GITHUB_OUTPUT"
+          printf 'EVIDENCE=%s\nCONTEXT=%s\nSCRATCH=%s\n' "$EVIDENCE" "$CONTEXT" "$SCRATCH" >> "$GITHUB_ENV"
+          test ! -e "$EVIDENCE" && test ! -e "$CONTEXT" && test ! -e "$SCRATCH"
+          mkdir -m 0700 "$EVIDENCE" "$SCRATCH"
+          sudo -n mount -t tmpfs -o "size=32m,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev,noexec" \
+            "pamolive-expat4-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$EVIDENCE"
+          test "$(findmnt -rn -o SOURCE,FSTYPE,TARGET --target "$EVIDENCE")" = \
+            "pamolive-expat4-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT tmpfs $EVIDENCE"
+          test "$(stat -c '%u:%g:%a' "$EVIDENCE")" = "$(id -u):$(id -g):700"
+          sudo -n mount -t tmpfs -o "size=4m,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev,noexec" \
+            "pamolive-expat4-scratch-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "$SCRATCH"
+          test "$(findmnt -rn -o SOURCE,FSTYPE,TARGET --target "$SCRATCH")" = \
+            "pamolive-expat4-scratch-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT tmpfs $SCRATCH"
+          test "$(stat -c '%u:%g:%a' "$SCRATCH")" = "$(id -u):$(id -g):700"
+          EVIDENCE="$EVIDENCE" SCRATCH="$SCRATCH" python3 -I -S -B - <<'PY'
+          import os
+          for name,cap in (('EVIDENCE',32),('SCRATCH',4)):
+              fs=os.statvfs(os.environ[name])
+              assert 0<fs.f_blocks*fs.f_frsize<=cap*1024**2
+              assert fs.f_flag & os.ST_NOEXEC and fs.f_flag & os.ST_NOSUID
+              assert fs.f_flag & os.ST_NODEV
+          PY
+          printf '%s  deploy/expat-remediation/source-checksums.sha256\n' "$SOURCE_LIST_SHA256" | sha256sum --check --strict
+          cp deploy/expat-remediation/source-checksums.sha256 "$EVIDENCE/inputs.sha256"
+          python3 -I -S -B deploy/build_context.py --revision "$GITHUB_SHA" --destination "$CONTEXT" --output "$EVIDENCE/committed-context.json"
+          (cd "$CONTEXT" && sha256sum --check --strict deploy/expat-remediation/source-checksums.sha256)
+          TREE_SHA="$(git rev-parse HEAD^{tree})" python3 -I -S -B - <<'PY'
+          import json,os
+          from pathlib import Path
+          keys=('GITHUB_SHA','GITHUB_REF','GITHUB_REPOSITORY','GITHUB_EVENT_NAME','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','GITHUB_JOB','RUNNER_OS','RUNNER_ARCH','ImageOS','ImageVersion','TREE_SHA')
+          data={k:os.environ.get(k) for k in keys}
+          data.update(product_qualified=False,publication_authorized=False)
+          Path(os.environ['EVIDENCE'],'run.json').write_text(json.dumps(data,indent=2)+'\n')
+          PY
+      - name: Check host storage and prepare a fresh image without shared cache
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          test "$(df -B1 --output=avail "$RUNNER_TEMP" | tail -1 | tr -d ' ')" -ge 8589934592
+          docker_root="$(timeout 20s docker info --format '{{.DockerRootDir}}')"
+          test -d "$docker_root"
+          test "$(df -B1 --output=avail "$docker_root" | tail -1 | tr -d ' ')" -ge 8589934592
+          ulimit -f 8192
+          timeout --signal=TERM --kill-after=20s 320s docker buildx build --builder default --load --no-cache \
+            --platform linux/amd64 --target expat-prepared --provenance=false --sbom=false --progress=plain \
+            --file "$CONTEXT/deploy/expat-remediation/Dockerfile.lab" --tag "$PREPARED_IMAGE" "$CONTEXT" \
+            > "$EVIDENCE/prepared.log" 2>&1
+          test "$(wc -c < "$EVIDENCE/prepared.log")" -le 8388608
+      - name: Rebuild offline with bounded private mounts
+        id: build
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -f 8192
+          status=0
+          printf '{"schema":"pamolive.expat-independent-build-status/1","build_succeeded":false,"frontend_exit":null,"log_bytes":0,"log_over_budget":false,"product_qualified":false}\n' > "$EVIDENCE/build-status.json"
+          : > "$EVIDENCE/independent.log"
+          timeout --signal=TERM --kill-after=20s 1500s docker run \
+            --cidfile "$EVIDENCE/independent.cid" \
+            --user "$(id -u):$(id -g)" \
+            --label "io.pamolive.expat4.run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --label "io.pamolive.expat4.revision=$GITHUB_SHA" \
+            --network none --dns 127.0.0.1 --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --cpus 2 --memory 6g --memory-swap 6g --pids-limit 128 \
+            --tmpfs "/expat-packages:rw,exec,nosuid,nodev,size=2g,mode=0700,uid=$(id -u),gid=$(id -g)" \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=64m,mode=1777 \
+            --mount "type=bind,source=$SCRATCH,target=/independent" \
+            --entrypoint /bin/sh "$PREPARED_IMAGE" -euc \
+            'dpkg-query -W gpg libexpat1 libexpat1-dev gcc binutils dpkg-dev debhelper autoconf automake libtool pkg-config docbook-to-man docbook2x > /independent/toolchain.txt;
+            dpkg-query -W > /independent/full-packages.txt;
+            sha256sum /usr/bin/dpkg-buildpackage /usr/bin/dpkg-source /usr/bin/dpkg-deb /usr/bin/dpkg-checkbuilddeps /usr/bin/gcc /usr/bin/g++ /usr/bin/make /usr/bin/ar /usr/bin/tar /usr/bin/gzip /usr/bin/patch /usr/local/bin/python /usr/bin/gpg /usr/bin/ld /usr/bin/as "$(gcc -print-prog-name=cc1)" > /independent/binaries.sha256;
+            printf "%s  %s\n" 4f607f4c6f525cfaced66cf2cfa0ee774376218607c62e2f29d2d07fa35e4f59 /independent/toolchain.txt | sha256sum --check --strict;
+            python -I -B -S /opt/expat4/run_pure.py /independent/pure.json /expat-materials;
+            python -I -B -S /opt/expat4/build_debian.py /expat-materials /expat-packages --pre-mounted-private-tmpfs;
+            python -I -B -S /opt/expat4/export_package_data.py /expat-packages /independent/packages.tar' \
+            > "$EVIDENCE/independent.log" 2>&1 || status=$?
+          log_bytes="$(wc -c < "$EVIDENCE/independent.log")"
+          log_over_budget=false
+          if ! [[ "$log_bytes" =~ ^[0-9]+$ ]] || test "$log_bytes" -gt 8388608; then
+            printf 'DIAGNOSTIC_LOG_OVER_BUDGET\n' > "$EVIDENCE/independent.log"
+            log_bytes="$(wc -c < "$EVIDENCE/independent.log")"
+            log_over_budget=true
+            status=1
+          fi
+          printf '{"schema":"pamolive.expat-independent-build-status/1","build_succeeded":false,"frontend_exit":%s,"log_bytes":%s,"log_over_budget":%s,"product_qualified":false}\n' \
+            "$status" "$log_bytes" "$log_over_budget" > "$EVIDENCE/build-status.json"
+          test "$status" -eq 0
+          printf '{"schema":"pamolive.expat-independent-build-status/1","build_succeeded":true,"frontend_exit":0,"log_bytes":%s,"log_over_budget":false,"product_qualified":false}\n' \
+            "$log_bytes" > "$EVIDENCE/build-status.json"
+      - name: Remove only the acknowledged independent container
+        if: always() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure')
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          unknown() { printf '{"schema":"pamolive.expat-independent-cleanup/1","state":"UNKNOWN","product_qualified":false}\n' > "$EVIDENCE/cleanup.json"; exit 1; }
+          test -s "$EVIDENCE/independent.cid" || unknown
+          test "$(wc -c < "$EVIDENCE/independent.cid")" -le 65 || unknown
+          cid="$(cat "$EVIDENCE/independent.cid")"
+          [[ "$cid" =~ ^[a-f0-9]{64}$ ]] || unknown
+          owner="$(timeout --kill-after=5s 20s docker container inspect --format '{{index .Config.Labels "io.pamolive.expat4.run"}}|{{index .Config.Labels "io.pamolive.expat4.revision"}}' "$cid")" || unknown
+          test "$owner" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|$GITHUB_SHA" || unknown
+          facts="$(timeout --kill-after=5s 30s docker inspect --format '{{.State.OOMKilled}}|{{.State.ExitCode}}|{{.State.Running}}' "$cid")" || facts=''
+          known=false
+          if [[ "$facts" =~ ^(true|false)\|([0-9]{1,3})\|(true|false)$ ]]; then
+            oom="${BASH_REMATCH[1]}"
+            child_exit="${BASH_REMATCH[2]}"
+            running="${BASH_REMATCH[3]}"
+            known=true
+          fi
+          test "$(timeout --kill-after=5s 30s docker container rm --force "$cid")" = "$cid" || unknown
+          if test "$known" = false; then
+            printf '{"schema":"pamolive.expat-independent-cleanup/1","state":"REMOVED_ACKNOWLEDGED_CID_UNKNOWN_CHILD_STATE","product_qualified":false}\n' > "$EVIDENCE/cleanup.json"
+            exit 1
+          fi
+          printf '{"schema":"pamolive.expat-independent-cleanup/1","state":"REMOVED_ACKNOWLEDGED_CID","oom_killed":%s,"child_exit":%s,"running_before_cleanup":%s,"product_qualified":false}\n' \
+            "$oom" "$child_exit" "$running" > "$EVIDENCE/cleanup.json"
+          test "$oom" = false && test "$child_exit" -eq 0 && test "$running" = false
+      - name: Freeze independent outputs only after acknowledged removal
+        if: always() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure')
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          python3 -I -B -S "$CONTEXT/deploy/expat-remediation/freeze_container_outputs.py" \
+            independent "$SCRATCH" "$EVIDENCE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        if: always() && steps.source.outcome == 'success'
+        timeout-minutes: 2
+        with:
+          name: expat4-independent-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.EVIDENCE }}/run.json
+            ${{ env.EVIDENCE }}/inputs.sha256
+            ${{ env.EVIDENCE }}/committed-context.json
+            ${{ env.EVIDENCE }}/toolchain.txt
+            ${{ env.EVIDENCE }}/full-packages.txt
+            ${{ env.EVIDENCE }}/binaries.sha256
+            ${{ env.EVIDENCE }}/packages.tar
+            ${{ env.EVIDENCE }}/independent.log
+            ${{ env.EVIDENCE }}/build-status.json
+            ${{ env.EVIDENCE }}/cleanup.json
+            ${{ env.EVIDENCE }}/snapshot.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Unmount only this job's private bounded export
+        if: always()
+        timeout-minutes: 1
+        env:
+          EVIDENCE: ${{ runner.temp }}/expat4-independent-${{ github.run_id }}-${{ github.run_attempt }}
+          SCRATCH: ${{ runner.temp }}/expat4-independent-scratch-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          scratch_mount="$(findmnt -rn -o SOURCE,FSTYPE,TARGET --mountpoint "$SCRATCH" || true)"
+          if test -n "$scratch_mount"; then
+            test "$scratch_mount" = \
+              "pamolive-expat4-scratch-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT tmpfs $SCRATCH"
+            sudo -n umount "$SCRATCH"
+          fi
+          actual="$(findmnt -rn -o SOURCE,FSTYPE,TARGET --mountpoint "$EVIDENCE" || true)"
+          test -n "$actual" || exit 0
+          test "$actual" = \
+            "pamolive-expat4-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT tmpfs $EVIDENCE"
+          sudo -n umount "$EVIDENCE"
+  expat4-compare:
+    needs: [expat4-linux, expat4-independent]
+    if: needs['expat4-linux'].result == 'success' && needs['expat4-independent'].result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      SOURCE_LIST_SHA256: 7e4e3fa9ea91a00a03f9529111d08e2ae089982f4f7abc73f11e1f1369d8d564
+      FIRST_ID: ${{ needs['expat4-linux'].outputs.artifact_id }}
+      FIRST_DIGEST: ${{ needs['expat4-linux'].outputs.artifact_digest }}
+      FIRST_REVISION: ${{ needs['expat4-linux'].outputs.revision }}
+      FIRST_RUN_ID: ${{ needs['expat4-linux'].outputs.run_id }}
+      FIRST_ATTEMPT: ${{ needs['expat4-linux'].outputs.run_attempt }}
+      FIRST_JOB: ${{ needs['expat4-linux'].outputs.job_name }}
+      SECOND_ID: ${{ needs['expat4-independent'].outputs.artifact_id }}
+      SECOND_DIGEST: ${{ needs['expat4-independent'].outputs.artifact_digest }}
+      SECOND_REVISION: ${{ needs['expat4-independent'].outputs.revision }}
+      SECOND_RUN_ID: ${{ needs['expat4-independent'].outputs.run_id }}
+      SECOND_ATTEMPT: ${{ needs['expat4-independent'].outputs.run_attempt }}
+      SECOND_JOB: ${{ needs['expat4-independent'].outputs.job_name }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Reconstruct controller context and refuse mixed attempts
+        timeout-minutes: 2
+        env:
+          CHECK: ${{ runner.temp }}/expat4-compare-${{ github.run_id }}-${{ github.run_attempt }}
+          CONTEXT: ${{ runner.temp }}/expat4-compare-context-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REPOSITORY" = pamolive/PamOlive-Platform
+          test "$GITHUB_REF" = refs/heads/agent/expat4-linux-qualification
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$FIRST_REVISION" = "$GITHUB_SHA" && test "$SECOND_REVISION" = "$GITHUB_SHA"
+          test "$FIRST_RUN_ID" = "$GITHUB_RUN_ID" && test "$SECOND_RUN_ID" = "$GITHUB_RUN_ID"
+          test "$FIRST_ATTEMPT" = "$GITHUB_RUN_ATTEMPT" && test "$SECOND_ATTEMPT" = "$GITHUB_RUN_ATTEMPT"
+          test "$FIRST_JOB" = expat4-linux && test "$SECOND_JOB" = expat4-independent
+          [[ "$FIRST_ID" =~ ^[1-9][0-9]*$ ]] && [[ "$SECOND_ID" =~ ^[1-9][0-9]*$ ]]
+          test "$FIRST_ID" != "$SECOND_ID"
+          for name in FIRST_DIGEST SECOND_DIGEST; do
+            value="${!name}"
+            if [[ "$value" =~ ^[a-f0-9]{64}$ ]]; then printf -v "$name" 'sha256:%s' "$value"; fi
+            [[ "${!name}" =~ ^sha256:[a-f0-9]{64}$ ]]
+          done
+          printf 'FIRST_DIGEST=%s\nSECOND_DIGEST=%s\nCHECK=%s\nCONTEXT=%s\n' \
+            "$FIRST_DIGEST" "$SECOND_DIGEST" "$CHECK" "$CONTEXT" >> "$GITHUB_ENV"
+          test ! -e "$CHECK" && test ! -e "$CONTEXT"
+          mkdir -m 0700 "$CHECK"
+          printf '%s  deploy/expat-remediation/source-checksums.sha256\n' "$SOURCE_LIST_SHA256" | sha256sum --check --strict
+          python3 -I -S -B deploy/build_context.py --revision "$GITHUB_SHA" --destination "$CONTEXT" --output "$CHECK/context.json"
+      - name: Fetch exact raw ZIPs by ID and hash them before parsing
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts"
+          for side in first second; do
+            if test "$side" = first; then id="$FIRST_ID"; digest="$FIRST_DIGEST"; cap=67108864; else id="$SECOND_ID"; digest="$SECOND_DIGEST"; cap=12582912; fi
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --max-time 60 --max-filesize 262144 --retry 0 \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "$api/$id" -o "$CHECK/$side-meta.json"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --max-time 90 --max-filesize "$cap" --retry 0 \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "$api/$id/zip" -o "$CHECK/$side.zip"
+            test "$(wc -c < "$CHECK/$side.zip")" -le "$cap"
+            test "$(sha256sum "$CHECK/$side.zip" | cut -d' ' -f1)" = "${digest#sha256:}"
+          done
+      - name: Compare exact package bytes under closed CI identities
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          python3 -I -S -B deploy/expat-remediation/compare_independent.py \
+            "$CHECK/first.zip" "$CHECK/second.zip" \
+            "$CHECK/first-meta.json" "$CHECK/second-meta.json" \
+            "$FIRST_ID" "$FIRST_DIGEST" "$SECOND_ID" "$SECOND_DIGEST" \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_REPOSITORY" \
+            "$CHECK/context.json" deploy/expat-remediation/source-checksums.sha256 \
+            "$CHECK/compare.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        timeout-minutes: 2
+        with:
+          name: expat4-byte-compare-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.CHECK }}/compare.json
           if-no-files-found: error
           retention-days: 7

@@ -29,6 +29,26 @@ def environment():
 
 
 class Contracts(unittest.TestCase):
+    def test_test_error_hint_is_closed_and_never_exports_message(self):
+        for raw, expected in (
+            (
+                "Traceback\nplatform_core.models.AccountSecurity.DoesNotExist: SYNTHETIC_PRIVATE",
+                "DoesNotExist",
+            ),
+            ("Traceback\nValueError: SYNTHETIC_PRIVATE", "ValueError"),
+            (
+                "Traceback\ndjango.core.exceptions.SynchronousOnlyOperation: SYNTHETIC_PRIVATE",
+                "SynchronousOnlyOperation",
+            ),
+            ("Traceback\nPrivateError: SYNTHETIC_PRIVATE", "other"),
+            ("Traceback\nValueError: first\n::error::SYNTHETIC_PRIVATE", "other"),
+            (None, "other"),
+        ):
+            with self.subTest(expected=expected):
+                result = lab.closed_test_error_type(raw)
+                self.assertEqual(result, expected)
+                self.assertNotIn("PRIVATE", result)
+
     def test_chrome_refusal_codes_are_exact_closed_and_phase_exclusive(self):
         class PrivateValueError(ValueError):
             def __str__(self):
@@ -68,7 +88,7 @@ class Contracts(unittest.TestCase):
 
     def test_chrome_leaf_projection_has_fixed_path_closed_types_and_no_target(self):
         row = SimpleNamespace(st_mode=0o100755, st_uid=0, st_gid=1, st_nlink=2, st_size=1234)
-        fixed = Path("/opt/google/chrome/chrome")
+        fixed = lab.SECURE_TARGET
         with (
             mock.patch.object(Path, "lstat", return_value=row) as read,
             mock.patch.object(Path, "resolve", return_value=Path("/synthetic/target")),
@@ -116,9 +136,8 @@ class Contracts(unittest.TestCase):
             for n in ast.walk(function)
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "Path"
         ]
-        self.assertEqual(
-            [ast.literal_eval(n.args[0]) for n in paths], [str(fixed).replace("\\", "/")]
-        )
+        self.assertEqual(paths, [])
+        self.assertIn("path = SECURE_TARGET", ast.unparse(function))
 
     def test_chrome_leaf_absent_or_bad_numeric_metadata_remains_unknown(self):
         original = dict(st_mode=0o100755, st_uid=0, st_gid=0, st_nlink=1, st_size=8)
@@ -182,7 +201,9 @@ class Contracts(unittest.TestCase):
                     mock.patch.object(Path, "lstat", lstat),
                     mock.patch.object(Path, "resolve", lambda path, strict=False: path),
                     mock.patch.object(os, "getuid", return_value=1001, create=True),
-                    mock.patch.dict(os.environ, {"RUNNER_TEMP": tmp, "GITHUB_SHA": "a" * 40}),
+                    mock.patch.object(
+                        os, "environ", {**os.environ, "RUNNER_TEMP": tmp, "GITHUB_SHA": "a" * 40}
+                    ),
                     mock.patch.object(lab, "source_binding", return_value={}),
                     mock.patch.object(lab, "resources", return_value={}),
                     mock.patch.object(lab, "tool_pin", return_value={}),
@@ -209,7 +230,7 @@ class Contracts(unittest.TestCase):
 
     def source_fixture(self, root):
         pins, files = {}, {}
-        for index in range(24):
+        for index in range(30):
             name = f"template-{index:02d}.txt"
             (root / name).write_bytes(b"synthetic UI source")
             pins[name] = files[name] = hashlib.sha256(b"synthetic UI source").hexdigest()
@@ -238,7 +259,7 @@ class Contracts(unittest.TestCase):
             reader = SimpleNamespace(read_regular=lambda path, cap: path.read_bytes())
             with mock.patch.object(lab, "bounded", return_value=reader):
                 self.assertEqual(
-                    len(lab.source_binding(root, receipt, "a" * 40)["reviewed_UI_inputs"]), 24
+                    len(lab.source_binding(root, receipt, "a" * 40)["reviewed_UI_inputs"]), 30
                 )
                 (root / "template-01.txt").write_bytes(b"mutated source")
                 del pins["template-01.txt"]
@@ -274,6 +295,16 @@ class Contracts(unittest.TestCase):
             P1G_HEAD_REPOSITORY="pamolive/PamOlive-Platform",
         )
         lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/p1g-evidence-navigation-main"
+        lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/p1fg-convergence-main"
+        lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/p1g-native-browser-flow"
+        lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/unreviewed"
+        with self.assertRaises(ValueError):
+            lab.guard(env, platform="linux", uid=1001)
+        env["GITHUB_HEAD_REF"] = "agent/p1fg-convergence-main"
         env["P1G_HEAD_REPOSITORY"] = "foreign/fork"
         with self.assertRaises(ValueError):
             lab.guard(env, platform="linux", uid=1001)
@@ -401,6 +432,7 @@ class Contracts(unittest.TestCase):
         self.assertNotIn("--no-sandbox", body)
         self.assertNotIn("ignore_https_errors=True", body)
         self.assertNotIn("force_login", body)
+        self.assertNotIn("DJANGO_ALLOW_ASYNC_UNSAFE", body)
         self.assertNotIn("storage_state=", body)
         self.assertNotIn('session["mfa_verified_at"]', body)
         self.assertIn("WebAuthn.addVirtualAuthenticator", body)

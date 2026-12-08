@@ -1,0 +1,143 @@
+name: ncurses infocmp candidate qualification
+on:
+  pull_request:
+    paths:
+      - .github/workflows/ncurses-infocmp-candidate.yml
+      - deploy/ncurses_remediation.py
+      - deploy/ncurses-remediation/**
+      - tests/test_ncurses_remediation.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    # Do not execute source from untrusted forks on a privileged runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Static synthetic tests
+        run: |
+          test "$(uname -m)" = x86_64
+          python -m unittest tests.test_ncurses_remediation
+      - name: Acquire pinned public signed material
+        run: |
+          sh deploy/ncurses-remediation/acquire-public.sh "$RUNNER_TEMP/ncurses-materials"
+      - name: Build disposable Debian trixie builder
+        run: |
+          timeout 1800 docker build --pull=false \
+            --file deploy/ncurses-remediation/Dockerfile.lab \
+            --tag pamolive-ncurses-candidate-builder:local \
+            deploy/ncurses-remediation
+          docker image inspect --format '{{.Id}}' pamolive-ncurses-candidate-builder:local > "$RUNNER_TEMP/ncurses-builder-image-id"
+      - name: Reproduce and correct exact-source ASan finding
+        run: |
+          set -o pipefail
+          mkdir -m 0700 "$RUNNER_TEMP/ncurses-work"
+          timeout 1800 docker run --rm --network none --cpus=2 --memory=6g \
+            --memory-swap=6g --pids-limit=256 --cap-drop=ALL \
+            --security-opt no-new-privileges --read-only \
+            --tmpfs /tmp:rw,nosuid,nodev,size=1g --tmpfs /var/tmp:rw,nosuid,nodev,size=256m \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+            --volume "$GITHUB_WORKSPACE:/source:ro" \
+            --volume "$RUNNER_TEMP/ncurses-materials:/materials:ro" \
+            --volume "$RUNNER_TEMP/ncurses-work:/work:rw" \
+            --workdir /source pamolive-ncurses-candidate-builder:local \
+            sh deploy/ncurses-remediation/test-asan.sh /materials /work/asan \
+              /materials/keyring-extract/usr/share/keyrings/debian-keyring.gpg \
+              /materials/keyring-extract/usr/share/keyrings/debian-maintainers.gpg \
+              /materials/ncurses-upstream.gpg \
+            2>&1 | tee "$RUNNER_TEMP/ncurses-work/asan-output.log"
+      - name: Build and verify Debian package candidate
+        run: |
+          set -o pipefail
+          timeout 2400 docker run --rm --network none --cpus=2 --memory=6g \
+            --memory-swap=6g --pids-limit=256 --cap-drop=ALL \
+            --security-opt no-new-privileges --read-only \
+            --tmpfs /tmp:rw,nosuid,nodev,size=1g --tmpfs /var/tmp:rw,nosuid,nodev,size=256m \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+            --volume "$GITHUB_WORKSPACE:/source:ro" \
+            --volume "$RUNNER_TEMP/ncurses-materials:/materials:ro" \
+            --volume "$RUNNER_TEMP/ncurses-work:/work:rw" \
+            --workdir /source pamolive-ncurses-candidate-builder:local \
+            sh deploy/ncurses-remediation/build-debian.sh /materials /work/build \
+              /materials/keyring-extract/usr/share/keyrings/debian-keyring.gpg \
+              /materials/keyring-extract/usr/share/keyrings/debian-maintainers.gpg \
+              /materials/ncurses-upstream.gpg \
+            2>&1 | tee "$RUNNER_TEMP/ncurses-work/build-output.log"
+      - name: Record non-promoting evidence
+        run: |
+          mkdir -m 0700 "$RUNNER_TEMP/ncurses-evidence"
+          docker run --rm --network none --read-only pamolive-ncurses-candidate-builder:local \
+            dpkg-query -W > "$RUNNER_TEMP/ncurses-evidence/builder-packages.txt"
+          cp "$RUNNER_TEMP/ncurses-work/asan/old.err" "$RUNNER_TEMP/ncurses-evidence/old-asan.txt"
+          cp "$RUNNER_TEMP/ncurses-work/asan/new.err" "$RUNNER_TEMP/ncurses-evidence/new-asan.txt"
+          cp "$RUNNER_TEMP/ncurses-work/build/prepared/SOURCE-PREPARATION.json" \
+            "$RUNNER_TEMP/ncurses-evidence/source-preparation.json"
+          BUILDER_ID="$(cat "$RUNNER_TEMP/ncurses-builder-image-id")" \
+          CANDIDATE="$RUNNER_TEMP/ncurses-work/build/ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb" \
+          PACKAGE_FS="$RUNNER_TEMP/ncurses-work/build/package-fs.tar" \
+          PYTHONPATH="$GITHUB_WORKSPACE" \
+          EVIDENCE="$RUNNER_TEMP/ncurses-evidence/candidate-receipt.json" python - <<'PY'
+          import hashlib, json, os, pathlib
+          from deploy.ncurses_remediation import verify_infocmp_payload
+          candidate = pathlib.Path(os.environ['CANDIDATE'])
+          if not candidate.is_file() or candidate.is_symlink() or not (0 < candidate.stat().st_size <= 20 * 1024 * 1024):
+              raise SystemExit('Candidate package is missing, linked, empty or oversized')
+          candidate_bytes = candidate.read_bytes()
+          if len(candidate_bytes) != candidate.stat().st_size:
+              raise SystemExit('Candidate package changed during read')
+          artifact_name = candidate.name
+          if artifact_name != 'ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb':
+              raise SystemExit('Unexpected candidate package name')
+          receipt = {
+              'schema': 'pamolive.ncurses-infocmp-local-candidate.v1',
+              'source_revision': os.environ['GITHUB_SHA'],
+              'builder_image_id': os.environ['BUILDER_ID'],
+              'candidate_artifact': artifact_name,
+              'candidate_size': len(candidate_bytes),
+              'candidate_sha256': hashlib.sha256(candidate_bytes).hexdigest(),
+              'infocmp_elf_sha256': verify_infocmp_payload(pathlib.Path(os.environ['PACKAGE_FS'])),
+              'asan_red_green_passed': True,
+              'debian_candidate_built': True,
+              'product_image_built': False,
+              'image_scan_passed': False,
+              'release_qualified': False,
+              'authorizes_exception': False,
+          }
+          evidence = pathlib.Path(os.environ['EVIDENCE'])
+          evidence.write_text(json.dumps(receipt, sort_keys=True, indent=2) + '\n')
+          (evidence.parent / artifact_name).write_bytes(candidate_bytes)
+          PY
+      - name: Preserve bounded synthetic failure diagnostics
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/ncurses-evidence"
+          copy_log() {
+            source=$1
+            target=$2
+            if [ -f "$source" ] && [ ! -L "$source" ]; then
+              head -c 1048576 "$source" > "$RUNNER_TEMP/ncurses-evidence/$target"
+            fi
+          }
+          copy_log "$RUNNER_TEMP/ncurses-work/asan-output.log" asan-step.log
+          copy_log "$RUNNER_TEMP/ncurses-work/build-output.log" build-step.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/old.err" old-asan-diagnostic.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/new.err" new-asan-diagnostic.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/tic.err" tic-diagnostic.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/old-configure.log" old-configure.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/new-configure.log" new-configure.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/old/config.log" old-config-detail.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/new/config.log" new-config-detail.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/old-make.log" old-make.log
+          copy_log "$RUNNER_TEMP/ncurses-work/asan/new-make.log" new-make.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ncurses-candidate-evidence-not-release
+          path: ${{ runner.temp }}/ncurses-evidence/
+          if-no-files-found: warn
+          retention-days: 7

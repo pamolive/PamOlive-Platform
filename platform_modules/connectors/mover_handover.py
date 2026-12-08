@@ -173,6 +173,13 @@ def withdrawals_ready(identity_id):
         attempts__gt=0,
     )
     for add in positives:
+        # A lost or ambiguous PATCH can be applied by the peer after the first
+        # confirmed removal. The new role must wait for an independent
+        # resolution of that uncertainty, not just one negative GET.
+        if ExecutionEvidence.objects.filter(
+            change=add, code="remote_effect_unresolved"
+        ).exists():
+            return False
         removals = ExternalChange.objects.filter(
             grant_id=add.grant_id,
             kind="remove_membership",

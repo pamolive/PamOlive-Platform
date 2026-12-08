@@ -7,6 +7,7 @@ review and executable archive conditions, not a global scanner ignore list.
 
 import argparse
 import base64
+import bisect
 import fnmatch
 import gzip
 import hashlib
@@ -20,10 +21,11 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 try:
-    from deploy import build_recipe, krb5_inventory, qualified_image
+    from deploy import build_recipe, krb5_inventory, krb5_official, qualified_image
 except ModuleNotFoundError:
     import build_recipe
     import krb5_inventory
+    import krb5_official
     import qualified_image
 
 SCHEMA = "pamolive.image-scan-policy.v1"
@@ -56,6 +58,28 @@ GCC_SOURCES = {
         "harfbuzz_10.2.0-1+deb13u1.debian.tar.xz":
             "7694792ba03256931cbd068b9100d5bcca1d63496434af3c30b56babddd01d90"}},
 }
+TARGETED_MODULE_SUFFIXES = ("/Pod/Text.pm", "/Archive/Tar.pm")
+DECLARED_PERL_IMAGE_ROOTS = (
+    "/usr/share/perl5", "/usr/share/perl/5.40",
+    "/usr/lib/x86_64-linux-gnu/perl-base",
+    "/usr/lib/x86_64-linux-gnu/perl/5.40",
+    "/usr/local/share/perl/5.40.1",
+    "/usr/local/lib/x86_64-linux-gnu/perl/5.40.1",
+)
+NCURSES_INFOCMP = "/usr/bin/infocmp"
+NCURSES_INFOCMP_SHA256 = (
+    "06a15e9ba1dfbe0f1223e10292f0220a9d98d3c3577cd27b025e7c15ab275b39"
+)
+NCURSES_PACKAGES = {
+    "ncurses-bin": ("6.5+20250216-2+pamolive1", "/var/lib/dpkg/info/ncurses-bin.list"),
+    "ncurses-base": ("6.5+20250216-2", "/var/lib/dpkg/info/ncurses-base.list"),
+    "libncursesw6": ("6.5+20250216-2", "/var/lib/dpkg/info/libncursesw6:amd64.list"),
+    "libtinfo6": ("6.5+20250216-2", "/var/lib/dpkg/info/libtinfo6:amd64.list"),
+}
+NCURSES_OBSERVATION_PATHS = (
+    NCURSES_INFOCMP, "/var/lib/dpkg/status",
+    *(item[1] for item in NCURSES_PACKAGES.values()),
+)
 
 
 class ScanPolicyError(ValueError):
@@ -96,13 +120,15 @@ class ArchiveFacts(tuple):
     """Preserve the existing (names, files) interface, with an optional sentinel."""
 
     def __new__(cls, names, files, elf_set=None, *, entries=None, contents=None, captured=None,
-                layer_digests=None):
+                layer_digests=None, final_nodes=None, ambiguous_nodes=None):
         value = super().__new__(cls, (names, files))
         value.elf_set = elf_set
         value.entries = entries
         value.contents = contents
         value.captured = captured
         value.layer_digests = layer_digests
+        value.final_nodes = final_nodes
+        value.ambiguous_nodes = ambiguous_nodes
         return value
 
     def __getnewargs__(self):
@@ -239,10 +265,17 @@ def high_groups(report, scope):
                    "namespace": vulnerability.get("namespace", ""),
                    "data_source": vulnerability.get("dataSource", ""),
                    "distro": {key: distro.get(key, "") for key in ("name", "version")}}
-        key = canonical(finding)
-        group = groups.setdefault(key, {**finding, "packages": []})
         package = {key: artifact.get(key, "") for key in ("name", "version", "type", "purl")}
         require(all(isinstance(value, str) for value in package.values()), "package_identity")
+        # This advisory affects infocmp, shipped by ncurses-bin. Keep each Debian
+        # binary package independently reviewable; a source-wide decision would
+        # silently cover libraries and terminfo data that need separate evidence.
+        split_ncurses = (scope == "os" and finding["source_package"] == "ncurses"
+                         and finding["vulnerability_id"] == "CVE-2025-69720"
+                         and finding["namespace"] == "debian:distro:debian:13"
+                         and finding["distro"]["name"] == "debian")
+        key = canonical((finding, package) if split_ncurses else finding)
+        group = groups.setdefault(key, {**finding, "packages": []})
         if package not in group["packages"]:
             group["packages"].append(package)
     result = {}
@@ -351,6 +384,8 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
     capture_set = reject_cjson_elf or bool(forbidden_elf_sha256) or bool(read_paths) or any(
         item.get("kind") == "elf_set" for item in conditions)
     names, elves, entries = set(), {}, {}
+    final_nodes, ambiguous_nodes = {}, set()
+    final_index, terminal = {}, object()
     captured = {}
     # Hardlinks retain bytes even after their original path is removed. Track
     # immutable content snapshots and link groups, never filesystem links.
@@ -364,7 +399,44 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                    for dependencies in hardlink_dependencies.values()
                    for dependency in dependencies)
 
+    def index_final(path):
+        branch = final_index
+        for component in PurePosixPath(path).parts[1:]:
+            branch = branch.setdefault(component, {})
+        branch[terminal] = True
+
+    def invalidate_final(path, *, preserve=()):
+        parts = PurePosixPath(path).parts[1:]
+        branch = final_index
+        lineage = []
+        for component in parts:
+            child = branch.get(component)
+            if child is None:
+                return
+            lineage.append((branch, component))
+            branch = child
+
+        def discard_subtree(node, current):
+            if terminal in node and current not in preserve:
+                final_nodes.pop(current, None)
+                ambiguous_nodes.discard(current)
+                del node[terminal]
+            for component, child in list(node.items()):
+                if component is terminal:
+                    continue
+                descendant = current.rstrip("/") + "/" + component
+                if discard_subtree(child, descendant):
+                    del node[component]
+            return not node
+
+        if discard_subtree(branch, path):
+            for parent, component in reversed(lineage):
+                del parent[component]
+                if parent:
+                    break
+
     def invalidate(path, *, preserve=()):
+        invalidate_final(path, preserve=preserve)
         for mapping in (elves, entries, captured):
             for existing in list(mapping):
                 if existing not in preserve and (existing == path or existing.startswith(
@@ -416,6 +488,8 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                         names.add(name)
                         pure = PurePosixPath(name)
                         blocked = any(str(parent) in non_directories for parent in pure.parents)
+                        final_blocked = any(final_nodes.get(str(parent), {}).get("type")
+                                            not in (None, "directory") for parent in pure.parents)
                         # We do not emulate writes through directory symlinks. Such
                         # archives cannot establish a complete final-ELF sentinel.
                         require(not capture_set or not blocked, "elf_set_ambiguous_ancestor")
@@ -430,11 +504,24 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                             # OCI whiteouts hide LOWER layers, independent of TAR
                             # order. New files from this same layer must survive.
                             invalidate(target, preserve=touched)
+                            if final_blocked:
+                                ambiguous_nodes.add(target)
+                                index_final(target)
                             non_directories = {path for path in non_directories
                                 if path in touched or not (path == target or path.startswith(
                                     target.rstrip("/") + "/"))}
                             continue
                         touched.add(name)
+                        if final_blocked:
+                            ambiguous_nodes.add(name)
+                            index_final(name)
+                        else:
+                            if member.isdir():
+                                if final_nodes.get(name, {}).get("type") not in (
+                                        None, "directory"):
+                                    invalidate_final(name, preserve=touched - {name})
+                                final_nodes[name] = {"type": "directory"}
+                                index_final(name)
                         if member.isdir():
                             elves.pop(name, None)
                             entries.pop(name, None)
@@ -453,7 +540,29 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                                     "elf_set_hardlink_replacement")
                         require(not capture_set or not masks_current_dependency(name),
                                 "elf_set_hardlink_replacement")
+                        link = member.linkname if member.issym() or member.islnk() else None
+                        valid_link = (isinstance(link, str) and 0 < len(link) <= 4096
+                                      and "\x00" not in link and "\\" not in link)
+                        hardlink_target = "/" + link.lstrip("/") if member.islnk() and valid_link \
+                            else None
+                        source = final_nodes.get(str(PurePosixPath(hardlink_target))) \
+                            if hardlink_target is not None else None
+                        hardlink_present = (source is not None and (
+                            source["type"] == "file" or source["type"] == "hardlink" and
+                            source.get("present") is True))
                         invalidate(name)
+                        if final_blocked:
+                            ambiguous_nodes.add(name)
+                            index_final(name)
+                        else:
+                            final_nodes[name] = {
+                                "type": "symlink" if member.issym() else
+                                        "hardlink" if member.islnk() else
+                                        "file" if member.isfile() else "unknown",
+                                "target": link if valid_link else None,
+                                "present": hardlink_present if member.islnk() else None,
+                            }
+                            index_final(name)
                         if capture_set or name in ancestors:
                             non_directories.add(name)
                         if blocked:
@@ -541,7 +650,8 @@ def archive_facts(archive, conditions, *, read_paths=(), expected_diff_ids=None,
                         entries=entries if capture_set else None,
                         contents={name: {key: item[key] for key in ("sha256", "class", "machine")}
                                   for name, item in contents.items()} if capture_set else None,
-                        captured=captured, layer_digests=layer_digests)
+                        captured=captured, layer_digests=layer_digests,
+                        final_nodes=final_nodes, ambiguous_nodes=ambiguous_nodes)
 
 
 
@@ -588,6 +698,202 @@ def conditions_hold(conditions, facts):
     return True
 
 
+def targeted_module_path_observations(facts):
+    """Record literal TAR member names, not runtime module availability."""
+    require(isinstance(facts, ArchiveFacts), "module_path_archive_facts")
+    return {
+        "schema": "pamolive.exact-image-module-paths/1",
+        "scope": "all_archive_layers_including_later_whiteouts",
+        "symlink_resolution_performed": False,
+        "runtime_absence_proven": False,
+        "authorizes_exception": False,
+        "checks": [
+            {
+                "suffix": suffix,
+                "no_literal_member_with_suffix_in_any_layer": conditions_hold(
+                    [{"kind": "absent_path_suffix", "suffix": suffix}], facts
+                ),
+            }
+            for suffix in TARGETED_MODULE_SUFFIXES
+        ],
+    }
+
+
+def ncurses_image_observation(facts):
+    """Report bounded archive facts; never grant a CVE disposition."""
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.captured, dict) and
+            isinstance(facts.final_nodes, dict), "ncurses_observation_facts")
+    raw_status = facts.captured.get("/var/lib/dpkg/status", b"")
+    selected, ambiguous = {}, False
+    try:
+        status_text = raw_status.decode("utf-8")
+        status_utf8_valid = True
+    except UnicodeDecodeError:
+        status_text, status_utf8_valid, ambiguous = "", False, True
+    for paragraph in status_text.replace("\r\n", "\n").split("\n\n"):
+        fields = {}
+        for line in paragraph.splitlines():
+            if line.startswith((" ", "\t")) or ": " not in line:
+                continue
+            name, value = line.split(": ", 1)
+            if name in fields:
+                ambiguous = True
+            fields[name] = value
+        name = fields.get("Package")
+        if name in NCURSES_PACKAGES:
+            if name in selected:
+                ambiguous = True
+            selected[name] = fields
+    packages = {}
+    for name, (expected_version, list_path) in NCURSES_PACKAGES.items():
+        fields = selected.get(name, {})
+        version = fields.get("Version")
+        version = (version if isinstance(version, str) and
+                   re.fullmatch(r"[A-Za-z0-9.+:~_-]{1,128}", version) else None)
+        architecture = fields.get("Architecture")
+        architecture = architecture if architecture in ("amd64", "all") else None
+        raw_list = facts.captured.get(list_path)
+        try:
+            lines = raw_list.decode("utf-8").splitlines() if raw_list is not None else None
+            list_utf8_valid = lines is not None and all(
+                line.startswith("/") and "\0" not in line for line in lines)
+        except UnicodeDecodeError:
+            lines, list_utf8_valid = None, False
+        owns_infocmp = (NCURSES_INFOCMP in lines if list_utf8_valid else None)
+        packages[name] = {
+            "version": version,
+            "architecture": architecture,
+            "installed": fields.get("Status") == "install ok installed",
+            "list_present": raw_list is not None,
+            "list_utf8_valid": list_utf8_valid,
+            "list_sha256": hashlib.sha256(raw_list).hexdigest() if raw_list is not None else None,
+            "lists_infocmp": owns_infocmp,
+            "expected_version": expected_version,
+        }
+    node = facts.final_nodes.get(NCURSES_INFOCMP, {})
+    elf = facts[1].get(NCURSES_INFOCMP, {}) if node.get("type") == "file" else {}
+    infocmp = {"final_type": node.get("type", "absent"), "class": elf.get("class"),
+               "sha256": elf.get("sha256")}
+    expected_owner = (packages["ncurses-bin"]["lists_infocmp"] is True and
+                      all(packages[name]["lists_infocmp"] is False
+                          for name in NCURSES_PACKAGES if name != "ncurses-bin"))
+    expected_packages = all(
+        item["installed"] and item["version"] == item["expected_version"] and
+        item["architecture"] == ("all" if name == "ncurses-base" else "amd64")
+        for name, item in packages.items()
+    )
+    return {
+        "schema": "pamolive.ncurses-exact-image-observation.v1",
+        "scope": "final_archive_files_only; runtime_mounts_not_assessed",
+        "infocmp": infocmp,
+        "dpkg_status_sha256": hashlib.sha256(raw_status).hexdigest() if raw_status else None,
+        "dpkg_status_utf8_valid": status_utf8_valid,
+        "packages": packages,
+        "ambiguous_dpkg_status": ambiguous,
+        "expected_final_footprint_observed": (
+            not ambiguous and expected_packages and expected_owner and
+            infocmp == {"final_type": "file", "class": 64,
+                        "sha256": NCURSES_INFOCMP_SHA256}
+        ),
+        "authorizes_exception": False,
+    }
+
+
+def sasl_digestmd5_path_observation(facts):
+    """Literal archive-name diagnostic only; not plugin reachability proof."""
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict),
+            "sasl_path_observation_facts")
+    pattern = "libdigestmd5.so*"
+    return {
+        "schema": "pamolive.sasl-digestmd5-path-observation.v1",
+        "scope": "literal_member_names_in_all_archive_layers; no_runtime_resolution",
+        "no_literal_member_in_any_layer": conditions_hold(
+            [{"kind": "absent_basename_glob", "pattern": pattern}], facts),
+        "final_literal_node_count": sum(
+            fnmatch.fnmatchcase(PurePosixPath(path).name, pattern)
+            for path in facts.final_nodes),
+        "renamed_or_static_code_absence_proven": False,
+        "runtime_mounts_assessed": False,
+        "authorizes_exception": False,
+    }
+
+
+def _final_image_path_status(nodes, sorted_paths, ambiguous, path):
+    """Resolve one declared image path, never consulting the host filesystem."""
+    if any(path == item or path.startswith(item.rstrip("/") + "/") for item in ambiguous):
+        return "indeterminate"
+    pending = list(PurePosixPath(path).parts[1:])
+    resolved, visited = [], set()
+    followed_link = False
+    hops = 0
+    while pending:
+        part = pending.pop(0)
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not resolved:
+                return "indeterminate"
+            resolved.pop()
+            continue
+        resolved.append(part)
+        current = "/" + "/".join(resolved)
+        if any(current == item or current.startswith(item.rstrip("/") + "/")
+               for item in ambiguous):
+            return "indeterminate"
+        node = nodes.get(current)
+        if node is None:
+            prefix = current.rstrip("/") + "/"
+            index = bisect.bisect_left(sorted_paths, prefix)
+            if index < len(sorted_paths) and sorted_paths[index].startswith(prefix):
+                continue
+            return "indeterminate" if followed_link else "absent"
+        kind = node["type"]
+        if kind == "symlink":
+            hops += 1
+            marker = (current, tuple(pending))
+            if hops > 16 or marker in visited or not node.get("target"):
+                return "indeterminate"
+            visited.add(marker)
+            target = node["target"]
+            resolved = [] if target.startswith("/") else resolved[:-1]
+            pending = list(PurePosixPath(target).parts) + pending
+            if pending and pending[0] == "/":
+                pending.pop(0)
+            if len(pending) + len(resolved) > 512:
+                return "indeterminate"
+            followed_link = True
+        elif pending and kind != "directory":
+            return "indeterminate" if followed_link or kind == "unknown" else "absent"
+        elif not pending:
+            if kind == "file" or kind == "hardlink" and node.get("present"):
+                return "present"
+            return "indeterminate" if kind in ("unknown", "hardlink") else "absent"
+    return "absent"
+
+
+def targeted_module_final_observations(facts, *, roots):
+    """Diagnostic of final nodes at finite declared paths; not Perl @INC proof."""
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict) and
+            isinstance(facts.ambiguous_nodes, set), "module_final_archive_facts")
+    require(isinstance(roots, (list, tuple)) and 1 <= len(roots) <= 16 and
+            all(isinstance(root, str) and root != "/" and
+                checked_path(root) == root for root in roots), "module_declared_roots")
+    paths = sorted({root.rstrip("/") + suffix for root in roots
+                    for suffix in TARGETED_MODULE_SUFFIXES})
+    sorted_paths = sorted(facts.final_nodes)
+    return {
+        "schema": "pamolive.exact-image-module-paths/2",
+        "scope": "final_nodes_at_declared_image_paths_only",
+        "declared_roots": list(roots),
+        "symlink_resolution_performed": True,
+        "runtime_absence_proven": False,
+        "authorizes_exception": False,
+        "checks": [{"path": path, "status": _final_image_path_status(
+            facts.final_nodes, sorted_paths, facts.ambiguous_nodes, path)}
+            for path in paths],
+    }
+
+
 def json_bytes(raw, maximum=2 * 1024**2):
     require(isinstance(raw, bytes) and len(raw) <= maximum, "archive_json_budget")
     value = json.loads(raw, object_pairs_hook=pairs)
@@ -616,6 +922,54 @@ def source_coverage(recipe, facts):
     require(actual == expected, "source_archive_changed")
     return {"source_files": len(expected) - len(recipe["generated_assets"]),
             "generated_assets": dict(recipe["generated_assets"])}
+
+
+def verify_archive_official_krb5(archive):
+    """Mandatory read-only proof for the current official Debian u2 image."""
+    before = hash_file(archive)
+    first = archive_facts(archive, [], read_paths=[krb5_official.MANIFEST_PATH])
+    require(krb5_official.MANIFEST_PATH in first.captured, "krb5_official_manifest_missing")
+    raw_manifest = first.captured[krb5_official.MANIFEST_PATH]
+    manifest = krb5_official.validate_manifest(json_bytes(raw_manifest))
+    prefix = krb5_official.PREFIX + "/"
+    material_names = {"InRelease", "Release", "Packages.xz", "gpgv.status",
+                      "debian-archive-keyring.gpg"}
+    names = {krb5_official.MANIFEST_PATH, prefix + "provenance.json",
+             "/var/lib/dpkg/status"}
+    names.update(prefix + name for name in material_names)
+    names.update(krb5_official.package_path(name) for name in krb5_official.RUNTIME)
+    names.update(item["path"] for item in manifest["libraries"])
+    facts = archive_facts(archive, [], read_paths=sorted(names))
+    require(names == set(facts.captured) and
+            facts.captured[krb5_official.MANIFEST_PATH] == raw_manifest and
+            hash_file(archive) == before, "krb5_official_archive_changed")
+    links = {}
+    for package in krb5_official.RUNTIME:
+        path = krb5_official.soname_path(package)
+        entry = (facts.entries or {}).get(path)
+        require(entry is not None and entry.get("type") == "symlink",
+                "krb5_official_soname_link")
+        links[path] = entry.get("target")
+    proof = krb5_official.verify_archive_bytes(
+        manifest, facts.captured[prefix + "provenance.json"],
+        {name: facts.captured[prefix + name] for name in material_names},
+        {name: facts.captured[krb5_official.package_path(name)]
+         for name in krb5_official.RUNTIME},
+        facts.captured["/var/lib/dpkg/status"],
+        {item["path"]: facts.captured[item["path"]] for item in manifest["libraries"]},
+        links,
+    )
+    return {**proof, "archive_sha256": before,
+            "manifest_sha256": hashlib.sha256(raw_manifest).hexdigest(),
+            "layer_diff_ids": facts.layer_digests}
+
+
+def require_official_krb5_policy(policy):
+    # Historical v1 backport decisions remain readable by the pure evaluator,
+    # but cannot authorize a finding on the new official-u2 product image.
+    require(not any(entry.get("disposition") == "fixed_by_backport"
+                    for entry in policy.get("findings", [])),
+            "obsolete_krb5_exception")
 
 
 def verify_archive_backport(archive, recipe, repo):
@@ -892,6 +1246,66 @@ def check_fixture(fixture):
         "positive_fixture_identity")
 
 
+def verify_expat_binding(archive, config_id, archive_sha256, compiled_sbom):
+    """Observe the reviewed Expat rebuild and its exact SBOM projection."""
+    from deploy import expat_image, native_sbom
+
+    report = expat_image.examine(archive, config_id, reviewed_rebuild=True)
+    require(report["archive_sha256"] == archive_sha256, "expat_rebuild_archive")
+    expected, dependencies, roots = native_sbom.expat_components(report, config_id, "image_config")
+    prefixes = (native_sbom.PREFIX + "expat:", native_sbom.PREFIX + "expat-file:")
+    names = {item["name"] for item in expected} | {"libexpat1", "libexpat1-dev"}
+    purl_prefixes = ("pkg:generic/expat@", "pkg:deb/debian/libexpat1@",
+                     "pkg:deb/debian/libexpat1-dev@")
+    path_keys = {"pamolive:native:path", "pamolive:native:alias"}
+    paths = {prop["value"] for item in expected for prop in item.get("properties", [])
+             if prop["name"] in path_keys}
+    image_ref = native_sbom.PREFIX + "image:image_config:" + config_id
+    images, observed = [], []
+    pending = list(compiled_sbom["components"])
+    metadata = compiled_sbom["metadata"]
+    if "component" in metadata:
+        pending.append(metadata["component"])
+    count = 0
+    while pending:
+        item = pending.pop()
+        count += 1
+        children = item.get("components", [])
+        require(count + len(pending) + len(children) <= 5000, "expat_sbom_component_budget")
+        pending.extend(children)
+        ref = item.get("bom-ref", "")
+        if ref == image_ref:
+            images.append(item)
+        if (ref.startswith(prefixes) or item.get("name") in names
+                or item.get("purl", "").startswith(purl_prefixes)
+                or any(prop["name"] in path_keys and prop["value"] in paths
+                       for prop in item.get("properties", []))):
+            observed.append(item)
+    observed_edges = [row for row in compiled_sbom["dependencies"]
+                      if row["ref"].startswith(prefixes)]
+    image_edges = [row for row in compiled_sbom["dependencies"] if row["ref"] == image_ref]
+    require(
+        sorted(observed, key=canonical) == sorted(expected, key=canonical)
+        and sorted(observed_edges, key=canonical) == sorted(dependencies, key=canonical)
+        and len(images) == len(image_edges) == 1 and images[0]["type"] == "container"
+        and isinstance(image_edges[0].get("dependsOn"), list)
+        and all(image_edges[0]["dependsOn"].count(ref) == 1 for ref in roots),
+        "expat_sbom_components",
+    )
+    report_sha256 = hashlib.sha256(expat_image.report_bytes(report)).hexdigest()
+    require(
+        [p["value"] for p in metadata.get("properties", [])
+         if p["name"] == "pamolive:sbom:expat-input-sha256"] == [report_sha256],
+        "expat_sbom_binding",
+    )
+    return {
+        "image_id": config_id,
+        "archive_sha256": archive_sha256,
+        "report_sha256": report_sha256,
+        "authorizes_exception": False,
+    }
+
+
 def qualify(os_report, compiled_report, positive_report, compiled_sbom, policy, *,
             config_id, config_bytes, facts, repo, now=None, archive=None):
     """Pure policy evaluation after files/archive identities have been checked."""
@@ -985,6 +1399,8 @@ def main(argv=None):
     for name in ("bundle", "revision", "os-report", "compiled-sbom", "compiled-report",
                  "positive-report", "scanner-archive", "policy", "output"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--verify-expat-binding", action="store_true",
+                        help="Verify Expat archive and SBOM evidence without a disposition.")
     args = parser.parse_args(argv)
     fd = None
     try:
@@ -1016,6 +1432,8 @@ def main(argv=None):
                       if entry.get("disposition") in DISPOSITIONS - {"untriaged"}
                       for condition in entry.get("conditions", [])]
         facts = archive_facts(archive, conditions)
+        official_krb5 = verify_archive_official_krb5(archive)
+        require_official_krb5_policy(policy)
         os_report, compiled, positive, sbom = (read_json(path) for path in (
             args.os_report, args.compiled_report, args.positive_report, args.compiled_sbom))
         compiled_target = compiled["source"]["target"]
@@ -1027,13 +1445,36 @@ def main(argv=None):
         result = qualify(os_report, compiled, positive, sbom, policy,
                          config_id=metadata["image_id"], config_bytes=config, facts=facts,
                          repo=repo, archive=archive)
-        require(hash_file(archive) == metadata["archive_sha256"], "archive_changed_during_scan")
+        if args.verify_expat_binding:
+            result["expat_binding"] = verify_expat_binding(
+                archive, metadata["image_id"], metadata["archive_sha256"], sbom
+            )
+        result["krb5_official"] = official_krb5
+        try:
+            ncurses_facts = archive_facts(
+                archive, [], read_paths=NCURSES_OBSERVATION_PATHS)
+            ncurses_observation = ncurses_image_observation(ncurses_facts)
+        except ScanPolicyError as exc:
+            ncurses_observation = {
+                "schema": "pamolive.ncurses-exact-image-observation.v1",
+                "error": str(exc), "expected_final_footprint_observed": False,
+                "authorizes_exception": False}
+        verified_archive_sha256 = hash_file(archive)
+        require(verified_archive_sha256 == metadata["archive_sha256"],
+                "archive_changed_during_scan")
         result["input_sha256"] = {name: hash_file(path) for name, path in (
-            ("qualified_image", bundle / qualified_image.METADATA), ("archive", archive),
+            ("qualified_image", bundle / qualified_image.METADATA),
             ("os_report", args.os_report), ("compiled_report", args.compiled_report),
             ("positive_report", args.positive_report), ("compiled_sbom", args.compiled_sbom),
             ("positive_fixture", control_path), ("policy", policy_path),
             ("scanner_pin", tool_path))}
+        result["input_sha256"]["archive"] = verified_archive_sha256
+        result["targeted_module_path_observations"] = targeted_module_path_observations(facts)
+        result["sasl_digestmd5_path_observation"] = sasl_digestmd5_path_observation(facts)
+        result["targeted_module_final_observations"] = targeted_module_final_observations(
+            facts, roots=DECLARED_PERL_IMAGE_ROOTS)
+        result["ncurses_image_observation"] = {
+            **ncurses_observation, "image_config_id": metadata["image_id"]}
         result["source_targets"] = {"compiled": compiled_target, "positive": positive_target,
                                     "binding": "fixed read-only CI mounts or identical host paths"}
         with os.fdopen(fd, "w", encoding="utf-8") as stream:

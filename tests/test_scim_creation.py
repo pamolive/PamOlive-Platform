@@ -42,7 +42,7 @@ from platform_modules.connectors.creation_models import (
     ScimCreationProof,
     ScimCreationRequest,
 )
-from platform_modules.connectors.models import AccountBinding, ExternalChange
+from platform_modules.connectors.models import AccountBinding, ExecutionEvidence, ExternalChange
 from platform_modules.connectors.outbound import (
     _claim,
     _finish,
@@ -269,6 +269,24 @@ class ScimCreationFixture:
 
 
 class ScimCreationTests(ScimCreationFixture, TestCase):
+    def test_creation_detail_keeps_uncertain_activation_distinct_from_confirmation(self):
+        job = self.request(activate=True)
+        process_creations(self.org)
+        activation = ExternalChange.objects.get(kind="activate_account")
+        ExternalChange.objects.filter(pk=activation.pk).update(status="succeeded")
+        ExecutionEvidence.objects.create(
+            organization=self.org, change=activation, attempt=1,
+            code="remote_effect_unresolved", confirmed=False,
+        )
+        self.client.force_login(self.admin)
+        session = self.client.session
+        session["mfa_verified_at"] = time.time()
+        session.save()
+        response = self.client.get(reverse("scim-creation-detail", args=[job.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Effet distant incertain")
+        self.assertNotContains(response, "Confirmé sur le système cible")
+
     def test_broken_module_dependency_pauses_creation_without_consuming_the_job(self):
         job = self.request()
         ModuleActivation.objects.filter(organization=self.org, module_key="identity").update(

@@ -19,9 +19,9 @@ ROOT = HERE.parents[1]
 TARGET = Path("/opt/google/chrome/chrome")
 PIN_PATH = "qualification/p1g_headless/chrome-bootstrap-pins.json"
 ROOT_INTERPRETER = "/usr/bin/python3.12"
-ROOT_CACHE_BASENAME = "google-chrome-stable_157.0.8103.78-1_amd64.deb"
+ROOT_CACHE_BASENAME = "google-chrome-stable_158.0.8127.107-1_amd64.deb"
 ROOT_INTERPRETER_SCHEMA = "pamolive.chrome-root-interpreter/1"
-INSTALLED_SCHEMA = "pamolive.chrome-bootstrap/2"
+INSTALLED_SCHEMA = "pamolive.chrome-bootstrap/3"
 ROOT_FLAGS = {
     "isolated": 1,
     "ignore_environment": 1,
@@ -145,6 +145,13 @@ DIAGNOSTICS = {
     "release_freshness",
     "release_identity",
     "root_receipt",
+    "secure_bundle_layout",
+    "secure_bundle_member",
+    "secure_bundle_target",
+    "secure_parent",
+    "secure_prefix_exists",
+    "secure_sandbox",
+    "secure_target_changed",
     "root_interpreter_changed",
     "root_interpreter_identity",
     "root_interpreter_receipt",
@@ -359,12 +366,12 @@ def root_cache_copy(private, source, expected):
     need(
         os.getuid() == os.geteuid() == 0
         and expected["Package"] == "google-chrome-stable"
-        and expected["Version"] == "157.0.8103.78-1"
+        and expected["Version"] == "158.0.8127.107-1"
         and expected["Architecture"] == "amd64"
         and expected["Filename"] == "pool/main/g/google-chrome-stable/" + ROOT_CACHE_BASENAME
-        and expected["Size"] == "147497676"
+        and expected["Size"] == "152350628"
         and expected["SHA256"]
-        == "4d740636b5c96f687798602c5aad6a5a270f44dd02e48db0638ae77aa4867b1b",
+        == "fad824640cf22c30d0107952e4fa725da307e249e3401ffce67106e9229d6c78",
         "apt_cache_package",
     )
     cache, package = root_cache_paths(private)
@@ -591,6 +598,7 @@ def root_supervisor(
             "pins_manifest_sha256",
             "context_receipt_sha256",
             "target",
+            "secure_target_path",
             "signature",
             "key_scope",
             "root_interpreter",
@@ -599,8 +607,9 @@ def root_supervisor(
             "operational_GO",
         }
         and result["schema"] == INSTALLED_SCHEMA
-        and result["state"] == "INSTALLED_AUTHENTICATED_PACKAGE_ONLY"
+        and result["state"] == "STAGED_AUTHENTICATED_BUNDLE"
         and result["target"] == target
+        and result["secure_target_path"] == str(support.SECURE_TARGET)
         and result["package_sha256"] == pins["package"]["SHA256"]
         and result["package_version"] == pins["package"]["Version"]
         and result["pins_manifest_sha256"] == pins_sha
@@ -621,6 +630,11 @@ def root_supervisor(
         pins_sha=pins_sha,
         source_sha=source_sha,
         revision=os.environ["GITHUB_SHA"],
+    )
+    need(
+        support.tool_pin(support.SECURE_TARGET) == target
+        and support.SECURE_TARGET.lstat().st_gid == 0,
+        "secure_target_changed",
     )
     need(time.monotonic() < commands.until, "bootstrap_deadline")
     return result
@@ -747,6 +761,158 @@ def payload_target(stream):
             target = {"sha256": result.hexdigest(), "bytes": size, "uid": 0, "mode": 0o755}
     need(target is not None, "payload_target_missing")
     return target
+
+
+def secure_bundle_member(member, seen):
+    name = member.name.removeprefix("./")
+    if name != "opt/google/chrome" and not name.startswith("opt/google/chrome/"):
+        return None
+    parts = PurePosixPath(name).parts
+    need(
+        not PurePosixPath(name).is_absolute()
+        and ".." not in parts
+        and name == "/".join(parts)
+        and name not in seen
+        and len(name) <= 1024
+        and member.uid == member.gid == 0
+        and not member.sparse,
+        "secure_bundle_member",
+    )
+    seen.add(name)
+    need(name != "opt/google/chrome" or member.isdir(), "secure_bundle_member")
+    if member.isdir():
+        need(
+            name != "opt/google/chrome/chrome-sandbox"
+            and name != "opt/google/chrome/chrome"
+            and member.mode == 0o755
+            and member.size == 0,
+            "secure_bundle_member",
+        )
+    else:
+        need(
+            member.isfile()
+            and member.mode in {0o644, 0o755, 0o4755}
+            and (member.mode != 0o4755 or name == "opt/google/chrome/chrome-sandbox")
+            and (name != "opt/google/chrome/chrome-sandbox" or member.mode == 0o4755)
+            and 0 < member.size <= 512 * 1024**2,
+            "secure_bundle_member",
+        )
+    return name, parts
+
+
+def secure_bundle_validate(stream, expected):
+    seen, count, total, target = set(), 0, 0, None
+    stream.seek(0)
+    with tarfile.open(fileobj=stream, mode="r:") as archive:
+        for member in archive:
+            row = secure_bundle_member(member, seen)
+            if row is None:
+                continue
+            name, _ = row
+            count, total = count + 1, total + member.size
+            need(count <= 20000 and total <= 1024**3, "secure_bundle_member")
+            if name == "opt/google/chrome/chrome":
+                digest, size, magic = hashlib.sha256(), 0, b""
+                with archive.extractfile(member) as source:
+                    while block := source.read(65536):
+                        size += len(block)
+                        need(size <= member.size, "secure_bundle_member")
+                        magic = magic or block[:4]
+                        digest.update(block)
+                need(size == member.size and magic == b"\x7fELF", "secure_bundle_target")
+                target = {"sha256": digest.hexdigest(), "bytes": size, "uid": 0, "mode": 0o755}
+    need(
+        target == expected
+        and "opt/google/chrome" in seen
+        and "opt/google/chrome/chrome-sandbox" in seen,
+        "secure_bundle_target",
+    )
+    return count
+
+
+def secure_bundle_install(stream, support, expected):
+    """Stage only the authenticated Chrome bundle under a new root-owned prefix."""
+    root = support.SECURE_PREFIX
+    target = support.SECURE_TARGET
+    need(
+        os.getuid() == os.geteuid() == 0
+        and root == Path("/usr/lib/pamolive-ci-browser")
+        and target == root / TARGET.relative_to("/")
+        and root.is_absolute(),
+        "secure_bundle_layout",
+    )
+    for parent in root.parents:
+        row = parent.lstat()
+        need(
+            parent.resolve(strict=True) == parent
+            and stat.S_ISDIR(row.st_mode)
+            and row.st_uid == row.st_gid == 0
+            and not row.st_mode & 0o022,
+            "secure_parent",
+        )
+    secure_bundle_validate(stream, expected)
+    need(not root.exists() and not root.is_symlink(), "secure_prefix_exists")
+    root.mkdir(mode=0o700)
+    created = [root]
+    for name in ("opt", "opt/google"):
+        path = root / name
+        path.mkdir(mode=0o700)
+        created.append(path)
+    seen, total, count, copied_target = set(), 0, 0, None
+    stream.seek(0)
+    with tarfile.open(fileobj=stream, mode="r:") as archive:
+        for member in archive:
+            row = secure_bundle_member(member, seen)
+            if row is None:
+                continue
+            name, parts = row
+            count += 1
+            total += member.size
+            need(count <= 20000 and total <= 1024**3, "secure_bundle_member")
+            path = root.joinpath(*parts)
+            if member.isdir():
+                path.mkdir(mode=0o700)
+                created.append(path)
+                continue
+            digest, size = hashlib.sha256(), 0
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb", buffering=0) as sink, archive.extractfile(member) as source:
+                while block := source.read(65536):
+                    size += len(block)
+                    need(size <= member.size, "secure_bundle_member")
+                    need(sink.write(block) == len(block), "secure_bundle_member")
+                    digest.update(block)
+                need(size == member.size, "secure_bundle_member")
+                os.fchmod(sink.fileno(), member.mode)
+            if path == target:
+                copied_target = {
+                    "sha256": digest.hexdigest(),
+                    "bytes": size,
+                    "uid": 0,
+                    "mode": 0o755,
+                }
+    need(
+        copied_target == expected
+        and "opt/google/chrome" in seen
+        and "opt/google/chrome/chrome-sandbox" in seen,
+        "secure_bundle_target",
+    )
+    for path in reversed(created):
+        path.chmod(0o755)
+    sandbox = root / "opt/google/chrome/chrome-sandbox"
+    row = sandbox.lstat()
+    need(
+        stat.S_ISREG(row.st_mode)
+        and row.st_uid == row.st_gid == 0
+        and row.st_nlink == 1
+        and stat.S_IMODE(row.st_mode) == 0o4755,
+        "secure_sandbox",
+    )
+    need(
+        support.tool_pin(target) == expected and target.lstat().st_gid == 0,
+        "secure_target_changed",
+    )
+    return expected
 
 
 def context(root, receipt_path, pins_sha, revision):
@@ -1726,7 +1892,7 @@ def main(argv=None):
                 diagnostic_role="root-local-exact-install",
             )
             root_cache_check(private, cache_binding, pins["package"])
-            phase = "unchanged_Chrome_guard"
+            phase = "secure_bundle_stage"
             installed = commands.run(
                 [
                     "/usr/bin/dpkg-query",
@@ -1745,9 +1911,13 @@ def main(argv=None):
                 ).encode(),
                 "installed_package_identity",
             )
+            with payload.open("rb") as stream:
+                secure_bundle_install(stream, support, target)
+            phase = "secure_Chrome_guard"
             need(
-                support.tool_pin(TARGET) == target and TARGET.lstat().st_gid == 0,
-                "installed_payload_mismatch",
+                support.tool_pin(support.SECURE_TARGET) == target
+                and support.SECURE_TARGET.lstat().st_gid == 0,
+                "secure_target_changed",
             )
             need(time.monotonic() < commands.until, "bootstrap_deadline")
             need(
@@ -1767,7 +1937,7 @@ def main(argv=None):
                 json.dumps(
                     {
                         "schema": INSTALLED_SCHEMA,
-                        "state": "INSTALLED_AUTHENTICATED_PACKAGE_ONLY",
+                        "state": "STAGED_AUTHENTICATED_BUNDLE",
                         "package_sha256": pins["package"]["SHA256"],
                         "package_version": pins["package"]["Version"],
                         "revision": os.environ["GITHUB_SHA"],
@@ -1776,6 +1946,7 @@ def main(argv=None):
                             read(Path(os.environ["RUNNER_TEMP"]) / "p1g-source.json", 4 * 1024**2)
                         ),
                         "target": target,
+                        "secure_target_path": str(support.SECURE_TARGET),
                         "signature": valid,
                         "key_scope": scope_proof,
                         "root_interpreter": root_runtime,

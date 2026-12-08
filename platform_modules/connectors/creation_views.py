@@ -4,6 +4,7 @@ from cryptography.fernet import InvalidToken
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db.models import Exists, OuterRef
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -26,7 +27,7 @@ from .creation import (
     verify_request,
 )
 from .creation_models import ScimCreationDispatch, ScimCreationJob, ScimCreationProof
-from .models import ExternalChange, GroupBinding, ProvisioningConnector
+from .models import ExecutionEvidence, ExternalChange, GroupBinding, ProvisioningConnector
 from .scim import USER_SCHEMA, IntegrationFailure, ScimAdapter
 from .scim_credentials import connector_token
 
@@ -159,7 +160,12 @@ def detail(request, job_id, *, export=False):
                 dispatch=dispatch,
                 proof=proof,
                 request_verified=verify_request(job.request),
-                changes=ExternalChange.objects.filter(creation_proof=proof) if proof else [],
+                changes=ExternalChange.objects.filter(creation_proof=proof).annotate(
+                    remote_effect_unresolved=Exists(ExecutionEvidence.objects.filter(
+                        organization=request.organization, change_id=OuterRef("pk"),
+                        code="remote_effect_unresolved",
+                    ))
+                ) if proof else [],
             ),
         )
     response["Cache-Control"] = "no-store"

@@ -1,10 +1,34 @@
 # P1-G headless: first runnable synthetic UI increment
 
-First synthetic increment, prepared for an actual disposable Linux CI run.
-No browser, Django/SQL lab or native transport has run in the source review.
-Full P1-G remains open. The scoped job is part of `.github/workflows/ci.yml`;
+The synthetic UI increment has run in disposable Linux CI with a real
+Chromium browser and PostgreSQL on PR #109. It has not exercised native
+browser-to-PAM transport, and full P1-G remains open. The scoped job is part
+of `.github/workflows/ci.yml`;
 all existing Platform gates remain in place. It accepts only the exact
-`agent/p1-g-headless` push or a same-repository PR from that branch.
+`agent/p1-g-headless` push or same-repository PRs from that branch and
+`agent/p1g-evidence-navigation-main`. A same-repository PR from the exact
+`agent/p1fg-convergence-main` branch also runs the lab on the combined
+P1-F/G candidate. When that branch contains the later SCIM and RDP changes,
+the same-repository PR also runs the six disposable SCIM journeys, the native
+SSH fixture and the separate RDP fixture on distinct test databases. A green
+job without those named steps is not a qualification of the combined path.
+These receipts do not qualify a production image.
+The December 5, 2026 Chrome metadata refresh pins the vendor-signed Release,
+its detached signature, the Release-bound Packages index, and the exact
+`158.0.8127.107-1` amd64 package. The existing Google public key and selected
+signer are unchanged. The seven-day Release freshness check remains mandatory;
+this candidate must be refreshed and rerun if that window expires before CI.
+The locked Playwright 1.65.2 Linux wheel contains a 150,348,872-byte Node
+executable. The lab pins that extracted file's SHA-256 and exact size before
+launch; the former 128 MiB tool budget was smaller than the authentic file.
+If the synthetic UI test fails, its public receipt contains only a closed
+exception-type hint and source line numbers. The hint is diagnostic and may
+be ambiguous; traceback, message, DOM, credential and TOTP remain private.
+The next runner reached native authentication and local installation, then
+refused the writable `/opt` ancestry. [ADR-035](../../docs/adr-035-secure-ci-browser-prefix.md)
+records the proposed fresh, root-owned bundle prefix. The pure candidate
+rejects links, aliases, noncanonical paths and unexpected permissions; actual
+Linux extraction, Chrome sandbox and UI behavior are still unqualified.
 This branch depends on the reviewed bounded helper already in the Expat branch;
 it does not qualify that branch's future product image. The test-tool lock also
 has an explicit vulnerability audit in the security job.

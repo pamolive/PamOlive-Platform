@@ -14,7 +14,8 @@ RUN --network=none python -I -B -S /opt/expat4/check_sanitizer.py /expat-materia
 # Proof DATA only; test executables stay out of the evidence archive.
 RUN --network=none mkdir /expat-proof && \
     timeout -k 5s 30s tar --exclude='./work' --exclude='./runtime' --exclude='./sdk' --exclude='./wide-helper-selftest' --exclude='./authentication/inputs' --exclude='./authentication/*-home' -cf /expat-proof/debian.tar -C /expat-packages . && \
-    timeout -k 5s 30s tar --exclude='./source' --exclude='./authentication/inputs' --exclude='./authentication/*-home' -cf /expat-proof/sanitizer.tar -C /expat-sanitizer .
+    timeout -k 5s 30s tar --exclude='./source' --exclude='./authentication/inputs' --exclude='./authentication/*-home' -cf /expat-proof/sanitizer.tar -C /expat-sanitizer . && \
+    python -I -B -S /opt/expat4/export_package_data.py /expat-packages /expat-proof/packages.tar
 
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS expat-runtime
 COPY --from=expat-builder /expat-packages/runtime/ /tmp/expat-runtime/
