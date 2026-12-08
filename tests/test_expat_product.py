@@ -4,6 +4,7 @@ import copy
 import hashlib
 import io
 import json
+import lzma
 import shutil
 import subprocess
 import sys
@@ -46,6 +47,46 @@ def tar_bytes(files):
     return out.getvalue()
 
 
+def synthetic_deb(package_name, files):
+    def ar_member(name, body):
+        header = (
+            f"{name:<16}{0:<12}{0:<6}{0:<6}{100644:<8}{len(body):<10}`\n"
+        ).encode("ascii")
+        assert len(header) == 60
+        return header + body + (b"\n" if len(body) % 2 else b"")
+
+    control = (
+        f"Package: {package_name}\nSource: expat\n"
+        "Version: 2.10.0-1+pamolive3\nArchitecture: amd64\n"
+    ).encode("ascii")
+    return b"!<arch>\n" + b"".join((
+        ar_member("debian-binary", b"2.0\n"),
+        ar_member("control.tar.xz", lzma.compress(tar_bytes({"./control": control}))),
+        ar_member("data.tar.xz", lzma.compress(tar_bytes({
+            "./" + name.lstrip("/"): raw for name, raw in files.items()
+        }))),
+    ))
+
+
+SYNTHETIC_HEADERS = {
+    "/usr/include/expat.h": b"synthetic expat.h\n",
+    "/usr/include/x86_64-linux-gnu/expat_config.h": b"synthetic expat_config.h\n",
+}
+SYNTHETIC_PACKAGES = {
+    "libexpat1": synthetic_deb("libexpat1", {
+        "/usr/lib/x86_64-linux-gnu/libexpat.so.1.13.1": elf(b"libexpat.so.1"),
+        "/usr/lib/x86_64-linux-gnu/libexpatw.so.1.13.1": elf(b"libexpatw.so.1"),
+        "/usr/lib/x86_64-linux-gnu/libexpat.so.1": (
+            "symlink", "libexpat.so.1.13.1"
+        ),
+        "/usr/lib/x86_64-linux-gnu/libexpatw.so.1": (
+            "symlink", "libexpatw.so.1.13.1"
+        ),
+    }),
+    "libexpat1-dev": synthetic_deb("libexpat1-dev", SYNTHETIC_HEADERS),
+}
+
+
 def fixture(extra_layers=(), mutate=None, mutate_files=None):
     active, before, files = {}, {}, {}
     for key in expat.KEYS:
@@ -78,8 +119,8 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
             {
                 "package": name,
                 "version": "2.10.0-1+pamolive3",
-                "sha256": ("a" if name == "libexpat1" else "b") * 64,
-                "bytes": 100,
+                "sha256": digest(SYNTHETIC_PACKAGES[name]),
+                "bytes": len(SYNTHETIC_PACKAGES[name]),
             }
             for name in ("libexpat1", "libexpat1-dev")
         ],
@@ -87,7 +128,17 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
     proof = {
         expat.PATHS[0]: before,
         expat.PATHS[1]: active,
-        expat.PATHS[2]: {"optimization": {"policy": "xml-local-no-pgo-v1"}},
+        expat.PATHS[2]: {
+            "optimization": {"policy": "xml-local-no-pgo-v1"},
+            "expat_header_sha256": digest(SYNTHETIC_HEADERS["/usr/include/expat.h"]),
+            "expat_config_sha256": digest(
+                SYNTHETIC_HEADERS["/usr/include/x86_64-linux-gnu/expat_config.h"]
+            ),
+            "modules": {
+                key: {"new_sha256": digest(elf(key.encode()))}
+                for key in expat.MODULES
+            },
+        },
         expat.PATHS[3]: source,
         expat.PATHS[4]: {"metadata_equal": True, "base_origin_attested": False},
         expat.PATHS[5]: {
@@ -132,6 +183,8 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
     }
     if mutate:
         mutate(proof, files)
+    for package, path in expat.PACKAGE_FILES.items():
+        files[path] = SYNTHETIC_PACKAGES[package]
     for name, value in proof.items():
         files[name] = (
             (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
@@ -395,6 +448,10 @@ class ExpatProductTests(unittest.TestCase):
             REVIEWED_ACTIVE_ELF={k: v["sha256"] for k, v in ordinary["active"].items()},
             REVIEWED_OLD_ELF=set(ordinary["old_ELF_hashes_absent_all_layers"]),
             REVIEWED_REBUILD_SHA256=digest(gate.canonical(ordinary["source_rebuild"]).encode()),
+            REVIEWED_PACKAGE_PINS={
+                package: (len(body), digest(body))
+                for package, body in SYNTHETIC_PACKAGES.items()
+            },
         )
         return raw, image_id, ordinary, pins
 
@@ -403,10 +460,61 @@ class ExpatProductTests(unittest.TestCase):
         with pins:
             reviewed = self.examine(raw, image_id, reviewed_rebuild=True)
         self.assertEqual(reviewed, ordinary)
+        self.assertEqual(set(reviewed["embedded_packages"]), set(expat.PACKAGE_FILES))
         self.assertEqual(reviewed["schema"], "pamolive.expat-product-image/3")
         self.assertEqual(reviewed["source_rebuild"]["schema"], "pamolive.expat-source-rebuild/3")
         self.assertFalse(reviewed["fixed4_admitted"])
         self.assertFalse(reviewed["product_qualified"])
+
+    def test_product_graph_embeds_both_exact_source_builder_packages(self):
+        dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(
+            encoding="utf-8"
+        )
+        for package, path in expat.PACKAGE_FILES.items():
+            folder = "runtime" if package == "libexpat1" else "sdk"
+            name = Path(path).name
+            self.assertIn(
+                f"COPY --from=expat-source-builder /expat-packages/{folder}/{name} "
+                f"{Path(path).parent.as_posix()}/",
+                dockerfile,
+            )
+
+    def test_package_missing_substituted_and_ambiguous_namespaces_fail(self):
+        runtime = expat.PACKAGE_FILES["libexpat1"]
+        sdk = expat.PACKAGE_FILES["libexpat1-dev"]
+        cases = (
+            (lambda files: files.pop(runtime), "expat_package_namespace"),
+            (lambda files: files.__setitem__(sdk, b"other SDK package"),
+             "expat_package_declared_bytes"),
+            (lambda files: files.__setitem__(runtime, ("symlink", Path(sdk).name)),
+             "expat_package_file"),
+            (lambda files: files.__setitem__(
+                expat.PREFIX + "packages/sdk/unreviewed.deb", b"extra"
+            ), "expat_package_namespace"),
+        )
+        for change, reason in cases:
+            with self.subTest(reason=reason):
+                raw, image_id = fixture(mutate_files=change)
+                with self.assertRaisesRegex(gate.ScanPolicyError, reason):
+                    self.examine(raw, image_id)
+
+    def test_self_consistent_package_replacement_fails_external_review_pin(self):
+        _, _, _, pins = self.reviewed_fixture()
+        replacement = b"different public runtime package bytes"
+
+        def change_source(proof, _):
+            row = proof[expat.PATHS[3]]["packages"][0]
+            row["sha256"] = digest(replacement)
+            row["bytes"] = len(replacement)
+
+        def change_package(files):
+            files[expat.PACKAGE_FILES["libexpat1"]] = replacement
+
+        raw, image_id = fixture(mutate=change_source, mutate_files=change_package)
+        with self.assertRaisesRegex(ValueError, "deb_magic"):
+            self.examine(raw, image_id)
+        with pins, self.assertRaisesRegex(gate.ScanPolicyError, "expat_reviewed_package_bytes"):
+            self.examine(raw, image_id, reviewed_rebuild=True)
 
     def test_reviewed_rebuild_refuses_self_consistent_replacements(self):
         _, _, _, pins = self.reviewed_fixture()
@@ -425,18 +533,20 @@ class ExpatProductTests(unittest.TestCase):
             row["target"] = new_target
 
         cases = (
-            (lambda proof, _: proof[expat.PATHS[3]]["packages"][0].update(bytes=101),
-             "expat_reviewed_rebuild"),
-            (change_library, "expat_reviewed_ELF"),
-            (change_target, "expat_reviewed_target"),
+            (change_library, "expat_reviewed_ELF", "deb_runtime_elf_bytes"),
+            (change_target, "expat_reviewed_target", "deb_runtime_elf_bytes"),
             (lambda proof, _: proof[expat.PATHS[0]]["pyexpat"].update(sha256="b" * 64),
-             "expat_reviewed_old_ELF"),
+             "expat_reviewed_old_ELF", None),
         )
         with pins:
-            for mutate, reason in cases:
+            for mutate, reason, ordinary_reason in cases:
                 with self.subTest(reason=reason):
                     raw, image_id = fixture(mutate=mutate)
-                    self.examine(raw, image_id)
+                    if ordinary_reason:
+                        with self.assertRaisesRegex(ValueError, ordinary_reason):
+                            self.examine(raw, image_id)
+                    else:
+                        self.examine(raw, image_id)
                     with self.assertRaisesRegex(gate.ScanPolicyError, reason):
                         self.examine(raw, image_id, reviewed_rebuild=True)
 

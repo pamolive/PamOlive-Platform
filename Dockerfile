@@ -62,6 +62,10 @@ RUN python /tmp/krb5_official.py capture --output /usr/share/pamolive/krb5-offic
 FROM krb5-runtime AS expat-runtime
 COPY --from=expat-source-builder /expat-packages/runtime/ /tmp/expat-runtime/
 RUN --network=none dpkg --install /tmp/expat-runtime/*.deb && rm -r /tmp/expat-runtime
+# Retain the exact source-builder package bytes used by this product graph as
+# public DATA. The SDK package is never installed in the runtime image.
+COPY --from=expat-source-builder /expat-packages/runtime/libexpat1_2.10.0-1+pamolive3_amd64.deb /usr/share/pamolive/expat4/packages/runtime/
+COPY --from=expat-source-builder /expat-packages/sdk/libexpat1-dev_2.10.0-1+pamolive3_amd64.deb /usr/share/pamolive/expat4/packages/sdk/
 COPY --from=expat-python-builder /usr/local/lib/python3.12/lib-dynload/pyexpat.cpython-312-x86_64-linux-gnu.so /usr/local/lib/python3.12/lib-dynload/
 COPY --from=expat-python-builder /usr/local/lib/python3.12/lib-dynload/_elementtree.cpython-312-x86_64-linux-gnu.so /usr/local/lib/python3.12/lib-dynload/
 COPY --from=expat-python-builder /usr/share/pamolive/expat4/after/ABI.json /usr/share/pamolive/expat4/after/ABI.json
