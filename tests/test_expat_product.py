@@ -235,10 +235,61 @@ class ExpatProductTests(unittest.TestCase):
         for name in (
             "build_debian.py", "run_pure.py", "test_os_release.py",
             "compare_independent.py", "test_compare_independent.py",
+            "freeze_container_outputs.py", "test_freeze_container_outputs.py",
         ):
             path = root / "deploy/expat-remediation" / name
             self.assertEqual(by_name[f"deploy/expat-remediation/{name}"],
                              digest(path.read_bytes()))
+
+    def test_independent_failure_diagnostics_and_cleanup_contract(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/expat4-linux-qualification.yml").read_text(
+            encoding="utf-8"
+        )
+        build = workflow.split("- name: Rebuild offline with bounded private mounts", 1)[1]
+        build = build.split("- name: Remove only the acknowledged independent container", 1)[0]
+        cleanup = workflow.split("- name: Remove only the acknowledged independent container", 1)[1]
+        cleanup = cleanup.split("- name: Freeze independent outputs only after", 1)[0]
+        self.assertIn('"$EVIDENCE/independent.log" 2>&1 || status=$?', build)
+        self.assertIn('test "$status" -eq 0', build)
+        self.assertLess(build.index('"build_succeeded":false'), build.index('test "$status" -eq 0'))
+        self.assertIn('"log_over_budget":%s', build)
+        self.assertIn('"$owner" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|$GITHUB_SHA"', cleanup)
+        self.assertLess(cleanup.index('"$owner" ='), cleanup.index('docker container rm --force'))
+        self.assertLess(cleanup.index('docker container rm --force'),
+                        cleanup.index('test "$oom" = false'))
+        self.assertNotIn("= 'false|0' || unknown", cleanup)
+        self.assertIn('--mount "type=bind,source=$SCRATCH,target=/independent"', build)
+        self.assertNotIn('--mount "type=bind,source=$EVIDENCE', workflow)
+        self.assertIn('source=$AUTH_WORK,target=/authentication', workflow)
+        self.assertIn('size=64m,mode=0700,uid=$(id -u),gid=$(id -g),nosuid,nodev,noexec',
+                      workflow)
+        self.assertIn('pamolive-expat4-auth-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT', workflow)
+        self.assertIn('sudo -n umount "$AUTH_WORK"', workflow)
+        auth = workflow.split("- name: Replay pure guards then authenticate", 1)[1]
+        auth = auth.split("- name: Remove only the acknowledged authentication container", 1)[0]
+        self.assertNotIn('cp "$AUTH_WORK/', auth)
+        self.assertNotIn('tar --exclude=', workflow)
+        self.assertIn('authentication "$AUTH_WORK" "$EVIDENCE"', workflow)
+        self.assertLess(workflow.index('docker container rm --force "$cid"'),
+                        workflow.index('authentication "$AUTH_WORK" "$EVIDENCE"'))
+        self.assertLess(workflow.index('Freeze independent outputs only after'),
+                        workflow.index('name: expat4-independent-${{ github.sha }}'))
+        self.assertIn("cap=12582912", workflow)
+        for name in ("independent.log", "build-status.json", "cleanup.json",
+                     "snapshot.json", "authentication-snapshot.json"):
+            self.assertIn(f"${{{{ env.EVIDENCE }}}}/{name}", workflow)
+
+    def test_isolated_snapshot_cli_imports_without_pythonpath(self):
+        root = Path(__file__).resolve().parents[1]
+        script = root / "deploy/expat-remediation/freeze_container_outputs.py"
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", "-S", str(script), "invalid", "x", "y"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("freeze_mode", result.stderr)
+        self.assertNotIn("ModuleNotFoundError", result.stderr)
 
     def test_snapshot_diagnostic_numeric_changes_never_publish_paths_or_targets(self):
         name = "/PRIVATE-PATH/PRIVATE-FILENAME"

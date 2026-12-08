@@ -9,6 +9,7 @@ import io
 import json
 import re
 import sys
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -34,14 +35,16 @@ FIRST_FILES = frozenset({
     "run.json", "source-checks.txt", "inputs.sha256", "committed-context.json",
     "context-source-checks.txt", "prepared.log", "authentication.log",
     "authentication-status.json", "authentication-cleanup.json",
-    "authentication-journals.tar", "toolchain.txt", "full-packages.txt",
+    "authentication-journals.tar", "authentication-snapshot.json",
+    "toolchain.txt", "full-packages.txt",
     "binaries.sha256",
     "native-build.log", "proof-export.log", "native-evidence.tar",
     "package-export.json", "outcomes.json",
 })
 SECOND_FILES = frozenset({
     "run.json", "inputs.sha256", "committed-context.json", "toolchain.txt",
-    "full-packages.txt", "binaries.sha256", "packages.tar", "build-status.json",
+    "full-packages.txt", "binaries.sha256", "packages.tar", "independent.log",
+    "build-status.json", "cleanup.json", "snapshot.json",
 })
 LIMITS = {
     "native-evidence.tar": MAX_OUTER,
@@ -51,9 +54,10 @@ LIMITS = {
     "native-build.log": 8 * 1024**2,
     "authentication.log": 2 * 1024**2,
     "proof-export.log": 2 * 1024**2,
+    "independent.log": 8 * 1024**2,
 }
 MAX_FIRST_ZIP = 64 * 1024**2
-MAX_SECOND_ZIP = 4 * 1024**2
+MAX_SECOND_ZIP = 12 * 1024**2
 MAX_SMALL = 256 * 1024
 MAX_TOTAL_UNCOMPRESSED = 32 * 1024**2
 TOOLCHAIN_PIN = (
@@ -81,6 +85,38 @@ BINARY_PATHS = (
     "/usr/bin/patch", "/usr/local/bin/python", "/usr/bin/gpg",
     "/usr/bin/ld", "/usr/bin/as", "/usr/lib/gcc/x86_64-linux-gnu/14/cc1",
 )
+AUTH_JOURNAL_NAMES = frozenset({
+    "AUTHENTICATED.json", "debian-cleartext", "pure.json", "python-config.json",
+} | {
+    f"{purpose}-{action}/{name}"
+    for purpose in ("debian", "expat", "python")
+    for action in ("import", "keys", "verify")
+    for name in ("intent.json", "pid.json", "stdout", "stderr", "result.json")
+})
+
+
+def strict_json(raw):
+    """Reject parser ambiguities at every depth, including GitHub API DATA."""
+    require(type(raw) is bytes and 0 < len(raw) <= MAX_SMALL, "json_budget")
+
+    def object_pairs(pairs):
+        value = {}
+        for key, item in pairs:
+            require(key not in value, "json_duplicate_key")
+            value[key] = item
+        return value
+
+    def forbidden_number(value):
+        raise ValueError("json_noninteger_or_nonfinite_number")
+
+    return json.loads(
+        raw.decode("utf-8"), object_pairs_hook=object_pairs,
+        parse_constant=forbidden_number, parse_float=forbidden_number,
+    )
+
+
+def cli_metadata(path):
+    return strict_json(read_regular(path, MAX_SMALL))
 
 
 def binary_inventory(raw):
@@ -102,8 +138,52 @@ def package_inventory(raw):
     ), "package_inventory_schema")
 
 
+def snapshot_receipt(files, receipt_name, mode, names):
+    row = strict_json(files[receipt_name])
+    require(type(row) is dict and set(row) == {
+        "schema", "mode", "state", "frontend_exit", "files", "product_qualified"
+    } and row["schema"] == "pamolive.expat-container-snapshot/1"
+            and row["mode"] == mode
+            and row["state"] == "FROZEN_AFTER_ACKNOWLEDGED_REMOVAL"
+            and type(row["frontend_exit"]) is int and row["frontend_exit"] == 0
+            and row["product_qualified"] is False and type(row["files"]) is dict
+            and set(row["files"]) == names, "snapshot_receipt_schema")
+    require(row["files"] == {
+        name: {"bytes": len(files[name]), "sha256": digest(files[name])}
+        for name in names
+    }, "snapshot_receipt_bytes")
+
+
+def authentication_journals(raw):
+    rows = members(raw, 8 * 1024**2, outer=False)
+    require(rows and all(item.name in AUTH_JOURNAL_NAMES and item.isfile()
+                         for item, _ in rows), "auth_journal_allowlist")
+    bodies = {item.name: body for item, body in rows}
+    require(set(bodies) == AUTH_JOURNAL_NAMES, "auth_journal_required_evidence")
+    pure = strict_json(bodies["pure.json"])
+    require(type(pure) is dict and type(pure.get("tests")) is int
+            and pure["tests"] > 0 and pure.get("failures") == 0
+            and pure.get("errors") == 0 and pure.get("skips") == 0
+            and pure.get("external_attempts") == []
+            and pure.get("downloaded_payload_PGP_XML_parser_or_compiler_executed") is False,
+            "auth_pure_receipt")
+    config = strict_json(bodies["python-config.json"])
+    require(type(config) is dict and type(config.get("version")) is str
+            and type(config.get("sysconfig")) is dict,
+            "auth_python_config")
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+        for item, body in sorted(rows, key=lambda row: row[0].name):
+            canonical = tarfile.TarInfo(item.name)
+            canonical.size = len(body)
+            canonical.mode = 0o600
+            canonical.uid = canonical.gid = canonical.mtime = 0
+            archive.addfile(canonical, io.BytesIO(body))
+    require(raw == output.getvalue(), "auth_journal_noncanonical")
+
+
 def recipe_binding(context_raw, source_list_raw, revision):
-    context = json.loads(context_raw)
+    context = strict_json(context_raw)
     require(type(context) is dict and set(context) == {
         "schema", "revision", "archive_sha256", "files", "recipe_bound"
     } and context["schema"] == "pamolive.committed-build-context.v1"
@@ -176,7 +256,7 @@ def artifact_identity(meta, raw, *, artifact_id, artifact_digest, name, sha, run
 
 
 def run_identity(body, *, sha, run_id, attempt, job, repository):
-    row = json.loads(body)
+    row = strict_json(body)
     require(type(row) is dict and set(row) == {
         "GITHUB_SHA", "GITHUB_REF", "GITHUB_REPOSITORY", "GITHUB_EVENT_NAME",
         "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "RUNNER_OS",
@@ -216,6 +296,23 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
     require(first_id != second_id, "same_artifact_id")
     a = archive_files(first, FIRST_FILES)
     b = archive_files(second, SECOND_FILES)
+    snapshot_receipt(a, "authentication-snapshot.json", "authentication", {
+        "toolchain.txt", "full-packages.txt", "binaries.sha256",
+        "authentication-journals.tar",
+    })
+    snapshot_receipt(b, "snapshot.json", "independent", {
+        "toolchain.txt", "full-packages.txt", "binaries.sha256", "packages.tar",
+    })
+    require(strict_json(a["authentication-status.json"]) == {
+        "frontend_exit": 0, "product_qualified": False,
+    }, "authentication_frontend_status")
+    require(strict_json(a["authentication-cleanup.json"]) == {
+        "schema": "pamolive.expat-authentication-cleanup/1",
+        "state": "REMOVED_ACKNOWLEDGED_CID", "oom_killed": False,
+        "child_exit": 0, "running_before_cleanup": False,
+        "product_qualified": False,
+    }, "authentication_cleanup_status")
+    authentication_journals(a["authentication-journals.tar"])
     run_identity(a["run.json"], sha=sha, run_id=run_id, attempt=attempt,
                  job="expat4-linux", repository=repository)
     run_identity(b["run.json"], sha=sha, run_id=run_id, attempt=attempt,
@@ -234,9 +331,20 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
             and a["binaries.sha256"], "toolchain_mismatch")
     binary_inventory(a["binaries.sha256"])
     package_inventory(a["full-packages.txt"])
-    require(json.loads(b["build-status.json"]) == {
-        "build_succeeded": True, "product_qualified": False,
+    log = b["independent.log"]
+    require(0 < len(log) <= LIMITS["independent.log"], "second_build_log")
+    require(strict_json(b["build-status.json"]) == {
+        "schema": "pamolive.expat-independent-build-status/1",
+        "build_succeeded": True, "frontend_exit": 0,
+        "log_bytes": len(log), "log_over_budget": False,
+        "product_qualified": False,
     }, "second_build_status")
+    require(strict_json(b["cleanup.json"]) == {
+        "schema": "pamolive.expat-independent-cleanup/1",
+        "state": "REMOVED_ACKNOWLEDGED_CID",
+        "oom_killed": False, "child_exit": 0,
+        "running_before_cleanup": False, "product_qualified": False,
+    }, "second_cleanup_status")
     observed = verify_evidence(a["native-evidence.tar"])
     first_package_tar = next(body for item, body in members(
         a["native-evidence.tar"], MAX_OUTER, outer=True
@@ -281,8 +389,8 @@ if __name__ == "__main__":
     result = compare(
         read_regular(first_zip, MAX_FIRST_ZIP),
         read_regular(second_zip, MAX_SECOND_ZIP),
-        json.loads(read_regular(first_meta, MAX_SMALL)),
-        json.loads(read_regular(second_meta, MAX_SMALL)),
+        cli_metadata(first_meta),
+        cli_metadata(second_meta),
         first_id=int(first_id), first_digest=first_digest,
         second_id=int(second_id), second_digest=second_digest,
         sha=sha, run_id=int(run_id), attempt=int(attempt), repository=repository,
@@ -291,5 +399,5 @@ if __name__ == "__main__":
         expected_toolchain=TOOLCHAIN_PIN,
     )
     with Path(output).open("x", encoding="utf-8") as stream:
-        json.dump(result, stream, sort_keys=True, indent=2)
+        json.dump(result, stream, sort_keys=True, indent=2, allow_nan=False)
         stream.write("\n")

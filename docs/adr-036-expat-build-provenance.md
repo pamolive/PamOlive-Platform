@@ -143,11 +143,27 @@ travail `/expat-packages` reste identique ; le second build n'accepte un
 répertoire préexistant que sous l'option explicite de tmpfs privé, vide,
 appartenant au principal non privilégié et monté `exec,nosuid,nodev`.
 
+Le premier job garde `AUTH_WORK` sur un tmpfs hôte privé de 64 Mio, monté
+`noexec,nosuid,nodev` et contrôlé en taille, source, propriétaire et mode.
+Il contient les copies des matériaux publics et les journaux GPG ; il n'est
+jamais le répertoire des reçus du contrôleur CI. Après retrait du seul CID
+étiqueté, les trois inventaires et les journaux publics (`pure.json`,
+`python-config.json`, le manifeste Debian et les journaux GPG attendus) sont
+lus avec refus des liens, bornes et vérification de stabilité, puis figés dans
+les fichiers publiés. Le TAR des journaux est construit depuis une allowlist
+fermée et contrôlé indépendamment. Le tmpfs est démonté après l'upload.
+
 Le conteneur secondaire est limité à deux CPU, 6 Gio de RAM sans swap, 128 PID,
-2 Gio de tmpfs de travail et 64 Mio pour `/tmp`. Son export est borné par un
-tmpfs hôte privé de 32 Mio, `noexec,nosuid,nodev`. Le job vérifie ces montages
-et refuse le build si les modes, l'identité ou les plafonds ne sont pas
-effectifs. La préparation BuildKit conserve une limite de temps et un contrôle
+2 Gio de tmpfs de travail et 64 Mio pour `/tmp`. Seul son scratch de sortie,
+tmpfs hôte privé de 4 Mio, est monté en écriture dans le conteneur. Les reçus,
+le CID et le journal borné restent dans un autre tmpfs hôte de 32 Mio, jamais
+monté dans le conteneur. Après constat du code de sortie et retrait du CID
+étiqueté, les sorties régulières sont vérifiées par lecture sans suivi de lien,
+figées sous des noms exclusifs et liées à un reçu de snapshot. Toute anomalie
+de statut, d'identité ou de quota signifie `HOLD` ; seuls les snapshots
+contrôlés et les diagnostics du contrôleur peuvent être publiés. Le job vérifie
+les montages et refuse le build si les modes, l'identité ou les plafonds ne sont
+pas effectifs. La préparation BuildKit conserve une limite de temps et un contrôle
 préalable d'espace libre sur la VM éphémère, mais **n'a pas encore de quota
 Docker de stockage propre** ; un dépassement ou un échec signifie `HOLD`.
 

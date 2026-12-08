@@ -3,6 +3,7 @@
 import io
 import json
 import tarfile
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -31,6 +32,30 @@ def make_zip(rows):
             member.external_attr = 0o100600 << 16
             member.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(member, body)
+    return stream.getvalue()
+
+
+def make_auth_tar():
+    stream = io.BytesIO()
+    rows = {
+        "AUTHENTICATED.json": b'{"synthetic":true}',
+        "debian-cleartext": b"Source: expat\nVersion: 2.10.0-1\n",
+        "pure.json": json.dumps({
+            "tests": 143, "failures": 0, "errors": 0, "skips": 0,
+            "external_attempts": [],
+            "downloaded_payload_PGP_XML_parser_or_compiler_executed": False,
+        }).encode(),
+        "python-config.json": b'{"version":"synthetic","sysconfig":{}}',
+    }
+    for name in cmp.AUTH_JOURNAL_NAMES - rows.keys():
+        rows[name] = b"" if name.endswith(("/stdout", "/stderr")) else b"{}"
+    with tarfile.open(fileobj=stream, mode="w:", format=tarfile.USTAR_FORMAT) as tar:
+        for name, body in sorted(rows.items()):
+            item = tarfile.TarInfo(name)
+            item.size = len(body)
+            item.mode = 0o600
+            item.uid = item.gid = item.mtime = 0
+            tar.addfile(item, io.BytesIO(body))
     return stream.getvalue()
 
 
@@ -79,6 +104,7 @@ class IndependentComparisonTests(unittest.TestCase):
     def fixture(self):
         packages = pkg.canonical_package_tar(self.bodies)
         evidence = make_tar({"build/packages.tar": packages})
+        log = b"synthetic-independent-build\n"
         a = {name: b"synthetic" for name in cmp.FIRST_FILES}
         b = {name: b"synthetic" for name in cmp.SECOND_FILES}
         binaries = "".join("0" * 64 + "  " + path + "\n"
@@ -91,6 +117,14 @@ class IndependentComparisonTests(unittest.TestCase):
             "full-packages.txt": b"synthetic-package\t1.0\n",
             "binaries.sha256": binaries,
             "native-evidence.tar": evidence,
+            "authentication-status.json": b'{"frontend_exit":0,"product_qualified":false}',
+            "authentication-cleanup.json": json.dumps({
+                "schema": "pamolive.expat-authentication-cleanup/1",
+                "state": "REMOVED_ACKNOWLEDGED_CID", "oom_killed": False,
+                "child_exit": 0, "running_before_cleanup": False,
+                "product_qualified": False,
+            }).encode(),
+            "authentication-journals.tar": make_auth_tar(),
         })
         b.update({
             "run.json": self.run_row("expat4-independent"),
@@ -100,9 +134,67 @@ class IndependentComparisonTests(unittest.TestCase):
             "full-packages.txt": b"synthetic-package\t1.0\n",
             "binaries.sha256": binaries,
             "packages.tar": packages,
-            "build-status.json": b'{"build_succeeded":true,"product_qualified":false}',
+            "independent.log": log,
+            "build-status.json": json.dumps({
+                "schema": "pamolive.expat-independent-build-status/1",
+                "build_succeeded": True, "frontend_exit": 0,
+                "log_bytes": len(log), "log_over_budget": False,
+                "product_qualified": False,
+            }).encode(),
+            "cleanup.json": json.dumps({
+                "schema": "pamolive.expat-independent-cleanup/1",
+                "state": "REMOVED_ACKNOWLEDGED_CID", "oom_killed": False,
+                "child_exit": 0, "running_before_cleanup": False,
+                "product_qualified": False,
+            }).encode(),
         })
+        for rows, receipt, mode, names in (
+            (a, "authentication-snapshot.json", "authentication",
+             ("toolchain.txt", "full-packages.txt", "binaries.sha256",
+              "authentication-journals.tar")),
+            (b, "snapshot.json", "independent",
+             ("toolchain.txt", "full-packages.txt", "binaries.sha256", "packages.tar")),
+        ):
+            rows[receipt] = json.dumps({
+                "schema": "pamolive.expat-container-snapshot/1", "mode": mode,
+                "state": "FROZEN_AFTER_ACKNOWLEDGED_REMOVAL", "frontend_exit": 0,
+                "files": {name: {"bytes": len(rows[name]), "sha256": pkg.digest(rows[name])}
+                          for name in names}, "product_qualified": False,
+            }).encode()
         return a, b
+
+    def test_snapshot_receipt_substitution_and_missing_refused(self):
+        a, b = self.fixture()
+        for rows, name in ((a, "authentication-snapshot.json"),
+                           (b, "snapshot.json")):
+            with self.subTest(name=name):
+                changed = dict(rows)
+                changed[name] = b'{"state":"FROZEN_AFTER_ACKNOWLEDGED_REMOVAL"}'
+                with self.assertRaises(ValueError):
+                    self.compare_rows(changed if rows is a else a,
+                                      changed if rows is b else b)
+        changed = dict(b)
+        changed["packages.tar"] = b"substituted"
+        with self.assertRaises(ValueError):
+            self.compare_rows(a, changed)
+
+    def test_authentication_cleanup_and_journal_closure_refused(self):
+        a, b = self.fixture()
+        for changed in (
+            {**a, "authentication-cleanup.json": b'{"state":"UNKNOWN"}'},
+            {**a, "authentication-journals.tar": make_tar({
+                "inputs/private.asc": b"synthetic-private-input",
+            })},
+        ):
+            # Keep the snapshot hash consistent to test the independent guards.
+            row = json.loads(changed["authentication-snapshot.json"])
+            body = changed["authentication-journals.tar"]
+            row["files"]["authentication-journals.tar"] = {
+                "bytes": len(body), "sha256": pkg.digest(body),
+            }
+            changed["authentication-snapshot.json"] = json.dumps(row).encode()
+            with self.assertRaises(ValueError):
+                self.compare_rows(changed, b)
 
     def compare_rows(self, a, b, *, first_id=41, second_id=42, attempt=ATTEMPT,
                      first_digest=None, second_digest=None):
@@ -163,10 +255,27 @@ class IndependentComparisonTests(unittest.TestCase):
         a, b = self.fixture()
         for changed in ({**b, "extra": b"x"},
                         {name: body for name, body in b.items() if name != "packages.tar"},
+                        {name: body for name, body in b.items() if name != "independent.log"},
+                        {name: body for name, body in b.items() if name != "cleanup.json"},
                         {**b, "binaries.sha256": b"other\n"},
                         {**b, "full-packages.txt": b"other\n"},
                         {**b, "toolchain.txt": b"other\n"}):
             with self.subTest(changed=set(changed)), self.assertRaises(ValueError):
+                self.compare_rows(a, changed)
+
+    def test_failed_or_unknown_second_build_diagnostics_never_qualify(self):
+        a, b = self.fixture()
+        for changed in (
+            {**b, "build-status.json": b'{"build_succeeded":false,"frontend_exit":1}'},
+            {**b, "cleanup.json": b'{"state":"UNKNOWN","product_qualified":false}'},
+            {**b, "cleanup.json": b'{"schema":"pamolive.expat-independent-cleanup/1",'
+                                    b'"state":"REMOVED_ACKNOWLEDGED_CID",'
+                                    b'"oom_killed":true,"child_exit":137,'
+                                    b'"running_before_cleanup":false,'
+                                    b'"product_qualified":false}'},
+            {**b, "independent.log": b"changed-log\n"},
+        ):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
                 self.compare_rows(a, changed)
 
     def test_equal_but_malformed_binary_inventory_refused(self):
@@ -212,6 +321,49 @@ class IndependentComparisonTests(unittest.TestCase):
             cmp.recipe_binding(self.context, bad_inputs, self.SHA)
         with self.assertRaises(ValueError):
             self.compare_rows(a, {**b, "packages.tar": b'{"schema":"SOURCE-REBUILD/3"}'})
+
+    def test_duplicate_keys_in_nested_context_run_and_status_refused(self):
+        a, b = self.fixture()
+        altered_context = self.context.replace(
+            b'"recipe_bound":false', b'"recipe_bound":true,"recipe_bound":false'
+        )
+        with self.assertRaisesRegex(ValueError, "json_duplicate_key"):
+            cmp.recipe_binding(altered_context, self.inputs, self.SHA)
+        altered_run = a["run.json"].replace(
+            b'"GITHUB_JOB": "expat4-linux"',
+            b'"GITHUB_JOB": "expat4-independent", "GITHUB_JOB": "expat4-linux"',
+        )
+        with self.assertRaisesRegex(ValueError, "json_duplicate_key"):
+            self.compare_rows({**a, "run.json": altered_run}, b)
+        altered_status = (
+            b'{"build_succeeded":false,"build_succeeded":true,'
+            b'"product_qualified":false}'
+        )
+        with self.assertRaisesRegex(ValueError, "json_duplicate_key"):
+            self.compare_rows(a, {**b, "build-status.json": altered_status})
+
+    def test_cli_metadata_parser_refuses_nested_duplicates_and_nonfinite(self):
+        valid = b'{"id":41,"workflow_run":{"id":123,"head_sha":"synthetic"}}'
+        self.assertEqual(cmp.strict_json(valid)["workflow_run"]["id"], 123)
+        for raw in (
+            b'{"id":41,"id":42}',
+            b'{"id":41,"\\u0069d":42}',
+            b'{"workflow_run":{"id":123,"id":456}}',
+            b'{"id":NaN}', b'{"id":Infinity}', b'{"id":-Infinity}',
+            b'{"id":1e999}', b'{"size_in_bytes":0.5}',
+        ):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                cmp.strict_json(raw)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "artifact-meta.json"
+            path.write_bytes(valid)
+            self.assertEqual(cmp.cli_metadata(path)["id"], 41)
+            for raw in (b'{"id":41,"id":42}',
+                        b'{"workflow_run":{"id":123,"id":456}}',
+                        b'{"id":NaN}', b'{"size_in_bytes":1e999}'):
+                path.write_bytes(raw)
+                with self.subTest(cli_raw=raw), self.assertRaises(ValueError):
+                    cmp.cli_metadata(path)
 
 
 if __name__ == "__main__":
