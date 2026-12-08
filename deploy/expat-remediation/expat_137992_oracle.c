@@ -41,7 +41,7 @@ main(int argc, char **argv) {
   XML_SetStartElementHandler(parser, start);
   parse(parser, "<!DOCTYPE r [", 0);
   for (unsigned i = 0; i < n; ++i)
-    parse(parser, "<!ATTLIST r a #IMPLIED>", 0);
+    parse(parser, "<!ATTLIST r a CDATA #IMPLIED>", 0);
   parse(parser, "]><r/>", 1);
   assert(elements == 1 && attributes == 0);
   printf("{\"n\":%u,\"highwater\":%zu,\"elements\":%u,\"attributes\":%u}\n",

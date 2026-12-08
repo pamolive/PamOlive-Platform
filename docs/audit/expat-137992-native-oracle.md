@@ -114,6 +114,14 @@ construction de la phase correspondante. Cet appel a échoué avec
 étapes de build : il a refusé l'étape native et
 laissé `public-evidence.tar` vide. Ce run ne fournit aucun H1 du cas échoué ;
 sa cause demeure inconnue.
+Le run `48061686333` a produit un H1 vérifié pour `before-16` : code de retour
+`-6` (`SIGABRT`) et assertion de `XML_Parse` à la ligne 26 du programme de test.
+Le corpus synthétique écrivait `<!ATTLIST r a #IMPLIED>`, sans type d'attribut.
+La [grammaire XML 1.0](https://www.w3.org/TR/xml/#attdecls) exige un `AttType`
+entre le nom et `#IMPLIED`. Un parseur Expat local reproduit l'erreur de syntaxe ;
+le même flux avec `CDATA` se parse en fragments, pour 16 et 256 déclarations.
+Le correctif ajoute seulement `CDATA` au programme de test, sans modifier la
+source Expat authentifiée, les limites ni les critères de croissance attendus.
 
 En cas d'échec, l'exporteur de diagnostic sélectionne exactement le journal H1
 marqué `UNKNOWN` parmi les six étapes `configure`, `make`, `gcc` avant/après et

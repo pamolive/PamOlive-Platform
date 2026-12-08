@@ -1,12 +1,14 @@
 """Pure guards for the test-only CVE-2026-137992 native oracle."""
 
 import io
+import re
 import tarfile
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+from xml.parsers import expat
 
 import new_advisory_candidate as candidate
 import oracle_137992 as oracle
@@ -18,6 +20,27 @@ def result(n, highwater):
 
 
 class Oracle137992Tests(unittest.TestCase):
+    def test_synthetic_dtd_fixture_parses_in_streaming_chunks(self):
+        source = (oracle.HERE / "expat_137992_oracle.c").read_text(encoding="utf-8")
+        parts = re.findall(r'parse\(parser, "([^"\\]+)", [01]\);', source)
+        self.assertEqual(len(parts), 3)
+        invalid = parts[1].replace(" CDATA", "")
+        self.assertNotEqual(invalid, parts[1])
+        broken = expat.ParserCreate()
+        broken.Parse(parts[0], False)
+        with self.assertRaises(expat.ExpatError):
+            broken.Parse(invalid, False)
+        for n in (16, 256):
+            with self.subTest(n=n):
+                seen = []
+                parser = expat.ParserCreate()
+                parser.StartElementHandler = lambda name, attrs: seen.append((name, attrs))
+                parser.Parse(parts[0], False)
+                for _ in range(n):
+                    parser.Parse(parts[1], False)
+                parser.Parse(parts[2], True)
+                self.assertEqual(seen, [("r", {})])
+
     def test_mount_preflight_requires_separate_exec_work_and_noexec_receipts(self):
         def verify(output_flags=14, work_flags=6, output_blocks=128,
                    work_blocks=384, same_device=False):

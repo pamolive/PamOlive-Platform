@@ -23,7 +23,7 @@ jobs:
     env:
       DOCKER_BUILDKIT: '1'
       SOURCE_LIST_SHA256: a166b090174f1c6fd36ec1c844274a3b6a3d6a1bf4373822cae7909c5602518c
-      ORACLE_LIST_SHA256: ea084094cb816dcf8c540318d8f899325c51a507b46943e53b8d7b43ea1eefb5
+      ORACLE_LIST_SHA256: 52400c991357403bf86ff8d61a4a319683602a8ddaa0db072f95e832e849f008
       PREPARED_IMAGE: pamolive-expat137992-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
