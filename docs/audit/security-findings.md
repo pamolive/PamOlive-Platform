@@ -2,7 +2,9 @@
 
 ## État courant — 8 décembre 2026
 
-Le `main` actuel est `f3d5740355a5648664b8aa0af52b28967f91c1ae`.
+Le dernier commit applicatif testé de `main` est
+`f3d5740355a5648664b8aa0af52b28967f91c1ae`. La fusion documentaire
+#129 ne modifie pas ce code.
 Les changements ciblés #127 et #128 ont passé leurs suites PostgreSQL et
 leurs revues indépendantes sur branches. La [CI du SHA de fusion exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48176741320)
 a passé sécurité, PostgreSQL/P0, annuaire et navigateur synthétique ; le scan

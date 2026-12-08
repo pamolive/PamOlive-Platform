@@ -2,11 +2,13 @@
 
 ## Actualisation — 8 décembre 2026
 
-Le `main` courant `f3d5740355a5648664b8aa0af52b28967f91c1ae` inclut les
+Le dernier commit applicatif testé de `main`,
+`f3d5740355a5648664b8aa0af52b28967f91c1ae`, inclut les
 fusions [#127](https://github.com/pamolive/PamOlive-Platform/pull/127)
 (`usage-anchor`, observateur PostgreSQL restreint et laboratoire W01/mTLS) et
 [#128](https://github.com/pamolive/PamOlive-Platform/pull/128) (statut Graph
-avant corps, longueur stricte et troncature réessayable). Sur la tête exacte
+avant corps, longueur stricte et troncature réessayable). La fusion
+documentaire #129 publiée ensuite ne change pas ce code. Sur la tête exacte
 de #128, 1 903 tests PostgreSQL/P0 ont passé, dont 42 ignorés, ainsi que 145
 tests d'annuaire. La [CI du nouveau `main`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48176741320)
 a confirmé les mêmes 1 903 tests PostgreSQL/P0 (42 ignorés), les 145 tests

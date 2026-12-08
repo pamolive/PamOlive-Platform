@@ -4,9 +4,11 @@
 
 Les PR [#32](https://github.com/pamolive/PamOlive-Platform/pull/32),
 [#127](https://github.com/pamolive/PamOlive-Platform/pull/127) et
-[#128](https://github.com/pamolive/PamOlive-Platform/pull/128) sont maintenant
-fusionnées sans réécriture destructrice. Le `main` exact est
-`f3d5740355a5648664b8aa0af52b28967f91c1ae`. À ce relevé, 76 anciennes
+[#128](https://github.com/pamolive/PamOlive-Platform/pull/128) et la PR
+documentaire [#129](https://github.com/pamolive/PamOlive-Platform/pull/129)
+sont fusionnées sans réécriture destructrice. Le dernier commit applicatif
+testé est `f3d5740355a5648664b8aa0af52b28967f91c1ae` ; #129 ne change
+que les documents. À ce relevé, 76 anciennes
 PR restent ouvertes et brouillons. Les piles #87–#92 et #97–#102 divergent
 de `main` et leurs têtes historiques n'ont pas une CI Platform verte : elles
 ne constituent pas des candidats de fusion directe. Le délai absolu Graph de

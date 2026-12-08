@@ -4,8 +4,10 @@
 
 Les PR [#127](https://github.com/pamolive/PamOlive-Platform/pull/127) et
 [#128](https://github.com/pamolive/PamOlive-Platform/pull/128) sont fusionnées.
-`main` est `f3d5740355a5648664b8aa0af52b28967f91c1ae` : le lecteur froid
-`usage-anchor` et le cadrage HTTP Graph ciblé y sont présents. La CI
+Le dernier commit applicatif testé de `main` est
+`f3d5740355a5648664b8aa0af52b28967f91c1ae` : le lecteur froid
+`usage-anchor` et le cadrage HTTP Graph ciblé y sont présents. La fusion
+documentaire #129, publiée ensuite sur `main`, ne modifie pas ce code. La CI
 PostgreSQL de #128 a passé 1 903 tests, dont 42 ignorés, et 145 tests
 d'annuaire. La [CI du `main` exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48176741320)
 a répété ces 1 903 tests PostgreSQL/P0 (42 ignorés), les 145 tests
