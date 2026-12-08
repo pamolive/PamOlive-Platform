@@ -1,5 +1,30 @@
 # Roadmap d’implémentation et qualification
 
+## État vérifié au 8 décembre 2026
+
+Les [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111) et
+[#122](https://github.com/pamolive/PamOlive-Platform/pull/122) sont fusionnées dans main
+au commit dd3736916894a05974394bbb57e5c21156472cf9. La CI exacte a
+validé PostgreSQL, les transports natifs, la restauration et le build ;
+le scan de cette image refuse encore 29 groupes High. Aucune image ni
+installation ne reçoit une qualification de publication.
+
+Les PR #113 à #121 ont été closes comme branches déjà ancêtres de main.
+La [PR #123](https://github.com/pamolive/PamOlive-Platform/pull/123) prépare
+la vérification navigateur au SHA exact de main ; sa CI de revue reste
+distincte de la future CI de main. Les paragraphes datés ci-dessous
+conservent leurs résultats historiques et ne décrivent pas le statut courant.
+
+## Observation historique des branches #103 et #104
+
+La branche de la [PR #105](https://github.com/pamolive/PamOlive-Platform/pull/105)
+signalait en novembre 2026 que la [PR #103](https://github.com/pamolive/PamOlive-Platform/pull/103)
+préparait un parcours associant observation signée et retrait du même mandat.
+Elle signalait aussi que la [PR #104](https://github.com/pamolive/PamOlive-Platform/pull/104)
+rétablissait le journal privé du banc RDP de livraison. Cette mention
+historique ne démontre ni le scénario navigateur de #103 ni la qualification
+du build natif sur le main actuel.
+
 ## Prochaine livraison P1-G — 6 décembre 2026
 
 La convergence [PR #111](https://github.com/pamolive/PamOlive-Platform/pull/111)
