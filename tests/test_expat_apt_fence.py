@@ -606,6 +606,22 @@ class FenceTests(unittest.TestCase):
         self.assertIn("CAPTURED_HELPER_SHA", f.LOADER)
         self.assertIn("CAPTURED_NATIVE_SHA", native.LOADER)
 
+    def test_explicit_invalid_flags_remain_rejected_by_the_real_entrypoint(self):
+        for change in (
+            {"flags": SimpleNamespace(isolated=0, no_site=1)},
+            {"flags": SimpleNamespace(isolated=1, no_site=0)},
+            {"bytecode": False},
+        ):
+            with self.subTest(change=change), patch.object(f, "need", wraps=f.need) as checks:
+                events, written = self.main_model(change)
+            rejected = [args.args for args in checks.call_args_list if args.args[0] is False]
+            self.assertEqual(rejected, [(False, "fence_interpreter")])
+            self.assertNotIn("filter", events)
+            self.assertFalse(
+                any(isinstance(event, tuple) and event[0] == "execFD" for event in events)
+            )
+            self.assertEqual(written, [])
+
     def test_83_positive_fixture_restores_parent_interpreter_state(self):
         original_flags = f.sys.flags
         original_bytecode = f.sys.dont_write_bytecode
