@@ -53,8 +53,11 @@ class OracleWorkflowTests(unittest.TestCase):
         for control in ("--cap-drop ALL", "--security-opt no-new-privileges",
                         "--read-only", "--cpus 1", "--memory 2g",
                         "--memory-swap 2g", "--pids-limit 64",
-                        "--tmpfs /oracle-output:size=512m,mode=0700"):
+                        "--tmpfs /oracle-output:size=128m,mode=0700,noexec,nosuid,nodev",
+                        "--tmpfs /oracle-work:size=384m,mode=0700,exec,nosuid,nodev"):
             self.assertIn(control, body)
+        self.assertNotIn("--tmpfs /oracle-output:size=512m", body)
+        self.assertEqual(128 + 384, 512)
         self.assertIn("oracle_export_137992.py /oracle-output/run", body)
         self.assertNotIn("--mount ", body)
 
@@ -90,6 +93,7 @@ class OracleWorkflowTests(unittest.TestCase):
     def test_native_failure_exports_only_bounded_H1_and_still_fails(self):
         body = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("oracle_137992.py /expat-materials /oracle-output/run "
+                      "/oracle-work/run "
                       "|| oracle_status=$?", body)
         self.assertIn("oracle_export_137992.py --failure /oracle-output/run", body)
         self.assertIn('exit "$oracle_status"', body)

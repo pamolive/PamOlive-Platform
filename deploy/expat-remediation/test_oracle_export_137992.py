@@ -11,12 +11,23 @@ from unittest import mock
 import oracle_export_137992 as exporter
 
 
+def mount_data():
+    return {"schema": "pamolive.expat-137992-mounts/1",
+            "output": {"readonly": False, "nosuid": True, "nodev": True,
+                       "noexec": True, "capacity_bytes": 128 * 1024**2},
+            "workspace": {"readonly": False, "nosuid": True, "nodev": True,
+                          "noexec": False, "capacity_bytes": 384 * 1024**2},
+            "separate_device": True, "product_qualified": False}
+
+
 def fixture(root):
     root = Path(root)
     for name in exporter.PUBLIC:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        if name == "ORACLE-137992.json":
+        if name == "MOUNTS.json":
+            body = json.dumps(mount_data()).encode()
+        elif name == "ORACLE-137992.json":
             value = {"schema": "pamolive.expat-137992-native-oracle/1",
                      "product_qualified": False, "advisory_admitted": False,
                      "growth": {"before": [16, 256], "after": [1, 1]}}
@@ -46,15 +57,20 @@ def fixture(root):
 
 def failure_fixture(root, step="before-build/configure"):
     root = Path(root)
+    (root / "MOUNTS.json").write_bytes(json.dumps(mount_data()).encode())
     folder = root / step
     folder.mkdir(parents=True, exist_ok=True)
-    cpu = {"configure": 120, "build": 300, "compile": 60}[step.rsplit("/", 1)[1]]
-    executable = {"configure": "/private/expat/configure", "build": "/usr/bin/make",
-                  "compile": "/usr/bin/gcc"}[step.rsplit("/", 1)[1]]
+    phase, stage = step.split("-build/")
+    cpu = {"configure": 120, "build": 300, "compile": 60}[stage]
+    root_path = f"/oracle-work/run/{phase}/expat"
+    command = (["/bin/sh", root_path + "/configure", "--disable-shared",
+                "--enable-static", "--disable-maintainer-mode"]
+               if stage == "configure" else ["/usr/bin/make", "-j1"]
+               if stage == "build" else ["/usr/bin/gcc"])
     body = {
         "intent.json": json.dumps({
             "state": "PENDING", "argv": ["/usr/bin/prlimit", "--as=1073741824",
-                                        f"--cpu={cpu}", "--", executable],
+                                        f"--cpu={cpu}", "--", *command],
             "tool_sha256": "a" * 64,
         }).encode(),
         "pid.json": b'{"pid":123}',
@@ -92,6 +108,64 @@ def changed_header_uid_with_valid_checksum(raw):
 
 
 class OracleExportTests(unittest.TestCase):
+    def test_mount_receipt_is_required_in_both_export_modes(self):
+        for setup, writer in ((fixture, exporter.stream),
+                              (failure_fixture, exporter.stream_failure)):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                setup(root)
+                path = root / "MOUNTS.json"
+                value = mount_data()
+                value["workspace"]["noexec"] = True
+                path.write_bytes(json.dumps(value).encode())
+                with self.assertRaisesRegex(ValueError, "oracle_mount_receipt"):
+                    writer(root, io.BytesIO())
+
+    def test_failure_verifier_replays_mount_policy_after_manifest_rehash(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            failure_fixture(root)
+            output = io.BytesIO()
+            exporter.stream_failure(root, output)
+            with tarfile.open(fileobj=io.BytesIO(output.getvalue()), mode="r:") as tar:
+                payload = {row.name: tar.extractfile(row).read() for row in tar}
+            altered = mount_data()
+            altered["workspace"]["noexec"] = True
+            payload["MOUNTS.json"] = json.dumps(altered).encode()
+            manifest = json.loads(payload["PUBLIC-MANIFEST.json"])
+            manifest["files"]["MOUNTS.json"] = {
+                "bytes": len(payload["MOUNTS.json"]),
+                "sha256": exporter.sha(payload["MOUNTS.json"]),
+            }
+            payload["PUBLIC-MANIFEST.json"] = json.dumps(manifest).encode()
+            archive = root / "invalid-mount.tar"
+            archive.write_bytes(exporter.canonical_tar(payload))
+            with self.assertRaisesRegex(ValueError, "oracle_mount_receipt"):
+                exporter.verify_failure_archive(archive)
+
+    def test_failure_diagnostic_rejects_direct_or_retargeted_configure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            folder = failure_fixture(root)
+            intent_path = folder / "intent.json"
+            original = json.loads(intent_path.read_bytes())
+            for tail in (
+                ["/oracle-output/run/work/before/expat/configure", "--disable-shared",
+                 "--enable-static", "--disable-maintainer-mode"],
+                ["/bin/bash", "/oracle-work/run/before/expat/configure",
+                 "--disable-shared", "--enable-static", "--disable-maintainer-mode"],
+                ["/bin/sh", "/oracle-work/run/after/expat/configure",
+                 "--disable-shared", "--enable-static", "--disable-maintainer-mode"],
+                ["/bin/sh", "/oracle-work/run/before/expat/configure",
+                 "--enable-shared", "--enable-static", "--disable-maintainer-mode"],
+            ):
+                with self.subTest(tail=tail):
+                    changed = dict(original)
+                    changed["argv"] = original["argv"][:4] + tail
+                    intent_path.write_text(json.dumps(changed), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "oracle_failure_H1"):
+                        exporter.failure_payload(root)
+
     def test_both_verifiers_refuse_member_padding_and_changed_valid_header(self):
         for label, setup, writer, verifier in (
             ("success", fixture, exporter.stream, exporter.verify_archive),
@@ -144,7 +218,8 @@ class OracleExportTests(unittest.TestCase):
             archive.write_bytes(output.getvalue())
             with tarfile.open(fileobj=io.BytesIO(output.getvalue()), mode="r:") as tar:
                 names = {row.name for row in tar.getmembers()}
-                self.assertEqual(names, {"FAILURE.json", "PUBLIC-MANIFEST.json"}
+                self.assertEqual(names, {"FAILURE.json", "PUBLIC-MANIFEST.json",
+                                         "MOUNTS.json"}
                                  | {"before-build/configure/" + name
                                     for name in exporter.FAILURE_NAMES})
                 self.assertNotIn("work/private-source.c", names)
@@ -296,6 +371,10 @@ class OracleExportTests(unittest.TestCase):
                     "product_qualified": False, "advisory_admitted": False,
                     "growth": {"before": [16, 256], "after": [True, 1]},
                 }).encode(), "oracle_export_receipt"),
+                ("MOUNTS.json", json.dumps({**mount_data(),
+                                              "workspace": {**mount_data()["workspace"],
+                                                            "noexec": True}}).encode(),
+                 "oracle_mount_receipt"),
             ):
                 with self.subTest(name=name):
                     payload = exporter.collect(root)

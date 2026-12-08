@@ -5,6 +5,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import new_advisory_candidate as candidate
@@ -17,6 +18,37 @@ def result(n, highwater):
 
 
 class Oracle137992Tests(unittest.TestCase):
+    def test_mount_preflight_requires_separate_exec_work_and_noexec_receipts(self):
+        def verify(output_flags=14, work_flags=6, output_blocks=128,
+                   work_blocks=384, same_device=False):
+            mounts = {"receipts": SimpleNamespace(f_flag=output_flags,
+                                                   f_blocks=output_blocks,
+                                                   f_frsize=1024**2),
+                      "work": SimpleNamespace(f_flag=work_flags,
+                                               f_blocks=work_blocks,
+                                               f_frsize=1024**2)}
+            with mock.patch.object(oracle.os, "name", "posix"), mock.patch.multiple(
+                oracle.os, ST_RDONLY=1, ST_NOSUID=2, ST_NODEV=4,
+                ST_NOEXEC=8, create=True
+            ), mock.patch.object(oracle.os, "statvfs", side_effect=mounts.get,
+                                 create=True), mock.patch.object(
+                                     oracle.os, "stat", side_effect=lambda path:
+                                     SimpleNamespace(st_dev=1 if path == "receipts"
+                                                     or same_device else 2)):
+                return oracle.verified_mounts("receipts", "work")
+
+        receipt = verify()
+        self.assertTrue(receipt["output"]["noexec"])
+        self.assertFalse(receipt["workspace"]["noexec"])
+        self.assertTrue(receipt["separate_device"])
+        for kwargs in ({"output_flags": 6}, {"work_flags": 14},
+                       {"work_flags": 2}, {"output_blocks": 129},
+                       {"work_blocks": 385}, {"same_device": True}):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(
+                ValueError, "oracle_mount_policy"
+            ):
+                verify(**kwargs)
+
     def test_upstream_archive_has_configure_and_rejects_bad_members(self):
         def archive(*, configure=True, alias=False):
             buffer = io.BytesIO()
@@ -140,7 +172,8 @@ class Oracle137992Tests(unittest.TestCase):
                 self.assertTrue(logs.is_dir())
                 self.assertEqual(invoked.call_count, 3)
                 configure, make, compiler = [call.args[0] for call in invoked.call_args_list]
-                self.assertEqual(configure[0], str(expat / "configure"))
+                self.assertEqual(configure[:2], ["/bin/sh", str(expat / "configure")])
+                self.assertIn("/bin/sh", oracle.TOOL_PATHS)
                 self.assertEqual(make[:2], ["/usr/bin/make", "-j1"])
                 self.assertEqual(compiler[0], "/usr/bin/gcc")
                 self.assertIn(str(oracle.HERE / "expat_137992_oracle.c"), compiler)
@@ -172,12 +205,21 @@ class Oracle137992Tests(unittest.TestCase):
     def test_main_refuses_debian_upstream_mismatch_before_extraction(self):
         with tempfile.TemporaryDirectory() as temporary, mock.patch.object(
             oracle, "authenticate"
-        ), mock.patch.object(oracle.source_audit, "audit", return_value={
+        ), mock.patch.object(oracle, "verified_mounts", return_value={
+            "schema": "pamolive.expat-137992-mounts/1"
+        }), mock.patch.object(oracle.source_audit, "audit", return_value={
             "equal_source_hashes": {"lib/xmlparse.c": "0" * 64}
         }), mock.patch.object(oracle, "extract_upstream") as extracted:
             with self.assertRaisesRegex(ValueError, "oracle_debian_upstream_equivalence"):
-                oracle.main(Path(temporary) / "materials", Path(temporary) / "output")
+                oracle.main(Path(temporary) / "materials", Path(temporary) / "output",
+                            Path(temporary) / "workspace")
             extracted.assert_not_called()
+
+    def test_workspace_must_be_separate_from_receipts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "output"
+            with self.assertRaisesRegex(ValueError, "oracle_work_separation"):
+                oracle.main(Path(temporary) / "materials", output, output / "work")
 
 
 if __name__ == "__main__":

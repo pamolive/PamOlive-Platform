@@ -23,6 +23,7 @@ H1_DIRS = (
 )
 PUBLIC = (
     "ORACLE-137992.json", "SOURCE-EQUIVALENCE.json", "LOCAL-BACKPORTS.json",
+    "MOUNTS.json",
     "authentication/AUTHENTICATED.json",
 ) + tuple(f"{directory}/{name}" for directory in H1_DIRS for name in H1_NAMES)
 FAILURE_STEPS = (
@@ -32,6 +33,27 @@ FAILURE_STEPS = (
 FAILURE_NAMES = H1_NAMES + ("unknown.json",)
 FAILURE_STREAM_CAP = 128 * 1024
 FAILURE_JSON_CAP = 16 * 1024
+
+
+def validate_mounts(raw):
+    receipt = json.loads(raw)
+    need(type(receipt) is dict and
+         set(receipt) == {"schema", "output", "workspace",
+                          "separate_device", "product_qualified"}
+         and receipt["schema"] == "pamolive.expat-137992-mounts/1"
+         and receipt["separate_device"] is True
+         and receipt["product_qualified"] is False,
+         "oracle_mount_receipt")
+    for name, noexec, cap in (("output", True, 128 * 1024**2),
+                              ("workspace", False, 384 * 1024**2)):
+        row = receipt[name]
+        need(type(row) is dict and
+             set(row) == {"readonly", "nosuid", "nodev", "noexec", "capacity_bytes"}
+             and row["readonly"] is False and row["nosuid"] is True
+             and row["nodev"] is True and row["noexec"] is noexec
+             and type(row["capacity_bytes"]) is int
+             and 0 < row["capacity_bytes"] <= cap,
+             "oracle_mount_receipt")
 
 
 def failure_payload(root):
@@ -48,6 +70,8 @@ def failure_payload(root):
         cap = FAILURE_STREAM_CAP if name in ("stdout", "stderr") else FAILURE_JSON_CAP
         payload[path] = read(root / path, cap)
     validate_failure(payload, step)
+    payload["MOUNTS.json"] = read(root / "MOUNTS.json", FAILURE_JSON_CAP)
+    validate_mounts(payload["MOUNTS.json"])
     payload["FAILURE.json"] = (json.dumps({
         "schema": "pamolive.expat-137992-failure-diagnostic/1",
         "step": step, "product_qualified": False, "advisory_admitted": False,
@@ -65,14 +89,21 @@ def validate_failure(payload, step):
     result = json.loads(payload[step + "/result.json"])
     unknown = json.loads(payload[step + "/unknown.json"])
     argv = intent.get("argv") if type(intent) is dict else None
-    cpu = {"configure": 120, "build": 300, "compile": 60}[step.rsplit("/", 1)[1]]
-    executable = {"configure": "/configure", "build": "/usr/bin/make",
-                  "compile": "/usr/bin/gcc"}[step.rsplit("/", 1)[1]]
+    phase, stage = step.split("-build/")
+    cpu = {"configure": 120, "build": 300, "compile": 60}[stage]
+    root = f"/oracle-work/run/{phase}/expat"
+    expected_configure = ["/bin/sh", root + "/configure", "--disable-shared",
+                          "--enable-static", "--disable-maintainer-mode"]
+    correct_command = False
+    if type(argv) is list and len(argv) >= 5:
+        correct_command = (argv[4:] == expected_configure if stage == "configure"
+                           else argv[4:] == ["/usr/bin/make", "-j1"] if stage == "build"
+                           else argv[4] == "/usr/bin/gcc")
     need(type(intent) is dict and intent.get("state") == "PENDING"
          and type(argv) is list and len(argv) >= 5
          and argv[:4] == ["/usr/bin/prlimit", "--as=1073741824",
                          f"--cpu={cpu}", "--"]
-         and type(argv[4]) is str and argv[4].endswith(executable)
+         and correct_command
          and type(intent.get("tool_sha256")) is str
          and re.fullmatch(r"[0-9a-f]{64}", intent["tool_sha256"])
          and type(pid) is dict and type(pid.get("pid")) is int and pid["pid"] > 0
@@ -98,6 +129,7 @@ def validate_failure(payload, step):
 
 def validate_semantics(payload):
     """Replay the same success predicates before and after archive transport."""
+    validate_mounts(payload["MOUNTS.json"])
     receipt = json.loads(payload["ORACLE-137992.json"])
     growth = receipt.get("growth") if type(receipt) is dict else None
     valid_growth = (type(growth) is dict and set(growth) == {"before", "after"}
@@ -243,7 +275,7 @@ def stream_failure(root, output):
 def verify_failure_archive(path):
     raw = read(path, 1024**2)
     payload, total = {}, 0
-    allowed = {"FAILURE.json", "PUBLIC-MANIFEST.json"} | {
+    allowed = {"FAILURE.json", "PUBLIC-MANIFEST.json", "MOUNTS.json"} | {
         step + "/" + name for step in FAILURE_STEPS for name in FAILURE_NAMES
     }
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
@@ -268,7 +300,7 @@ def verify_failure_archive(path):
          and failure.get("advisory_admitted") is False
          and failure.get("private_sources_exported") is False,
          "oracle_failure_receipt")
-    need(set(payload) == {"FAILURE.json", "PUBLIC-MANIFEST.json"}
+    need(set(payload) == {"FAILURE.json", "PUBLIC-MANIFEST.json", "MOUNTS.json"}
          | {step + "/" + name for name in FAILURE_NAMES},
          "oracle_failure_member_closure")
     archive_payload = dict(payload)
@@ -281,8 +313,9 @@ def verify_failure_archive(path):
          and manifest.get("files") == {
              name: {"bytes": len(body), "sha256": sha(body)}
              for name, body in payload.items()}, "oracle_failure_manifest")
+    validate_mounts(payload["MOUNTS.json"])
     validate_failure({name: body for name, body in payload.items()
-                      if name != "FAILURE.json"}, step)
+                      if name not in ("FAILURE.json", "MOUNTS.json")}, step)
     data_end = sum(512 + ((len(body) + 511) // 512) * 512
                    for body in (*payload.values(), manifest_raw))
     archive_bytes = ((data_end + 1024 + 10239) // 10240) * 10240

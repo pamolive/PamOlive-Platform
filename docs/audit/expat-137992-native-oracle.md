@@ -31,7 +31,8 @@ déclarations `#IMPLIED` dupliquées, par petits fragments, pour `n=16` et
 `n=256`. Les compilations `configure`, `make` et `gcc` sont bornées par
 `prlimit` à 1 Gio d'espace d'adressage, respectivement 120, 300 et 60 secondes
 CPU ; les plafonds de durée réelle et de sortie de `common.command` restent
-actifs. Les chemins et empreintes des trois outils système sont relevés avant
+actifs. `configure` est interprété par `/bin/sh` sous le même `prlimit` ; le
+shell, `prlimit`, `make` et `gcc` sont tous relevés par chemin réel et SHA-256 avant
 les deux builds et doivent rester identiques ensuite ; la CI dédiée devra
 également épingler l'image de base qui les fournit. La source instrumentée et
 le programme C sont relus avant/après construction. Chaque exécution du
@@ -48,7 +49,7 @@ Commande Linux envisagée dans une CI dédiée, avec matériaux publics exacts e
 espace de sortie privé neuf :
 
 ```text
-python3 -I -B -S deploy/expat-remediation/oracle_137992.py <materials> <output>
+python3 -I -B -S deploy/expat-remediation/oracle_137992.py <materials> <output> <workspace>
 ```
 
 Avant toute décision d'image, il faut exécuter ce témoin sur Linux isolé,
@@ -65,7 +66,20 @@ supplémentaire de l'oracle. Le seul accès réseau sert à construire l'étage
 `expat-prepared`, qui acquiert les dix matériaux publics épinglés par le même
 chargeur que la qualification Expat existante. Le conteneur du témoin est
 ensuite lancé sans réseau ni montage de l'hôte, avec racine en lecture seule,
-capacités supprimées, limites CPU/RAM/PID et espace de travail privé en tmpfs.
+capacités supprimées et limites CPU/RAM/PID. Les reçus résident dans un tmpfs
+`/oracle-output` de 128 Mio explicitement `noexec,nosuid,nodev`; les sources et
+binaires de test synthétiques dans un tmpfs séparé `/oracle-work` de 384 Mio
+explicitement `exec,nosuid,nodev`. La somme des plafonds reste 512 Mio. Cette
+séparation est nécessaire pour lancer les binaires compilés sans rendre les
+reçus exécutables. Docker documente les options `exec` et `noexec` pour
+[`--tmpfs`](https://docs.docker.com/engine/storage/tmpfs/).
+Avant toute extraction, l'oracle interroge `os.statvfs()` sur les deux chemins,
+refuse l'absence des bits `ST_NOEXEC`, `ST_NOSUID` ou `ST_NODEV`, vérifie les
+capacités maximales et exige deux périphériques distincts. Il conserve seulement
+les faits synthétiques `MOUNTS.json` dans les reçus de succès ou d'échec ; le
+vérificateur hôte rejoue ces invariants. [Python 3.12](https://docs.python.org/3.12/library/os.html)
+documente les bits `f_flag` sur Linux. Si le moteur ne fournit pas ces garanties,
+le run échoue avant l'extraction et aucune qualification n'est produite.
 
 L'exporteur ne transmet que les trois reçus source/oracle, le reçu GPG et les
 journaux H1 explicitement listés. Il refuse un journal manquant, divergent ou
@@ -85,14 +99,21 @@ restent dans le tmpfs du conteneur puis disparaissent avec lui. La sortie
 porte toujours `product_qualified=false` et `advisory_admitted=false`.
 
 Le run Linux dédié `48054930055` au SHA `005118d` a échoué pendant le premier
-`configure`. Le journal hôte montre seulement `child_failed_or_unknown` ; le
+`configure`. Son journal hôte montrait seulement `child_failed_or_unknown` ; le
 fichier H1 complet était dans le tmpfs du conteneur et le shell quittait avant
-l'exporteur. Aucune cause du retour non nul n'est déduite de ce message.
+l'exporteur. Le run `48057690442` au SHA `fa8a413` a ensuite exporté un TAR
+diagnostic canonique vérifié : `returncode=126`, stderr
+`prlimit: failed to execute /oracle-output/run/work/before/expat/configure:
+Permission denied`. L'archive Expat authentifiée porte pourtant ce script en
+mode `0755`. Le reçu établit le refus d'exécution mais ne prouve pas sa cause ;
+le montage `noexec` est une possibilité. Le nouvel agencement sépare donc le
+travail exécutable des preuves non exécutables et conserve les limites globales.
 
 En cas d'échec d'une étape de build, l'exporteur de diagnostic sélectionne
 exactement le journal H1 marqué `UNKNOWN` parmi les six étapes `configure`,
 `make` et `gcc` avant/après. Il n'exporte que `intent.json`, `pid.json`,
-`result.json`, `unknown.json`, `stdout` et `stderr` de cette étape, ainsi qu'un
+`result.json`, `unknown.json`, `stdout` et `stderr` de cette étape, le fait
+`MOUNTS.json` vérifié, ainsi qu'un
 manifeste de hachages et un reçu marqué `product_qualified=false`. Les deux
 flux sont chacun plafonnés à 128 Kio ; les JSON à 16 Kio et la charge totale
 à 512 Kio côté émetteur et vérificateur. Le lecteur refuse aussi toute archive

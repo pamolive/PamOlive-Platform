@@ -32,7 +32,39 @@ ORACLE_ENV = ENV | {
     "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=0",
 }
 BUILD_AS_BYTES = 1024**3
-TOOL_PATHS = ("/usr/bin/prlimit", "/usr/bin/gcc", "/usr/bin/make")
+TOOL_PATHS = ("/usr/bin/prlimit", "/bin/sh", "/usr/bin/gcc", "/usr/bin/make")
+
+
+def verified_mounts(output, work):
+    """Fail before extraction unless the two bounded tmpfs policies are effective."""
+    need(os.name == "posix", "oracle_mount_platform")
+    names = ("ST_RDONLY", "ST_NOSUID", "ST_NODEV", "ST_NOEXEC")
+    bits = {name: getattr(os, name, None) for name in names}
+    need(all(type(value) is int and value > 0 for value in bits.values()),
+         "oracle_mount_flags_unavailable")
+
+    def facts(path):
+        info = os.statvfs(path)
+        need(type(info.f_flag) is int and type(info.f_blocks) is int
+             and type(info.f_frsize) is int and info.f_blocks > 0
+             and info.f_frsize > 0, "oracle_mount_facts")
+        return {"readonly": bool(info.f_flag & bits["ST_RDONLY"]),
+                "nosuid": bool(info.f_flag & bits["ST_NOSUID"]),
+                "nodev": bool(info.f_flag & bits["ST_NODEV"]),
+                "noexec": bool(info.f_flag & bits["ST_NOEXEC"]),
+                "capacity_bytes": info.f_blocks * info.f_frsize}
+
+    receipts, workspace = facts(output), facts(work)
+    separate = os.stat(output).st_dev != os.stat(work).st_dev
+    need(separate and receipts["noexec"] and not workspace["noexec"]
+         and all(row["nosuid"] and row["nodev"] and not row["readonly"]
+                 for row in (receipts, workspace))
+         and 0 < receipts["capacity_bytes"] <= 128 * 1024**2
+         and 0 < workspace["capacity_bytes"] <= 384 * 1024**2,
+         "oracle_mount_policy")
+    return {"schema": "pamolive.expat-137992-mounts/1",
+            "output": receipts, "workspace": workspace,
+            "separate_device": True, "product_qualified": False}
 
 
 def toolchain_identity():
@@ -177,7 +209,7 @@ def build(source, output):
     root = source / "expat"
     need(root.is_dir() and (root / "configure").is_file(), "oracle_build_source")
     output.mkdir(mode=0o700)
-    bounded_build_command([str(root / "configure"), "--disable-shared",
+    bounded_build_command(["/bin/sh", str(root / "configure"), "--disable-shared",
                            "--enable-static", "--disable-maintainer-mode"],
                           root, output / "configure", seconds=120, cap=2 * 1024**2)
     bounded_build_command(["/usr/bin/make", "-j1"], root, output / "build",
@@ -191,17 +223,20 @@ def build(source, output):
                           seconds=60, cap=2 * 1024**2)
 
 
-def main(materials, output):
+def main(materials, output, workspace):
     materials, output = Path(materials).resolve(), Path(output).resolve()
+    work = Path(workspace).resolve()
+    need(work != output and not work.is_relative_to(output)
+         and not output.is_relative_to(work), "oracle_work_separation")
     output.mkdir(mode=0o700)
+    work.mkdir(mode=0o700)
+    record(output / "MOUNTS.json", verified_mounts(output, work))
     authenticate(materials, output / "authentication")
     equivalence = source_audit.audit(materials)
     need(equivalence["equal_source_hashes"]["lib/xmlparse.c"]
          == candidate.PATCH_STEPS[0]["files"][TARGET]["pre_sha256"],
          "oracle_debian_upstream_equivalence")
     record(output / "SOURCE-EQUIVALENCE.json", equivalence)
-    work = output / "work"
-    work.mkdir(mode=0o700)
     before, after = work / "before", work / "after"
     extract_upstream(material(materials, "expat-2.10.0.tar.gz"), before)
     source_audit.apply_backports(before / "expat", output / "LOCAL-BACKPORTS.json",
@@ -246,5 +281,5 @@ def main(materials, output):
 
 if __name__ == "__main__":
     from common import need
-    need(len(sys.argv) == 3, "usage_materials_new_output")
+    need(len(sys.argv) == 4, "usage_materials_new_output_new_workspace")
     main(*sys.argv[1:])
