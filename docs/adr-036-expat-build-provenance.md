@@ -10,16 +10,27 @@ laboratoire CI ».
 
 ## État de mise en œuvre au 9 décembre 2026
 
-Après l'intégration de la PR #137, `main` est à `97efb9370606ca8abeefff2e2c2c77220808bab0`.
-Le run Expat manuel de ce commit et la CI produit exacte ont été corrélés par
-leurs identités GitHub et les SHA-256 des ZIP téléchargés. Une étape CI
-supplémentaire est préparée pour attester le ZIP du rapport de comparaison,
-après relecture de ses métadonnées et de son digest. Elle ne s'exécute que
-sur `workflow_dispatch` de `main`, avec l'identité OIDC limitée à ce job.
-L'attestation porte sur ce ZIP et l'identité du workflow : elle n'atteste pas
+Après l'intégration de la PR #138, `main` est à `04503ed77ea155569f3346fcc8e49bed97603f63`.
+Le [run Expat manuel exact #48236729833](https://github.com/pamolive/PamOlive-Platform/actions/runs/48236729833)
+a réussi ses quatre jobs : premier build, build indépendant, comparaison et
+attestation. Le ZIP du rapport de comparaison (artefact `16253715054`) a le
+SHA-256 `6290d9ee969fe6e7609159b0f597cfaf904c2424acf05b5c1255d4e258ddbada`.
+Son contenu a été obtenu par identifiant d'artefact puis vérifié contre le
+digest retourné par GitHub. `gh attestation verify` a ensuite validé une
+attestation, en exigeant le dépôt, le workflow signataire, le ref `main`, le
+commit source exact et un runner non auto-hébergé. L'identité OIDC et le droit
+d'écrire des attestations sont limités au job de signature, exécuté seulement
+sur `workflow_dispatch` de `main`.
+
+Cette preuve porte sur le ZIP et l'identité du workflow : elle n'atteste pas
 la causalité source vers binaire ni les octets de l'archive OCI produit.
 Les champs d'admission CVE, de qualification produit et de publication restent
 à `false`.
+
+La [CI produit du même commit #48236718286](https://github.com/pamolive/PamOlive-Platform/actions/runs/48236718286)
+confirme le même résultat : le scan de l'image exacte garde 29 groupes High
+bloquants, dont sept Expat. Le reçu produit Expat conserve
+`authorizes_exception=false` ; l'image n'a pas été publiée.
 
 Le candidat intégré sur `main` est désormais `2.10.0-1+pamolive4` avec six
 backports locaux épinglés. Le
