@@ -4,6 +4,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +27,48 @@ def environment():
         "DATABASE_URL": "postgresql://p1g:synthetic-only@127.0.0.1:15432/pamolive_p1g",
         "PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser",
     }
+
+
+def reviewed_chrome_env_line(workflow, manifest_sha):
+    """Find the reviewed pin in the actual disposable P1G step environment."""
+    lines = workflow.splitlines()
+    step_marker = "      - name: Probe absolute local APT cache with a public scriptless fixture"
+    steps = [index for index, line in enumerate(lines) if line == step_marker]
+    if len(steps) != 1:
+        raise ValueError("p1g_chrome_step")
+    start = steps[0]
+    end = next(
+        (index for index in range(start + 1, len(lines))
+         if lines[index].startswith("      - name: ")),
+        len(lines),
+    )
+    env_headers = [
+        index for index in range(start + 1, end) if lines[index] == "        env:"
+    ]
+    if len(env_headers) != 1:
+        raise ValueError("p1g_chrome_env")
+    env_start = env_headers[0] + 1
+    env_end = next(
+        (index for index in range(env_start, end)
+         if lines[index].startswith("        ")
+         and not lines[index].startswith("          ")
+         and lines[index].strip()),
+        end,
+    )
+    key_pattern = re.compile(
+        r"^\s*(?:P1G_CHROME_PINS_SHA|['\"]P1G_CHROME_PINS_SHA['\"])\s*:"
+    )
+    keys = [
+        index for index, line in enumerate(lines)
+        if key_pattern.match(line)
+    ]
+    if len(keys) != 1:
+        raise ValueError("p1g_chrome_pin_key")
+    index = keys[0]
+    if not (env_start <= index < env_end
+            and lines[index] == f"          P1G_CHROME_PINS_SHA: {manifest_sha}"):
+        raise ValueError("p1g_chrome_pin_value")
+    return index + 1
 
 
 class Contracts(unittest.TestCase):
@@ -54,15 +97,47 @@ class Contracts(unittest.TestCase):
             pins["source_files"][source_name].encode("ascii")
         ).hexdigest())
         self.assertIs(reviewed[0]["is_secret"], False)
+        workflow_pin_line = reviewed_chrome_env_line(workflow, manifest_sha)
         workflow_pin = [
             row for row in baseline["results"][".github/workflows/ci.yml"]
-            if row["type"] == "Hex High Entropy String" and row["line_number"] == 841
+            if row["type"] == "Hex High Entropy String"
+            and row["line_number"] == workflow_pin_line
         ]
         self.assertEqual(len(workflow_pin), 1)
         self.assertEqual(workflow_pin[0]["hashed_secret"], hashlib.sha1(
             manifest_sha.encode("ascii")
         ).hexdigest())
         self.assertIs(workflow_pin[0]["is_secret"], False)
+
+    def test_chrome_pin_must_be_unique_in_the_real_step_env(self):
+        root = Path(__file__).resolve().parents[2]
+        manifest_sha = hashlib.sha256(
+            (root / "qualification/p1g_headless/chrome-bootstrap-pins.json").read_bytes()
+        ).hexdigest()
+        workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        pin = f"          P1G_CHROME_PINS_SHA: {manifest_sha}"
+        self.assertEqual(workflow.count(pin), 1)
+        self.assertGreater(reviewed_chrome_env_line(workflow, manifest_sha), 0)
+        wrong = workflow.replace(pin, "          P1G_CHROME_PINS_SHA: " + "0" * 64, 1)
+        wrong += f"\n# P1G_CHROME_PINS_SHA: {manifest_sha}\n"
+        with self.assertRaisesRegex(ValueError, "p1g_chrome_pin_value"):
+            reviewed_chrome_env_line(wrong, manifest_sha)
+        duplicate_inside = workflow.replace(pin, pin + "\n" + pin, 1)
+        with self.assertRaisesRegex(ValueError, "p1g_chrome_pin_key"):
+            reviewed_chrome_env_line(duplicate_inside, manifest_sha)
+        quoted_duplicate = workflow.replace(
+            pin, pin + '\n          "P1G_CHROME_PINS_SHA": ' + manifest_sha, 1
+        )
+        with self.assertRaisesRegex(ValueError, "p1g_chrome_pin_key"):
+            reviewed_chrome_env_line(quoted_duplicate, manifest_sha)
+        duplicate_outside = workflow + (
+            "\n      - name: Synthetic duplicate\n        env:\n" + pin + "\n"
+        )
+        with self.assertRaisesRegex(ValueError, "p1g_chrome_pin_key"):
+            reviewed_chrome_env_line(duplicate_outside, manifest_sha)
+        missing = workflow.replace(pin, "", 1)
+        with self.assertRaisesRegex(ValueError, "p1g_chrome_pin_key"):
+            reviewed_chrome_env_line(missing, manifest_sha)
 
     def test_request_submission_diagnostic_discards_private_form_content(self):
         private = "SYNTHETIC_PRIVATE_URL_TOKEN_OR_ERROR"
