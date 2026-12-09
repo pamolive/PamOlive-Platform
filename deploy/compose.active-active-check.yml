@@ -6,6 +6,8 @@ x-node: &node
     SECRET_KEY: qualification-only-shared-session-signing-key-never-for-production
     PAMOLIVE_ENCRYPTION_KEY: qualification-only-shared-encryption-key-never-for-production
     PAMOLIVE_HA_QUALIFICATION: '1'
+    PAMOLIVE_HA_MODE: '1'
+    PAMOLIVE_HA_DB_IDLE_TIMEOUT_MS: '3000'
     DEBUG: 'false'
     ALLOWED_HOSTS: ha.pamolive.test,localhost,127.0.0.1,ha-web-a,ha-web-b
     PAMOLIVE_TARGET_HOSTS: ha-ssh-fixture:22222,ha-rdp-fixture:23389

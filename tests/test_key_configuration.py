@@ -19,6 +19,33 @@ class ChildLaunchAttempted(Exception):
 
 
 class KeyConfigurationTests(TestCase):
+    def test_ha_database_setting_is_installed_on_every_postgresql_connection(self):
+        with patch.dict(
+            os.environ,
+            {"SECRET_KEY": SIGNING_KEY,
+             "DATABASE_URL": "postgresql://fixture@127.0.0.1/test_pamolive_ha",
+             "PAMOLIVE_HA_MODE": "1",
+             "PAMOLIVE_HA_DB_IDLE_TIMEOUT_MS": "3000"},
+            clear=True,
+        ):
+            config = runpy.run_path(str(ROOT / "config/settings.py"))
+        self.assertEqual(
+            config["DATABASES"]["default"]["OPTIONS"]["options"],
+            "-c idle_in_transaction_session_timeout=3000",
+        )
+
+    def test_ha_database_setting_cannot_be_overridden_by_url_options(self):
+        with patch.dict(
+            os.environ,
+            {"SECRET_KEY": SIGNING_KEY,
+             "DATABASE_URL": "postgresql://fixture@127.0.0.1/test_pamolive_ha"
+                             "?options=-c%20idle_in_transaction_session_timeout%3D0",
+             "PAMOLIVE_HA_MODE": "1",
+             "PAMOLIVE_HA_DB_IDLE_TIMEOUT_MS": "3000"},
+            clear=True,
+        ), self.assertRaises(ImproperlyConfigured):
+            runpy.run_path(str(ROOT / "config/settings.py"))
+
     def test_settings_refuse_invalid_encryption_keys(self):
         for value in INVALID_KEYS:
             with (

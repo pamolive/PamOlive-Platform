@@ -25,8 +25,15 @@ def require_test_database():
     with connection.cursor() as cursor:
         cursor.execute("SELECT current_database()")
         actual_name = cursor.fetchone()[0]
+        cursor.execute(
+            "SELECT setting::integer FROM pg_settings "
+            "WHERE name = 'idle_in_transaction_session_timeout'"
+        )
+        effective_timeout = cursor.fetchone()
     if actual_name != str(connection.settings_dict["NAME"]):
         raise RuntimeError("Qualification refuses a database routing override.")
+    if effective_timeout != (3000,):
+        raise RuntimeError("Qualification requires a 3000 ms server-side idle transaction timeout.")
 
 
 def database_route():
@@ -46,7 +53,9 @@ def database_activity():
     require_test_database()
     with connection.cursor() as cursor:
         cursor.execute(
-            """SELECT pid, state, wait_event_type, wait_event, pg_blocking_pids(pid)
+            """SELECT pid, state, wait_event_type, wait_event, pg_blocking_pids(pid),
+                      CASE WHEN client_addr = inet_client_addr() THEN 'survivor'
+                           ELSE 'other_test_client' END
                FROM pg_stat_activity
                WHERE datname = current_database() AND backend_type = 'client backend'
                ORDER BY pid LIMIT 32"""
@@ -59,8 +68,9 @@ def database_activity():
                 "wait_event": wait_event,
                 "blocking_pids": blockers[:16],
                 "blocking_count": len(blockers),
+                "client_scope": scope,
             }
-            for pid, state, wait_type, wait_event, blockers in cursor.fetchall()
+            for pid, state, wait_type, wait_event, blockers, scope in cursor.fetchall()
         ]
 
 

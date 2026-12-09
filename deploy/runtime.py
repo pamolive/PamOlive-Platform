@@ -127,6 +127,12 @@ def stop(signum=None, frame=None):
 
 
 def main():
+    try:
+        from deploy.ha_database import idle_transaction_timeout_ms
+    except ModuleNotFoundError:
+        # python deploy/runtime.py starts with deploy/ as sys.path[0].
+        from ha_database import idle_transaction_timeout_ms
+
     secret = os.environ.get("SECRET_KEY", "")
     if (
         len(secret) < 40
@@ -145,6 +151,10 @@ def main():
         )
     if not os.environ.get("DATABASE_URL", "").startswith(("postgresql://", "postgres://")):
         raise SystemExit("Le conteneur serveur requiert une DATABASE_URL PostgreSQL.")
+    try:
+        idle_transaction_timeout_ms(os.environ)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     if os.geteuid() != 0:
         raise SystemExit("Le superviseur doit pouvoir démarrer ses deux utilisateurs isolés.")
     web_env = application_environment(os.environ)
