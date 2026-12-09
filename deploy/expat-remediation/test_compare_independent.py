@@ -97,6 +97,7 @@ class IndependentComparisonTests(unittest.TestCase):
             GITHUB_SHA=self.SHA, GITHUB_REF="refs/heads/agent/expat4-linux-qualification",
             GITHUB_REPOSITORY="pamolive/PamOlive-Platform", GITHUB_RUN_ID=str(self.RUN),
             GITHUB_RUN_ATTEMPT=str(self.ATTEMPT), GITHUB_JOB=job,
+            GITHUB_EVENT_NAME="push",
             product_qualified=False, publication_authorized=False,
         )
         return json.dumps(row).encode()
@@ -197,7 +198,9 @@ class IndependentComparisonTests(unittest.TestCase):
                 self.compare_rows(changed, b)
 
     def compare_rows(self, a, b, *, first_id=41, second_id=42, attempt=ATTEMPT,
-                     first_digest=None, second_digest=None):
+                     first_digest=None, second_digest=None,
+                     expected_ref="refs/heads/agent/expat4-linux-qualification",
+                     expected_event="push"):
         first, second = make_zip(a), make_zip(b)
         first_digest = first_digest or "sha256:" + pkg.digest(first)
         second_digest = second_digest or "sha256:" + pkg.digest(second)
@@ -218,6 +221,7 @@ class IndependentComparisonTests(unittest.TestCase):
             second_id=second_id, second_digest=second_digest,
             sha=self.SHA, run_id=self.RUN, attempt=attempt,
             repository="pamolive/PamOlive-Platform",
+            expected_ref=expected_ref, expected_event=expected_event,
             expected_context=self.context, expected_inputs=self.inputs,
             expected_toolchain=cmp.TOOLCHAIN_PIN,
         )
@@ -230,6 +234,39 @@ class IndependentComparisonTests(unittest.TestCase):
                     "reproducible_under_recorded_tcb", "fixed4_admitted",
                     "authorizes_exception", "publication_authorized"):
             self.assertFalse(result[key])
+
+    def test_manual_main_run_is_diagnostic_and_ref_event_cannot_be_swapped(self):
+        a, b = self.fixture()
+        def main_dispatch(rows):
+            changed = dict(rows)
+            receipt = json.loads(changed["run.json"])
+            receipt["GITHUB_REF"] = "refs/heads/main"
+            receipt["GITHUB_EVENT_NAME"] = "workflow_dispatch"
+            changed["run.json"] = json.dumps(receipt).encode()
+            return changed
+
+        main_a, main_b = main_dispatch(a), main_dispatch(b)
+        result = self.compare_rows(main_a, main_b,
+                                   expected_ref="refs/heads/main",
+                                   expected_event="workflow_dispatch")
+        self.assertTrue(result["byte_equal"])
+        self.assertFalse(result["source_to_binary_proved"])
+        self.assertFalse(result["product_qualified"])
+        for ref, event in (
+            ("refs/heads/main", "push"),
+            ("refs/heads/agent/expat4-linux-qualification", "workflow_dispatch"),
+            ("refs/heads/attacker", "workflow_dispatch"),
+        ):
+            with self.assertRaises(ValueError):
+                self.compare_rows(main_a, main_b, expected_ref=ref,
+                                  expected_event=event)
+        pushed = dict(main_a)
+        receipt = json.loads(pushed["run.json"])
+        receipt["GITHUB_EVENT_NAME"] = "push"
+        pushed["run.json"] = json.dumps(receipt).encode()
+        with self.assertRaisesRegex(ValueError, "controller_event_ref"):
+            self.compare_rows(pushed, main_b, expected_ref="refs/heads/main",
+                              expected_event="push")
 
     def test_pair_substitution_or_missing_package_refused(self):
         a, b = self.fixture()

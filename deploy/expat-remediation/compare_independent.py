@@ -255,7 +255,8 @@ def artifact_identity(meta, raw, *, artifact_id, artifact_digest, name, sha, run
             and workflow.get("head_sha") == sha, "artifact_run_identity")
 
 
-def run_identity(body, *, sha, run_id, attempt, job, repository):
+def run_identity(body, *, sha, run_id, attempt, job, repository, expected_ref,
+                 expected_event):
     row = strict_json(body)
     require(type(row) is dict and set(row) == {
         "GITHUB_SHA", "GITHUB_REF", "GITHUB_REPOSITORY", "GITHUB_EVENT_NAME",
@@ -266,12 +267,20 @@ def run_identity(body, *, sha, run_id, attempt, job, repository):
             and row.get("GITHUB_RUN_ID") == str(run_id)
             and row.get("GITHUB_RUN_ATTEMPT") == str(attempt)
             and row.get("GITHUB_JOB") == job
-            and row.get("GITHUB_REF") == "refs/heads/agent/expat4-linux-qualification"
+            and row.get("GITHUB_REF") == expected_ref
+            and row.get("GITHUB_EVENT_NAME") == expected_event
             and row.get("GITHUB_REPOSITORY") == repository
             and row.get("product_qualified") is False
             and row.get("publication_authorized") is False,
             "artifact_run_receipt")
     require(repository == "pamolive/PamOlive-Platform", "repository_identity")
+    require(
+        (expected_ref == "refs/heads/agent/expat4-linux-qualification"
+         and expected_event in {"push", "workflow_dispatch"})
+        or (expected_ref == "refs/heads/main"
+            and expected_event == "workflow_dispatch"),
+        "controller_event_ref",
+    )
 
 
 def package_bodies(raw):
@@ -281,7 +290,8 @@ def package_bodies(raw):
 
 def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
             second_id, second_digest, sha, run_id, attempt, repository,
-            expected_context, expected_inputs, expected_toolchain):
+            expected_ref, expected_event, expected_context, expected_inputs,
+            expected_toolchain):
     require(re.fullmatch(r"[a-f0-9]{40}", sha or "") is not None
             and type(run_id) is int and run_id > 0 and type(attempt) is int
             and attempt > 0, "ci_identity")
@@ -314,9 +324,11 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
     }, "authentication_cleanup_status")
     authentication_journals(a["authentication-journals.tar"])
     run_identity(a["run.json"], sha=sha, run_id=run_id, attempt=attempt,
-                 job="expat4-linux", repository=repository)
+                 job="expat4-linux", repository=repository,
+                 expected_ref=expected_ref, expected_event=expected_event)
     run_identity(b["run.json"], sha=sha, run_id=run_id, attempt=attempt,
-                 job="expat4-independent", repository=repository)
+                 job="expat4-independent", repository=repository,
+                 expected_ref=expected_ref, expected_event=expected_event)
     require(a["committed-context.json"] == expected_context
             and b["committed-context.json"] == expected_context,
             "committed_context_mismatch")
@@ -382,10 +394,10 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
 
 
 if __name__ == "__main__":
-    require(len(sys.argv) == 16, "usage_compare_15_arguments")
+    require(len(sys.argv) == 18, "usage_compare_17_arguments")
     (first_zip, second_zip, first_meta, second_meta, first_id, first_digest,
      second_id, second_digest, sha, run_id, attempt, repository,
-     context, inputs, output) = sys.argv[1:]
+     expected_ref, expected_event, context, inputs, output) = sys.argv[1:]
     result = compare(
         read_regular(first_zip, MAX_FIRST_ZIP),
         read_regular(second_zip, MAX_SECOND_ZIP),
@@ -394,6 +406,7 @@ if __name__ == "__main__":
         first_id=int(first_id), first_digest=first_digest,
         second_id=int(second_id), second_digest=second_digest,
         sha=sha, run_id=int(run_id), attempt=int(attempt), repository=repository,
+        expected_ref=expected_ref, expected_event=expected_event,
         expected_context=read_regular(context, MAX_SMALL),
         expected_inputs=read_regular(inputs, MAX_SMALL),
         expected_toolchain=TOOLCHAIN_PIN,
