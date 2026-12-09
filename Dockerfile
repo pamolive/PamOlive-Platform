@@ -64,8 +64,8 @@ COPY --from=expat-source-builder /expat-packages/runtime/ /tmp/expat-runtime/
 RUN --network=none dpkg --install /tmp/expat-runtime/*.deb && rm -r /tmp/expat-runtime
 # Retain the exact source-builder package bytes used by this product graph as
 # public DATA. The SDK package is never installed in the runtime image.
-COPY --from=expat-source-builder /expat-packages/runtime/libexpat1_2.10.0-1+pamolive3_amd64.deb /usr/share/pamolive/expat4/packages/runtime/
-COPY --from=expat-source-builder /expat-packages/sdk/libexpat1-dev_2.10.0-1+pamolive3_amd64.deb /usr/share/pamolive/expat4/packages/sdk/
+COPY --from=expat-source-builder /expat-packages/runtime/libexpat1_2.10.0-1+pamolive4_amd64.deb /usr/share/pamolive/expat4/packages/runtime/
+COPY --from=expat-source-builder /expat-packages/sdk/libexpat1-dev_2.10.0-1+pamolive4_amd64.deb /usr/share/pamolive/expat4/packages/sdk/
 COPY --from=expat-python-builder /usr/local/lib/python3.12/lib-dynload/pyexpat.cpython-312-x86_64-linux-gnu.so /usr/local/lib/python3.12/lib-dynload/
 COPY --from=expat-python-builder /usr/local/lib/python3.12/lib-dynload/_elementtree.cpython-312-x86_64-linux-gnu.so /usr/local/lib/python3.12/lib-dynload/
 COPY --from=expat-python-builder /usr/share/pamolive/expat4/after/ABI.json /usr/share/pamolive/expat4/after/ABI.json
@@ -93,7 +93,7 @@ RUN apt-get install -y --no-install-recommends /tmp/pamolive-krb5-runtime/*.deb 
 COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
 RUN python /tmp/krb5_official.py sdk-check && rm /tmp/krb5_official.py /tmp/krb5_inventory.py
 COPY deploy/build-freerdp.sh /build-freerdp.sh
-RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive3' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive3'
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive4' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive4'
 COPY deploy/freerdp-jansson-compat.patch /freerdp-jansson-compat.patch
 RUN sh /build-freerdp.sh
 
@@ -103,13 +103,13 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 COPY deploy/build-guacd.sh /build-guacd.sh
 COPY deploy/guacd-deny-rdp-redirection.patch /guacd-deny-rdp-redirection.patch
 COPY deploy/guacd-freerdp3-gdi-lifecycle.patch /guacd-freerdp3-gdi-lifecycle.patch
-RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive3' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive3'
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive4' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive4'
 RUN sh /build-guacd.sh
 
 FROM expat-sdk AS directory-builder
 ARG LIBPQ_DEBIAN_VERSION
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential libldap2-dev libsasl2-dev libpq-dev=${LIBPQ_DEBIAN_VERSION} libpq5=${LIBPQ_DEBIAN_VERSION} && rm -rf /var/lib/apt/lists/*
-RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive3' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive3'
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive4' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive4'
 COPY requirements-bootstrap.lock requirements-python-runtime-linux.lock requirements-python-build-tools-linux.lock requirements-python-native-sources-linux.lock requirements-python-native-test-linux.lock /tmp/
 COPY deploy/python_materials.py deploy/python-materials.linux-amd64.json /tmp/
 RUN python /tmp/python_materials.py acquire --manifest /tmp/python-materials.linux-amd64.json --locks /tmp --output /opt/python-inputs
