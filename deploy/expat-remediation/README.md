@@ -105,3 +105,12 @@ it does not inspect the product OCI archive, prove source-to-binary causality,
 qualify an image, or authorize a vulnerability exception. Product admission
 requires a separate same-revision binding to the exact image and independent
 security review.
+
+The optional `python -m deploy.expat_product_receipts` tool cross-checks a
+downloaded comparison receipt, `expat-image.json`, and `policy-result.json`
+against a caller-supplied 40-character revision. It refuses package, image,
+archive and report-hash mismatches and emits a new diagnostic receipt through
+an exclusive output path. The caller must independently verify both GitHub run
+identities and artifact ZIP digests. The tool does not read the OCI archive or
+authenticate its own artifact transport; its output explicitly keeps those
+claims and all product or publication authority false.
