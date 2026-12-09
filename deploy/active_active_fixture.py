@@ -25,14 +25,18 @@ def require_test_database():
     with connection.cursor() as cursor:
         cursor.execute("SELECT current_database()")
         actual_name = cursor.fetchone()[0]
-        cursor.execute(
-            "SELECT setting::integer FROM pg_settings "
-            "WHERE name = 'idle_in_transaction_session_timeout'"
-        )
-        effective_timeout = cursor.fetchone()
+        effective_timeout = None
+        if os.environ.get("PAMOLIVE_HA_MODE") == "1":
+            cursor.execute(
+                "SELECT setting::integer FROM pg_settings "
+                "WHERE name = 'idle_in_transaction_session_timeout'"
+            )
+            effective_timeout = cursor.fetchone()
     if actual_name != str(connection.settings_dict["NAME"]):
         raise RuntimeError("Qualification refuses a database routing override.")
-    if effective_timeout != (3000,):
+    # P0 trust commissioning uses the synthetic database guard without running
+    # the network-partition qualification. Only the latter requires this GUC.
+    if os.environ.get("PAMOLIVE_HA_MODE") == "1" and effective_timeout != (3000,):
         raise RuntimeError("Qualification requires a 3000 ms server-side idle transaction timeout.")
 
 
