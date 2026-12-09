@@ -1,6 +1,10 @@
 # Préparation à la production — état des portes
 
-## État courant — 8 décembre 2026
+## État courant — 9 décembre 2026
+
+`main` est à `0876143`, avec dernier changement de code à `422f256`. La [CI exacte du code](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) a passé 1 903 tests PostgreSQL/P0 (42 ignorés), navigateur synthétique, migrations, restauration, HA sur runner et Compose. Son scan de l'image exacte reste rouge avec **29 groupes High bloquants** ; le reçu Expat ne qualifie pas le produit. **Aucune image n'est publiable ni déployable au NAS sur ces preuves.** La qualification d'exploitation réelle, la protection de `main` et les revues indépendantes des décisions de sécurité restent à établir. Le tableau ancien ci-dessous décrit la photographie du 6 décembre.
+
+## Relevé historique — 8 décembre 2026
 
 Le dernier commit applicatif testé de `main` est
 `f3d5740355a5648664b8aa0af52b28967f91c1ae` après les fusions #127

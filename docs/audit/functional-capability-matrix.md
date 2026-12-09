@@ -1,6 +1,10 @@
 # Matrice de capacités — PamOlive Platform
 
-## Portée actuelle — 8 décembre 2026
+## Portée actuelle — 9 décembre 2026
+
+La correspondance versionnée des onze modules demeure [`pamolive.product-modules/1`](../../platform_core/product_modules.py). Le dernier commit de code de `main` est `422f256` ; la fusion documentaire #133 porte sa tête à `0876143`. La [CI du code exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) confirme 1 903 tests PostgreSQL/P0 (42 ignorés) et le navigateur synthétique, mais son image n'est pas qualifiée : 29 groupes High bloquent le scan. Les statuts détaillés du tableau daté du 6 décembre restent une photographie du candidat #119 et ne doivent pas être attribués à `main`.
+
+## Relevé historique — 8 décembre 2026
 
 Le dernier commit applicatif testé de `main` est
 `f3d5740355a5648664b8aa0af52b28967f91c1ae` après les fusions #127 et

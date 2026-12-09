@@ -1,6 +1,10 @@
 # État réel de l’implémentation
 
-## Actualisation — 8 décembre 2026
+## Actualisation — 9 décembre 2026
+
+Le dernier commit de code de `main` est `422f256` ; la mise à jour documentaire #133 porte sa tête à `0876143`. Les PR #131 et #132 ont intégré le backport Expat UTF-16 et corrigé le pin du diagnostic ADR021. Le [run Platform du code exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) a passé 1 903 tests PostgreSQL/P0 (42 ignorés), les parcours navigateur synthétiques, les migrations, HA, restauration et Compose. Son scan d'image reste rouge avec 29 groupes High. Ces preuves ne qualifient ni publication Docker, ni installation NAS, ni compatibilité avec un fournisseur réel. Le journal [execution-state](audit/execution-state.md) conserve les limites exactes.
+
+## Relevé historique — 8 décembre 2026
 
 Le dernier commit applicatif testé de `main`,
 `f3d5740355a5648664b8aa0af52b28967f91c1ae`, inclut les

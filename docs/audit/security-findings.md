@@ -1,6 +1,10 @@
 # Constats de sécurité — état et relevés historiques
 
-## État courant — 8 décembre 2026
+## État courant — 9 décembre 2026
+
+Le dernier commit de code de `main` est `422f256`, suivi de la fusion documentaire #133 à `0876143`. Le [run exact du code](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) a passé les contrôles fonctionnels et d'exploitation, mais son scan d'image a refusé **29 groupes High** (267 correspondances OS brutes, zéro correspondance compilée). Sept groupes sont associés à Expat ; son reçu produit garde `fixed4_admitted=false`, `source_to_binary_proved=false` et `product_qualified=false`. La réussite du [laboratoire Expat indépendant](https://github.com/pamolive/PamOlive-Platform/actions/runs/48200810278) ne lève pas ce refus produit. Aucun seuil, exception ou contrôle n'a été affaibli ; aucune image n'est publiée. Les constats ci-dessous restent des relevés historiques et ne remplacent pas le scan actuel.
+
+## Relevé historique — 8 décembre 2026
 
 Le dernier commit applicatif testé de `main` est
 `f3d5740355a5648664b8aa0af52b28967f91c1ae`. La fusion documentaire
