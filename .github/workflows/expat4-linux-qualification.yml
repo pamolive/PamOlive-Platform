@@ -1,7 +1,7 @@
 name: Expat4 R3 Linux qualification only
 on:
   push:
-    branches: [agent/expat4-linux-qualification, agent/expat-139881-backport]
+    branches: [agent/expat4-linux-qualification, agent/expat-139881-backport, agent/expat-sealed-context]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   expat4-linux:
-    if: github.repository == 'pamolive/PamOlive-Platform' && (contains(fromJSON('["refs/heads/agent/expat4-linux-qualification","refs/heads/agent/expat-139881-backport"]'), github.ref) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: github.repository == 'pamolive/PamOlive-Platform' && (contains(fromJSON('["refs/heads/agent/expat4-linux-qualification","refs/heads/agent/expat-139881-backport","refs/heads/agent/expat-sealed-context"]'), github.ref) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -25,7 +25,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 4024d82ca578c14a8b7c7c2cc9f0e5f3ea17a2cdeff88f760ae42dab00667943
+      SOURCE_LIST_SHA256: 82bf5d6a309941414de655c1c30f83661af19bc510ed1439e98fff1c397952a3
       PREPARED_IMAGE: pamolive-expat4-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       LAB_BASE_IMAGE: pamolive-expat4-lab:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           umask 077
           case "$GITHUB_REF:$GITHUB_EVENT_NAME" in
-            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/agent/expat-139881-backport:push|refs/heads/agent/expat-139881-backport:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
+            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/agent/expat-139881-backport:push|refs/heads/agent/expat-139881-backport:workflow_dispatch|refs/heads/agent/expat-sealed-context:push|refs/heads/agent/expat-sealed-context:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
             *) exit 1 ;;
           esac
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -79,22 +79,44 @@ jobs:
           data.update(product_qualified=False,publication_authorized=False)
           Path(os.environ['EVIDENCE'],'run.json').write_text(json.dumps(data,indent=2)+'\n')
           PY
-      - name: Prepare the existing bounded committed context, never local extras
+      - name: Seal and probe the bounded committed context before Expat builds
         timeout-minutes: 1
         run: |
           set -euo pipefail
-          python3 -I -S -B deploy/build_context.py --revision "$GITHUB_SHA" --destination "$CONTEXT" --output "$EVIDENCE/committed-context.json"
+          context_input="$RUNNER_TEMP/expat4-context-input-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -m 0700 "$context_input"
+          printf 'EXPAT_CONTEXT_INPUT=%s\n' "$context_input" >> "$GITHUB_ENV"
+          python3 -I -S -B deploy/build_context.py --revision "$GITHUB_SHA" \
+            --destination "$CONTEXT" --output "$EVIDENCE/committed-context.json" \
+            --sealed-archive "$context_input/context.tar" \
+            --sealed-receipt "$context_input/receipt.json"
           cd "$CONTEXT"
           sha256sum --check --strict deploy/expat-remediation/source-checksums.sha256 > "$EVIDENCE/context-source-checks.txt"
+      - name: Verify finite Docker context parity before Expat builds
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=15s 60s python3 -I -S -B deploy/build_context.py \
+            --revision "$GITHUB_SHA" --probe \
+            --sealed-archive "$EXPAT_CONTEXT_INPUT/context.tar" \
+            --sealed-receipt "$EXPAT_CONTEXT_INPUT/receipt.json" \
+            --source-manifest "$EVIDENCE/committed-context.json" \
+            --probe-receipt "$EXPAT_CONTEXT_INPUT/probe.json"
       - name: Install the pinned trixie toolchain and acquire ten exact public inputs
         id: prepared
         timeout-minutes: 6
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=20s 320s docker buildx build --builder default --load --no-cache \
-            --platform linux/amd64 --target expat-prepared --provenance=false --sbom=false --progress=plain \
-            --file "$CONTEXT/deploy/expat-remediation/Dockerfile.lab" --tag "$PREPARED_IMAGE" "$CONTEXT" \
+          timeout --signal=TERM --kill-after=20s 320s python3 -I -S -B deploy/expat_sealed_context.py \
+            --revision "$GITHUB_SHA" --target expat-prepared --role primary \
+            --sealed-archive "$EXPAT_CONTEXT_INPUT/context.tar" \
+            --sealed-receipt "$EXPAT_CONTEXT_INPUT/receipt.json" \
+            --source-manifest "$EVIDENCE/committed-context.json" \
+            --probe-receipt "$EXPAT_CONTEXT_INPUT/probe.json" \
             2>&1 | tee "$EVIDENCE/prepared.log"
+          prepared_id="$(docker image inspect "$PREPARED_IMAGE" --format '{{.Id}}')"
+          [[ "$prepared_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'PREPARED_IMAGE_ID=%s\n' "$prepared_id" >> "$GITHUB_ENV"
       - name: Replay pure guards then authenticate three signatures offline with real GPG
         id: authentication
         timeout-minutes: 7
@@ -103,7 +125,7 @@ jobs:
           umask 077
           ulimit -f 2048
           status=0
-          timeout --signal=TERM --kill-after=10s 360s docker run \
+          timeout --signal=TERM --kill-after=10s 360s docker run --pull never \
             --cidfile "$EVIDENCE/authentication.cid" \
             --user "$(id -u):$(id -g)" \
             --label "io.pamolive.expat4.run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
@@ -111,7 +133,7 @@ jobs:
             --network none --dns 127.0.0.1 --cap-drop ALL --security-opt no-new-privileges \
             --read-only --cpus 1 --memory 512m --pids-limit 64 --tmpfs /tmp:size=16m,mode=1777 \
             --mount "type=bind,source=$AUTH_WORK,target=/authentication" \
-            --entrypoint /bin/sh "$PREPARED_IMAGE" -euc \
+            --entrypoint /bin/sh "$PREPARED_IMAGE_ID" -euc \
             'dpkg-query -W gpg libexpat1 libexpat1-dev gcc binutils dpkg-dev debhelper autoconf automake libtool pkg-config docbook-to-man docbook2x > /authentication/toolchain.txt;
             dpkg-query -W > /authentication/full-packages.txt;
             sha256sum /usr/bin/dpkg-buildpackage /usr/bin/dpkg-source /usr/bin/dpkg-deb /usr/bin/dpkg-checkbuilddeps /usr/bin/gcc /usr/bin/g++ /usr/bin/make /usr/bin/ar /usr/bin/tar /usr/bin/gzip /usr/bin/patch /usr/local/bin/python /usr/bin/gpg /usr/bin/ld /usr/bin/as "$(gcc -print-prog-name=cc1)" > /authentication/binaries.sha256;
@@ -162,19 +184,25 @@ jobs:
         timeout-minutes: 35
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=30s 2040s docker buildx build --builder default --load \
-            --platform linux/amd64 --target expat-patched-base --provenance=false --sbom=false --progress=plain \
-            --file "$CONTEXT/deploy/expat-remediation/Dockerfile.lab" --tag "$LAB_BASE_IMAGE" "$CONTEXT" \
+          timeout --signal=TERM --kill-after=30s 2040s python3 -I -S -B deploy/expat_sealed_context.py \
+            --revision "$GITHUB_SHA" --target expat-patched-base --role primary \
+            --sealed-archive "$EXPAT_CONTEXT_INPUT/context.tar" \
+            --sealed-receipt "$EXPAT_CONTEXT_INPUT/receipt.json" \
+            --source-manifest "$EVIDENCE/committed-context.json" \
+            --probe-receipt "$EXPAT_CONTEXT_INPUT/probe.json" \
             2>&1 | tee "$EVIDENCE/native-build.log"
       - name: Export proof DATA from the same cached stages, never a product image
         id: export
         timeout-minutes: 3
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=10s 140s docker buildx build --builder default \
-            --platform linux/amd64 --target expat-qualification-evidence --provenance=false --sbom=false --progress=plain \
-            --file "$CONTEXT/deploy/expat-remediation/Dockerfile.lab" \
-            --output "type=tar,dest=$EVIDENCE/native-evidence.tar" "$CONTEXT" 2>&1 | tee "$EVIDENCE/proof-export.log"
+          timeout --signal=TERM --kill-after=10s 140s python3 -I -S -B deploy/expat_sealed_context.py \
+            --revision "$GITHUB_SHA" --target expat-qualification-evidence --role primary \
+            --sealed-archive "$EXPAT_CONTEXT_INPUT/context.tar" \
+            --sealed-receipt "$EXPAT_CONTEXT_INPUT/receipt.json" \
+            --source-manifest "$EVIDENCE/committed-context.json" \
+            --probe-receipt "$EXPAT_CONTEXT_INPUT/probe.json" \
+            2>&1 | tee "$EVIDENCE/proof-export.log"
       - name: Verify the two pinned package bytes in the public evidence
         id: packages
         timeout-minutes: 1
@@ -241,7 +269,7 @@ jobs:
           sudo -n umount "$AUTH_WORK"
   expat4-independent:
     needs: expat4-linux
-    if: needs['expat4-linux'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && (contains(fromJSON('["refs/heads/agent/expat4-linux-qualification","refs/heads/agent/expat-139881-backport"]'), github.ref) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: needs['expat4-linux'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && (contains(fromJSON('["refs/heads/agent/expat4-linux-qualification","refs/heads/agent/expat-139881-backport","refs/heads/agent/expat-sealed-context"]'), github.ref) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -256,7 +284,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 4024d82ca578c14a8b7c7c2cc9f0e5f3ea17a2cdeff88f760ae42dab00667943
+      SOURCE_LIST_SHA256: 82bf5d6a309941414de655c1c30f83661af19bc510ed1439e98fff1c397952a3
       PREPARED_IMAGE: pamolive-expat4-independent:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -274,7 +302,7 @@ jobs:
           set -euo pipefail
           umask 077
           case "$GITHUB_REF:$GITHUB_EVENT_NAME" in
-            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/agent/expat-139881-backport:push|refs/heads/agent/expat-139881-backport:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
+            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/agent/expat-139881-backport:push|refs/heads/agent/expat-139881-backport:workflow_dispatch|refs/heads/agent/expat-sealed-context:push|refs/heads/agent/expat-sealed-context:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
             *) exit 1 ;;
           esac
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -304,8 +332,9 @@ jobs:
           PY
           printf '%s  deploy/expat-remediation/source-checksums.sha256\n' "$SOURCE_LIST_SHA256" | sha256sum --check --strict
           cp deploy/expat-remediation/source-checksums.sha256 "$EVIDENCE/inputs.sha256"
-          python3 -I -S -B deploy/build_context.py --revision "$GITHUB_SHA" --destination "$CONTEXT" --output "$EVIDENCE/committed-context.json"
-          (cd "$CONTEXT" && sha256sum --check --strict deploy/expat-remediation/source-checksums.sha256)
+          context_input="$RUNNER_TEMP/expat4-independent-context-input-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -m 0700 "$context_input"
+          printf 'EXPAT_CONTEXT_INPUT=%s\n' "$context_input" >> "$GITHUB_ENV"
           TREE_SHA="$(git rev-parse HEAD^{tree})" python3 -I -S -B - <<'PY'
           import json,os
           from pathlib import Path
@@ -314,6 +343,25 @@ jobs:
           data.update(product_qualified=False,publication_authorized=False)
           Path(os.environ['EVIDENCE'],'run.json').write_text(json.dumps(data,indent=2)+'\n')
           PY
+      - name: Seal the independent bounded committed context
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          python3 -I -S -B deploy/build_context.py --revision "$GITHUB_SHA" \
+            --destination "$CONTEXT" --output "$EVIDENCE/committed-context.json" \
+            --sealed-archive "$EXPAT_CONTEXT_INPUT/context.tar" \
+            --sealed-receipt "$EXPAT_CONTEXT_INPUT/receipt.json"
+          (cd "$CONTEXT" && sha256sum --check --strict deploy/expat-remediation/source-checksums.sha256)
+      - name: Verify finite Docker context parity before independent build
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=15s 60s python3 -I -S -B deploy/build_context.py \
+            --revision "$GITHUB_SHA" --probe \
+            --sealed-archive "$EXPAT_CONTEXT_INPUT/context.tar" \
+            --sealed-receipt "$EXPAT_CONTEXT_INPUT/receipt.json" \
+            --source-manifest "$EVIDENCE/committed-context.json" \
+            --probe-receipt "$EXPAT_CONTEXT_INPUT/probe.json"
       - name: Check host storage and prepare a fresh image without shared cache
         timeout-minutes: 7
         run: |
@@ -323,11 +371,17 @@ jobs:
           test -d "$docker_root"
           test "$(df -B1 --output=avail "$docker_root" | tail -1 | tr -d ' ')" -ge 8589934592
           ulimit -f 8192
-          timeout --signal=TERM --kill-after=20s 320s docker buildx build --builder default --load --no-cache \
-            --platform linux/amd64 --target expat-prepared --provenance=false --sbom=false --progress=plain \
-            --file "$CONTEXT/deploy/expat-remediation/Dockerfile.lab" --tag "$PREPARED_IMAGE" "$CONTEXT" \
+          timeout --signal=TERM --kill-after=20s 320s python3 -I -S -B deploy/expat_sealed_context.py \
+            --revision "$GITHUB_SHA" --target expat-prepared --role independent \
+            --sealed-archive "$EXPAT_CONTEXT_INPUT/context.tar" \
+            --sealed-receipt "$EXPAT_CONTEXT_INPUT/receipt.json" \
+            --source-manifest "$EVIDENCE/committed-context.json" \
+            --probe-receipt "$EXPAT_CONTEXT_INPUT/probe.json" \
             > "$EVIDENCE/prepared.log" 2>&1
           test "$(wc -c < "$EVIDENCE/prepared.log")" -le 8388608
+          prepared_id="$(docker image inspect "$PREPARED_IMAGE" --format '{{.Id}}')"
+          [[ "$prepared_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'PREPARED_IMAGE_ID=%s\n' "$prepared_id" >> "$GITHUB_ENV"
       - name: Rebuild offline with bounded private mounts
         id: build
         timeout-minutes: 30
@@ -338,7 +392,7 @@ jobs:
           status=0
           printf '{"schema":"pamolive.expat-independent-build-status/1","build_succeeded":false,"frontend_exit":null,"log_bytes":0,"log_over_budget":false,"product_qualified":false}\n' > "$EVIDENCE/build-status.json"
           : > "$EVIDENCE/independent.log"
-          timeout --signal=TERM --kill-after=20s 1500s docker run \
+          timeout --signal=TERM --kill-after=20s 1500s docker run --pull never \
             --cidfile "$EVIDENCE/independent.cid" \
             --user "$(id -u):$(id -g)" \
             --label "io.pamolive.expat4.run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
@@ -348,7 +402,7 @@ jobs:
             --tmpfs "/expat-packages:rw,exec,nosuid,nodev,size=2g,mode=0700,uid=$(id -u),gid=$(id -g)" \
             --tmpfs /tmp:rw,exec,nosuid,nodev,size=64m,mode=1777 \
             --mount "type=bind,source=$SCRATCH,target=/independent" \
-            --entrypoint /bin/sh "$PREPARED_IMAGE" -euc \
+            --entrypoint /bin/sh "$PREPARED_IMAGE_ID" -euc \
             'dpkg-query -W gpg libexpat1 libexpat1-dev gcc binutils dpkg-dev debhelper autoconf automake libtool pkg-config docbook-to-man docbook2x > /independent/toolchain.txt;
             dpkg-query -W > /independent/full-packages.txt;
             sha256sum /usr/bin/dpkg-buildpackage /usr/bin/dpkg-source /usr/bin/dpkg-deb /usr/bin/dpkg-checkbuilddeps /usr/bin/gcc /usr/bin/g++ /usr/bin/make /usr/bin/ar /usr/bin/tar /usr/bin/gzip /usr/bin/patch /usr/local/bin/python /usr/bin/gpg /usr/bin/ld /usr/bin/as "$(gcc -print-prog-name=cc1)" > /independent/binaries.sha256;
@@ -446,7 +500,7 @@ jobs:
           sudo -n umount "$EVIDENCE"
   expat4-compare:
     needs: [expat4-linux, expat4-independent]
-    if: needs['expat4-linux'].result == 'success' && needs['expat4-independent'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && (contains(fromJSON('["refs/heads/agent/expat4-linux-qualification","refs/heads/agent/expat-139881-backport"]'), github.ref) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: needs['expat4-linux'].result == 'success' && needs['expat4-independent'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && (contains(fromJSON('["refs/heads/agent/expat4-linux-qualification","refs/heads/agent/expat-139881-backport","refs/heads/agent/expat-sealed-context"]'), github.ref) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     outputs:
@@ -459,7 +513,7 @@ jobs:
       run:
         shell: bash
     env:
-      SOURCE_LIST_SHA256: 4024d82ca578c14a8b7c7c2cc9f0e5f3ea17a2cdeff88f760ae42dab00667943
+      SOURCE_LIST_SHA256: 82bf5d6a309941414de655c1c30f83661af19bc510ed1439e98fff1c397952a3
       FIRST_ID: ${{ needs['expat4-linux'].outputs.artifact_id }}
       FIRST_DIGEST: ${{ needs['expat4-linux'].outputs.artifact_digest }}
       FIRST_REVISION: ${{ needs['expat4-linux'].outputs.revision }}
@@ -487,7 +541,7 @@ jobs:
           umask 077
           test "$GITHUB_REPOSITORY" = pamolive/PamOlive-Platform
           case "$GITHUB_REF:$GITHUB_EVENT_NAME" in
-            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/agent/expat-139881-backport:push|refs/heads/agent/expat-139881-backport:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
+            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/agent/expat-139881-backport:push|refs/heads/agent/expat-139881-backport:workflow_dispatch|refs/heads/agent/expat-sealed-context:push|refs/heads/agent/expat-sealed-context:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
             *) exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
