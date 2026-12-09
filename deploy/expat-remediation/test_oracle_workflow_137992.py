@@ -36,10 +36,16 @@ class OracleWorkflowTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)
         self.assertEqual(paths, EXPECTED)
 
-    def test_workflow_isolated_to_one_branch_and_no_product_authority(self):
+    def test_workflow_closed_to_branch_push_and_main_dispatch(self):
         body = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("branches: [agent/expat137992-native-oracle]", body)
-        self.assertIn("github.ref == 'refs/heads/agent/expat137992-native-oracle'", body)
+        self.assertIn("github.event_name == 'push' && github.ref == "
+                      "'refs/heads/agent/expat137992-native-oracle'", body)
+        self.assertIn("github.event_name == 'workflow_dispatch' && "
+                      "github.ref == 'refs/heads/main'", body)
+        self.assertIn("refs/heads/agent/expat137992-native-oracle:push|"
+                      "refs/heads/main:workflow_dispatch", body)
+        self.assertIn("*) exit 1 ;;", body)
         self.assertNotIn("pull_request:", body)
         self.assertNotIn("schedule:", body)
         self.assertIn("permissions:\n  contents: read", body)
