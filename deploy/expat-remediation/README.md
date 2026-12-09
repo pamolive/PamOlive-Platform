@@ -114,3 +114,17 @@ an exclusive output path. The caller must independently verify both GitHub run
 identities and artifact ZIP digests. The tool does not read the OCI archive or
 authenticate its own artifact transport; its output explicitly keeps those
 claims and all product or publication authority false.
+
+For a reproducible same-revision GitHub observation, run
+`python -m deploy.expat_github_artifacts --comparison-run-id ID --product-run-id ID
+--revision FULL_MAIN_SHA --output NEW_REPORT.json` with an authenticated `gh`
+session. This fetches the two exact run records and artifact listings from the
+repository API, rejects wrong workflow/event/branch/attempt/repository links,
+compares the complete downloaded ZIP digests with GitHub's artifact metadata,
+and reads only the bounded Expat receipts. It accepts a failed product run only
+as diagnostic input, since the current image scan is expected to refuse
+publication. The output records this API and ZIP correlation while leaving
+`oci_archive_reverified`, `source_to_binary_proved`, `product_qualified` and
+`publication_authorized` false. GitHub API metadata is a transport trust
+assumption, not a signed build attestation or proof that the collector's
+sources caused the product binaries.
