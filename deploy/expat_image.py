@@ -40,18 +40,18 @@ PACKAGE_FILES = {
     "libexpat1": PREFIX + "packages/runtime/libexpat1_2.10.0-1+pamolive5_amd64.deb",
     "libexpat1-dev": PREFIX + "packages/sdk/libexpat1-dev_2.10.0-1+pamolive5_amd64.deb",
 }
-# Independently compared laboratory package bytes (run 48198204628). These
-# pins are external to SOURCE-REBUILD/3 self-asserted DATA.
+# First laboratory build package bytes (run 48248059170); an independent
+# rebuild and exact-image qualification remain required.
 REVIEWED_PACKAGE_PINS = {
-    "libexpat1": (131972, "12cc153f2bc8430bccfb0d5228e7336e18582826d2de069cae61852cccc70be1"),
-    "libexpat1-dev": (190208, "e110d2f9c944968cb8dfd9983b49e4ef7767980828ed59ff1da99f9b54cc7d6e"),
+    "libexpat1": (132052, "8a040ea32e310ca0c3b3cbb8755e537f6f9ebcbe52c6471bbd87d0bacf3d8e8b"),
+    "libexpat1-dev": (190412, "81e7f127935e62e90a0f6fbd0c26507398f786d04fe6b75ea6d43c35feb09229"),
 }
-# First-build receipt/ELF bytes (run 48197086244); exact-image CI remains required.
-REVIEWED_REBUILD_SHA256 = "76a5e101a2d41824299d6ea01963ed0c1aa1c2bf1acd846daeaa52bf60c5e2f9"
+# First-build receipt/ELF bytes (run 48248059170); exact-image CI remains required.
+REVIEWED_REBUILD_SHA256 = "1e418a26611209f52b74b61c6da501dd763d42329e1f41697e5284c4c75d605d"
 REVIEWED_ACTIVE_ELF = {
     "_elementtree": "08986d651312fef49e9c2450193d7ceecb43b65605ce880c96051953cc0a6629",
-    "libexpat.so.1": "dcd0cea4b6f18f2fada203054965e7dfcc3cf0dc705c51dc9adea35023ea288d",
-    "libexpatw.so.1": "0b5ad7df93d4a22a354e92da55dc07fe7ded81c3f91c431bc8bbb80e969660d9",
+    "libexpat.so.1": "669271c3a324639e330e0dca2b9146c0ef9ad6bd69c848b35fc1df42ed140399",
+    "libexpatw.so.1": "ff1d6efba3d2e1b140d919646f5c43b11ace5bbb34aac9caffc5212032e24fbe",
     "pyexpat": "4e9d0af8b9b0af4bb998f0bff493d608adebe11f534fc5d771e860cf1b2f9e92",
 }
 REVIEWED_OLD_ELF = {

@@ -1,7 +1,7 @@
 """Pure, bounded verifier for the Expat package transport in native evidence.
 
 Pins identify previously observed bytes, not a causal source-to-binary proof.
-SOURCE-REBUILD/3 is historical DATA and is never an authority for these pins.
+SOURCE-REBUILD/4 is builder DATA and is never an authority for these pins.
 The caller must separately freeze and rehash the outer artifact before any
 product qualification; this verifier reports a snapshot of the bytes it read.
 """
@@ -17,17 +17,17 @@ from pathlib import Path, PurePosixPath
 
 VERSION = "2.10.0-1+pamolive5"
 ARCH = "amd64"
-# Candidate bytes observed in the first isolated build, run 48197086244.
+# Candidate bytes observed in the first isolated build, run 48248059170.
 # Independent rebuild and exact-image qualification remain mandatory.
-# These pins are code/CI inputs, not values learned from SOURCE-REBUILD/3.
+# These pins are code/CI inputs, independently checked against the GitHub artifact.
 PINS = {
     f"libexpat1_{VERSION}_{ARCH}.deb": (
-        131972,
-        "12cc153f2bc8430bccfb0d5228e7336e18582826d2de069cae61852cccc70be1",
+        132052,
+        "8a040ea32e310ca0c3b3cbb8755e537f6f9ebcbe52c6471bbd87d0bacf3d8e8b",
     ),
     f"libexpat1-dev_{VERSION}_{ARCH}.deb": (
-        190208,
-        "e110d2f9c944968cb8dfd9983b49e4ef7767980828ed59ff1da99f9b54cc7d6e",
+        190412,
+        "81e7f127935e62e90a0f6fbd0c26507398f786d04fe6b75ea6d43c35feb09229",
     ),
 }
 INNER_PATH = "build/packages.tar"

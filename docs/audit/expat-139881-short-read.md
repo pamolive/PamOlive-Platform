@@ -54,9 +54,15 @@ patch local SHA-256 :
 Le transformateur refuse toute préimage, empreinte de patch ou postimage
 divergente. Le candidat `pamolive5` applique désormais ce patch dans la
 reconstruction Debian et dans le build UBSan, avec reçus distincts. Les
-empreintes des nouveaux paquets restent à observer et à épingler après deux
-reconstructions indépendantes ; les anciennes empreintes ne sont pas admises
-pour `pamolive5`.
+empreintes des nouveaux paquets ont été observées dans le premier build Linux
+[48248059170](https://github.com/pamolive/PamOlive-Platform/actions/runs/48248059170) :
+`libexpat1` 132052 octets, SHA-256
+`8a040ea32e310ca0c3b3cbb8755e537f6f9ebcbe52c6471bbd87d0bacf3d8e8b`,
+et `libexpat1-dev` 190412 octets, SHA-256
+`81e7f127935e62e90a0f6fbd0c26507398f786d04fe6b75ea6d43c35feb09229`.
+La vérification de ce run a refusé les anciennes empreintes comme attendu.
+Ces nouvelles valeurs sont maintenant des épingles candidates ; une seconde
+reconstruction indépendante doit produire exactement les mêmes octets.
 
 Avant toute admission : exécuter les tests natifs Expat et Python, vérifier les
 octets du paquet et des quatre ELF

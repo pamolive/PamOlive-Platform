@@ -102,8 +102,9 @@ CVE-2026-139881 to `expat/lib/random_dev_urandom.c`. The source audit,
 Debian rebuild, sanitizer build, runtime version guard and product receipt
 reader require the seventh backport. The Linux native oracle reproduced the
 short-read failure and verified the corrected loop in run `48245739700`.
-The new package bytes and active ELF hashes remain unreviewed. Until two
-independent native rebuilds, exact-image tests and the image scan pass, the
+The first native build in run `48248059170` provided candidate package and
+ELF hashes; independent byte comparison is pending. Until two independent
+native rebuilds, exact-image tests and the image scan pass, the
 package is a candidate only and the release gate remains closed.
 
 ## Main-revision diagnostic
