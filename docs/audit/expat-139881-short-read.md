@@ -1,7 +1,8 @@
 # CVE-2026-139881 — lecture courte de l'entropie Expat
 
-Statut : reproduction native confirmée et backport intégré au candidat
-`pamolive5` ; **nouveaux binaires non encore qualifiés, aucune admission CVE
+Statut : reproduction native confirmée, backport intégré au candidat
+`pamolive5` et deux reconstructions Linux identiques ; **image produit non
+encore qualifiée, aucune admission CVE
 ni autorisation de publication**.
 
 ## Constat
@@ -61,8 +62,13 @@ empreintes des nouveaux paquets ont été observées dans le premier build Linux
 et `libexpat1-dev` 190412 octets, SHA-256
 `81e7f127935e62e90a0f6fbd0c26507398f786d04fe6b75ea6d43c35feb09229`.
 La vérification de ce run a refusé les anciennes empreintes comme attendu.
-Ces nouvelles valeurs sont maintenant des épingles candidates ; une seconde
-reconstruction indépendante doit produire exactement les mêmes octets.
+Le [run `48249572122`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48249572122)
+a reconstruit ces deux paquets dans un second job isolé et sa comparaison
+octet pour octet a réussi. Le ZIP du reçu de comparaison, artefact ID
+`16257897925`, a le SHA-256 vérifié
+`d8657d86ef5384c726a6d4983f97430436cb2e6692f27777bf8a7ec067178b9e`.
+La comparaison ne prouve pas la causalité du source au binaire et ne qualifie
+pas l'image produit.
 
 Avant toute admission : exécuter les tests natifs Expat et Python, vérifier les
 octets du paquet et des quatre ELF
