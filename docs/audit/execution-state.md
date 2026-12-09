@@ -1,4 +1,18 @@
-# État de reprise — 6 décembre 2026
+# État de reprise — 9 décembre 2026
+
+## Intégration dans main et qualification exacte
+
+- `main` est à `422f256f94a4eaf83a834c0ff3eb91c200293128`. La [PR #131](https://github.com/pamolive/PamOlive-Platform/pull/131) a intégré le backport Expat UTF-16 comme merge `2e78aab2f46e10a8d1dc17d1f545c582a2f022f5`. La [PR #132](https://github.com/pamolive/PamOlive-Platform/pull/132) a corrigé le pin du diagnostic ADR021, révélé par la première CI, comme merge `422f256`. Aucune réécriture ni force-push n'a été utilisé. Neuf PR historiques restent ouvertes en brouillon et demandent une réconciliation distincte avant toute intégration.
+- Le [run Linux Expat exact #48200810278](https://github.com/pamolive/PamOlive-Platform/actions/runs/48200810278) a passé compilation et oracle natif UTF-16, reconstruction indépendante et comparaison des packages. Une revue de code indépendante a confirmé le patch amont, les empreintes et le test qui exige la séquence complète de 1 025 unités. Ces résultats ne prouvent pas à eux seuls la qualification de l'image produit.
+- Le [diagnostic ADR021 sur main #48204048718](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048718) est vert. Le [run Platform exact de main #48204048778](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) a passé `security`, les contrats source, les bibliothèques installées et le navigateur synthétique. PostgreSQL : **1 903 tests, zéro échec, 42 ignorés**. Les étapes de séparation de privilèges, HA avec partition, restauration restreinte, migration et retour arrière historiques, installation Compose de l'image chargée et liaison du SBOM ont passé.
+- Le même run Platform est **rouge au scan de l'image exacte** : 29 groupes High bloquants, 267 correspondances OS brutes et zéro correspondance compilée. Sept des groupes bloquants sont associés à Expat. Le reçu produit Expat conserve `fixed4_admitted=false`, `source_to_binary_proved=false` et `product_qualified=false`. Aucun de ces résultats n'autorise une exception, une publication d'image ou un déploiement. L'image n'a pas été publiée.
+- Travail de cette reprise limité au dépôt et aux artefacts de CI synthétiques. Aucun NAS, système réel, compte privilégié réel ou interface graphique du poste n'a été contacté. L'accès Daybreak du compte a été confirmé antérieurement par le propriétaire ; aucune nouvelle observation de son activation dans cette session n'est revendiquée.
+
+**Prochaine action :** poursuivre la preuve et la revue Expat propres à l'image exacte, puis traiter les autres groupes bloquants par une procédure de sécurité autorisée. Garder la publication Docker suspendue. Réconcilier les PR historiques par changements ciblés ; ne pas fusionner leurs arbres divergents en bloc.
+
+---
+
+# Journal antérieur — 6 décembre 2026
 
 ## Correction des métadonnées CI du diagnostic Perl
 
