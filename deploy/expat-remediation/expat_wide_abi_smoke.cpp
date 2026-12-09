@@ -64,13 +64,24 @@ static bool parse(const char* bytes, size_t size) {
   return ok && state.valid && state.starts == 1 && state.ends == 1 && state.count == 2 &&
       state.text[0] == text[0] && state.text[1] == text[1];
 }
-struct BoundaryState { bool trailing_high = false; unsigned calls = 0; };
+struct BoundaryState {
+  bool trailing_high = false;
+  bool valid = true;
+  unsigned calls = 0;
+  unsigned seen = 0;
+};
 static void XMLCALL boundary_chars(void* data, const XML_Char* value, int length) {
   BoundaryState& state = *static_cast<BoundaryState*>(data);
   if (length <= 0) return;
   state.calls++;
   const XML_Char last = value[length - 1];
   if (last >= 0xd800 && last <= 0xdbff) state.trailing_high = true;
+  for (int i = 0; i < length; i++, state.seen++) {
+    const unsigned expected = state.seen < 1023 ? 'b' :
+        state.seen == 1023 ? 0xd83d : 0xde00;
+    if (state.seen >= 1025 || static_cast<unsigned>(value[i]) != expected)
+      state.valid = false;
+  }
 }
 static bool non_native_utf16_boundary() {
   // A surrogate pair follows 1,023 BMP units at the internal output boundary.
@@ -93,7 +104,8 @@ static bool non_native_utf16_boundary() {
   const bool parsed = XML_Parse(parser, input.data(), static_cast<int>(input.size()),
                                 XML_TRUE) == XML_STATUS_OK;
   XML_ParserFree(parser);
-  return parsed && state.calls > 0 && !state.trailing_high;
+  return parsed && state.calls > 0 && state.seen == 1025 && state.valid &&
+      !state.trailing_high;
 }
 int main() {
   const rlimit cpu = {3, 3}, memory = {128UL * 1024 * 1024, 128UL * 1024 * 1024};

@@ -85,8 +85,9 @@ earlier backports and adds the upstream `xmltok.c` correction from libexpat PR
 of the older `xmltok.c` backport. The wide exported ABI regression uses
 opposite-endian UTF-16 and places a surrogate pair at the output boundary.
 
-The unpatched package failed this regression in Linux run `48194486630` with
-`UTF16_NON_NATIVE_BOUNDARY`. The patched build passed the native regression in
+The unpatched package failed this regression in Linux run `48194486630`; its
+public build log records the `UTF16_NON_NATIVE_BOUNDARY` stderr marker as
+base64 in the bounded failure receipt. The patched build passed in
 run `48197086244`. Run `48198204628` built the two Debian packages twice in
 independent jobs and found their bytes equal. These observations do not prove
 source-to-binary causality, qualify a product image, close the image scan, or
