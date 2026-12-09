@@ -1,5 +1,17 @@
 # Convergence des PR — état et relevés historiques
 
+## Actualisation — 9 décembre 2026, 21:37 UTC
+
+La [PR #155](https://github.com/pamolive/PamOlive-Platform/pull/155) est intégrée à `main` `543af844`. Sa [CI exacte #48403118468](https://github.com/pamolive/PamOlive-Platform/actions/runs/48403118468) a réussi les contrôles sécurité, source, P2, P1G, PostgreSQL et les tests fonctionnels du conteneur, mais échoue au scan final de l'image avec **30 bloqueurs High**. Cette fusion n'autorise donc aucune publication de l'image de ce SHA. Les 75 PR ouvertes, toutes en brouillon au relevé, restent à examiner individuellement ; leur fusionnabilité doit être revérifiée avant toute action.
+
+## Actualisation — 9 décembre 2026, 21:03 UTC
+
+La [PR #155](https://github.com/pamolive/PamOlive-Platform/pull/155) a corrigé par fusion normale le contrat source P1G devenu obsolète après #154. `main` est à `543af844ff1acd69995d296e199ac30fb7fb932e` ; sa CI exacte a déjà réussi le contrôle P1G anciennement rouge, ainsi que sécurité, contrats source généraux et P2. Navigateur, PostgreSQL et image sont encore en cours. Les 75 PR ouvertes restantes sont des brouillons historiques, sans fusion groupée qualifiée.
+
+## Actualisation — 9 décembre 2026, 20:44 UTC
+
+Les [PR #147](https://github.com/pamolive/PamOlive-Platform/pull/147) et [#154](https://github.com/pamolive/PamOlive-Platform/pull/154) ont rejoint `main` par fusion normale, au SHA `c3a8424d6f55bd7e164a261b29187b4f787b0eb8`. #154 ajoute un reçu Expat diagnostique sur l'archive OCI exacte ; sa CI de branche a passé le nouveau contrôle et échoué uniquement au scan final de l'image, toujours bloquant. La CI exacte du nouveau `main` a révélé un pin de ligne P1G obsolète (841 au lieu de 853) et son job PostgreSQL poursuit. Les 75 PR ouvertes restantes sont des brouillons historiques ; aucune n'avait tous ses contrôles réussis au relevé. Elles demandent une réconciliation individuelle ; aucune fusion groupée n'est qualifiée.
+
 ## Actualisation — 9 décembre 2026, 19:20 UTC
 
 La [PR #153](https://github.com/pamolive/PamOlive-Platform/pull/153) a corrigé par fusion normale le pin P1G devenu obsolète après #152. `main` est à `eff3b0cd3f6e1d039a8583f18c7fc94986b5ed95` et sa CI exacte a déjà réussi le contrôle source P1G précédemment rouge ; navigateur, PostgreSQL et scan restent actifs. La [PR documentaire #147](https://github.com/pamolive/PamOlive-Platform/pull/147) reste ouverte, ainsi que 75 brouillons historiques non réconciliés. Aucune fusion groupée de ces brouillons n'est qualifiée.

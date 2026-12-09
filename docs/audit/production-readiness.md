@@ -1,5 +1,17 @@
 # Préparation à la production — état des portes
 
+## Relevé du 9 décembre 2026, 21:37 UTC
+
+La [CI Platform exacte du `main` `543af844` #48403118468](https://github.com/pamolive/PamOlive-Platform/actions/runs/48403118468) a passé sécurité, source, P2, P1G, PostgreSQL, HA, restauration, migration/retour arrière, SBOM, Compose et second contrôle OCI Expat. Le scan final de cette image a refusé **30 groupes High/30 bloqueurs** (`passed=false`). Le reçu Expat reste diagnostique (`authorizes_exception=false`, `product_qualified=false`, `publication_authorized=false`) et ne prouve pas la chaîne source-vers-binaire. **Image de ce SHA non qualifiée et non autorisée à la publication par ce run ; aucune mise en production ni installation NAS autorisée par ces preuves.**
+
+## Relevé du 9 décembre 2026, 21:03 UTC
+
+Le `main` `543af844` a repassé le contrôle source P1G que le SHA précédent refusait. Sa CI exacte poursuit navigateur, PostgreSQL, HA et image ; ce succès partiel ne qualifie aucune image. Le dernier scan exact de `main` terminé, à `2eac766`, a refusé **30 groupes High/30 bloqueurs**. Le second contrôle Expat de #154 reste un reçu diagnostique sans autorité d'exception ni publication. **Aucune image n'est publiable ni déployable au NAS.**
+
+## Relevé du 9 décembre 2026, 20:44 UTC
+
+`main` est à `c3a8424` après #154. Le `main` précédent `2eac766` a passé les parcours P1G, 1 950 tests PostgreSQL (42 ignorés), HA, restauration, migrations/retour arrière, SBOM et Compose, puis son scan exact a refusé **30 groupes High/30 bloqueurs**. La CI de branche #154 a ajouté un second passage Expat réussi sur l'archive OCI, avec 1 963 tests PostgreSQL (42 ignorés), mais son scan est resté bloquant. Ce reçu garde toutes les autorités d'exception et de publication à `false` ; il partage le runner et le lecteur OCI générique. La CI exacte de `c3a8424` a échoué au contrôle source P1G avant navigateur à cause d'un pin de ligne devenu obsolète ; son job PostgreSQL reste en cours. **Aucune image n'est publiable ni déployable au NAS.**
+
 ## Relevé du 9 décembre 2026, 19:20 UTC
 
 Après #153, `main` est à `eff3b0c` et le contrôle source P1G qui échouait sur `206aa07` passe sur le SHA exact. Le parcours navigateur, PostgreSQL, HA et le scan final de cette tête restent à terminer. Les scans des candidats précédents refusent toujours 30 groupes High ; l'attestation Expat de deux `.deb` reste diagnostique. **Aucune image n'est publiable ni déployable au NAS.**
