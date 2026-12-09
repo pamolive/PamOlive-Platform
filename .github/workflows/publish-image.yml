@@ -32,29 +32,64 @@ jobs:
           QUALIFICATION_RUN: ${{ inputs.qualification_run }}
         run: |
           set -euo pipefail
+          umask 077
           [[ "$QUALIFICATION_RUN" =~ ^[1-9][0-9]{0,19}$ ]]
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN" > "$RUNNER_TEMP/qualified-run.json"
-          python3 -m deploy.qualified_image verify-run "$RUNNER_TEMP/qualified-run.json" --revision "$GITHUB_SHA"
-          gh run download "$QUALIFICATION_RUN" -R "$GITHUB_REPOSITORY" \
-            --name "pamolive-linux-amd64-$GITHUB_SHA" --dir "$RUNNER_TEMP/pamolive-qualified-image"
-          python3 -m deploy.qualified_image verify "$RUNNER_TEMP/pamolive-qualified-image" --revision "$GITHUB_SHA"
-          docker image load --input "$RUNNER_TEMP/pamolive-qualified-image/pamolive-linux-amd64.tar"
-          python3 -m deploy.qualified_image verify "$RUNNER_TEMP/pamolive-qualified-image" --revision "$GITHUB_SHA" --loaded
+          intake="$RUNNER_TEMP/pamolive-artifact-intake"
+          test ! -e "$intake"
+          mkdir -m 0700 "$intake"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN" > "$intake/run.json"
+          qualification_attempt="$(python3 -c 'import json,sys; value=json.load(open(sys.argv[1]))["run_attempt"]; assert type(value) is int and value>0; print(value)' "$intake/run.json")"
+          [[ "$qualification_attempt" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/attempts/$qualification_attempt" > "$intake/attempt.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/artifacts?per_page=100" > "$intake/artifacts.json"
+          artifact_id="$(python3 -m deploy.qualified_artifact select \
+            --run "$intake/run.json" --attempt-run "$intake/attempt.json" \
+            --artifacts "$intake/artifacts.json" \
+            --revision "$GITHUB_SHA" --run-id "$QUALIFICATION_RUN" \
+            --selection "$intake/selection.json")"
+          [[ "$artifact_id" =~ ^[1-9][0-9]*$ ]]
+          printf 'QUALIFICATION_ATTEMPT=%s\n' "$qualification_attempt" >> "$GITHUB_ENV"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$intake/download.zip"
+          python3 -m deploy.qualified_artifact extract \
+            --run "$intake/run.json" --attempt-run "$intake/attempt.json" \
+            --artifacts "$intake/artifacts.json" \
+            --revision "$GITHUB_SHA" --run-id "$QUALIFICATION_RUN" \
+            --selection "$intake/selection.json" --zip "$intake/download.zip" \
+            --destination "$intake/pamolive-qualified-image"
+          rm -- "$intake/download.zip"
+          python3 -m deploy.qualified_image verify "$intake/pamolive-qualified-image" --revision "$GITHUB_SHA"
+          docker image load --input "$intake/pamolive-qualified-image/pamolive-linux-amd64.tar"
+          python3 -m deploy.qualified_image verify "$intake/pamolive-qualified-image" --revision "$GITHUB_SHA" --loaded
       - name: Push the tested image without rebuilding
         id: publish
         env:
+          GH_TOKEN: ${{ github.token }}
+          QUALIFICATION_RUN: ${{ inputs.qualification_run }}
           REGISTRY_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          umask 077
           tag="sha-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker image tag pamolive-platform:ci "$IMAGE_NAME:$tag"
+          intake="$RUNNER_TEMP/pamolive-artifact-intake"
+          [[ "$QUALIFICATION_RUN" =~ ^[1-9][0-9]{0,19}$ ]]
+          [[ "$QUALIFICATION_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN" > "$intake/run-before-push.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/attempts/$QUALIFICATION_ATTEMPT" > "$intake/attempt-before-push.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/artifacts?per_page=100" > "$intake/artifacts-before-push.json"
+          python3 -m deploy.qualified_artifact verify \
+            --run "$intake/run-before-push.json" \
+            --attempt-run "$intake/attempt-before-push.json" \
+            --artifacts "$intake/artifacts-before-push.json" \
+            --revision "$GITHUB_SHA" --run-id "$QUALIFICATION_RUN" \
+            --selection "$intake/selection.json"
           docker push "$IMAGE_NAME:$tag" | tee "$RUNNER_TEMP/pamolive-push.log"
           digest="$(sed -nE 's/^.*digest: (sha256:[a-f0-9]{64}) size: [0-9]+$/\1/p' "$RUNNER_TEMP/pamolive-push.log")"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           docker pull "$IMAGE_NAME@$digest"
-          python3 -m deploy.qualified_image verify-registry "$RUNNER_TEMP/pamolive-qualified-image" \
+          python3 -m deploy.qualified_image verify-registry "$RUNNER_TEMP/pamolive-artifact-intake/pamolive-qualified-image" \
             --revision "$GITHUB_SHA" --digest "$digest"
           printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
       - name: Attest promotion provenance of the pushed digest
