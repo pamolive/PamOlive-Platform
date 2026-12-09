@@ -1,0 +1,66 @@
+name: Expat 139881 short-read oracle only
+on:
+  push:
+    branches: [agent/expat-139881-backport]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  short-read-oracle:
+    if: github.repository == 'pamolive/PamOlive-Platform' && (github.ref == 'refs/heads/agent/expat-139881-backport' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Reproduce short-read fallback and verify the upstream fix
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          work="$RUNNER_TEMP/expat-139881-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test ! -e "$work"
+          mkdir -m 0700 "$work"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-time 120 --max-filesize 9437184 --retry 0 \
+            'https://snapshot.debian.org/file/ba89468a7ff378547e4449f01f4ed9c9e5aed813' \
+            -o "$work/expat_2.10.0.orig.tar.gz"
+          test "$(wc -c < "$work/expat_2.10.0.orig.tar.gz")" = 8498836
+          printf '%s  %s\n' b3644a12f62d7762b62c444f69d169ba0234f13138d0240244bca64cbe35286f \
+            "$work/expat_2.10.0.orig.tar.gz" | sha256sum --check --strict
+          python3 -I -S -B deploy/expat-remediation/short_read_candidate.py \
+            --debian-tar "$work/expat_2.10.0.orig.tar.gz" \
+            --before-dir "$work/before" --after-dir "$work/after"
+          printf '%s  %s\n' 4d2a204c94285b0c459397619acfca5a8f5d690fbd8f419ac45879074e6afebd \
+            "$work/before/random_dev_urandom.c" | sha256sum --check --strict
+          printf '%s  %s\n' 09c5165725280b1e286527701a16406e493855406f41e957b201c5c906564500 \
+            "$work/after/random_dev_urandom.c" | sha256sum --check --strict
+          cc -std=c11 -O0 -Wall -Wextra -Werror -I "$work/before" -DEXPECT_FIXED=0 \
+            deploy/expat-remediation/random_short_read_oracle.c -o "$work/before-oracle"
+          cc -std=c11 -O0 -Wall -Wextra -Werror -I "$work/after" -DEXPECT_FIXED=1 \
+            deploy/expat-remediation/random_short_read_oracle.c -o "$work/after-oracle"
+          timeout 5s "$work/before-oracle" > "$work/before.txt"
+          timeout 5s "$work/after-oracle" > "$work/after.txt"
+          test "$(cat "$work/before.txt")" = SHORT_READ_VULNERABLE
+          test "$(cat "$work/after.txt")" = SHORT_READ_FIXED
+          printf 'revision=%s\nsource_pre_sha256=%s\nsource_post_sha256=%s\n' \
+            "$GITHUB_SHA" \
+            4d2a204c94285b0c459397619acfca5a8f5d690fbd8f419ac45879074e6afebd \
+            09c5165725280b1e286527701a16406e493855406f41e957b201c5c906564500 \
+            > "$work/identities.txt"
+          printf 'ORACLE_DIR=%s\n' "$work" >> "$GITHUB_ENV"
+      - name: Retain the bounded public before and after results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: expat-139881-oracle-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.ORACLE_DIR }}/before.txt
+            ${{ env.ORACLE_DIR }}/after.txt
+            ${{ env.ORACLE_DIR }}/identities.txt
+          if-no-files-found: warn
+          retention-days: 7
