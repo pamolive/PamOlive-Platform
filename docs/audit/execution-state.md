@@ -1,5 +1,14 @@
 # État de reprise — 9 décembre 2026
 
+## Relevé du 9 décembre, 19:06 UTC — HA intégré, image encore bloquée
+
+- `main` est à `206aa07714b7386fd3c7437d4cd7f2571a036a89` après la fusion normale de la [PR #152](https://github.com/pamolive/PamOlive-Platform/pull/152). Les [PR #149](https://github.com/pamolive/PamOlive-Platform/pull/149), [#150](https://github.com/pamolive/PamOlive-Platform/pull/150) et [#151](https://github.com/pamolive/PamOlive-Platform/pull/151) étaient déjà intégrées. Aucun force-push, NAS ou déploiement.
+- Sur la tête exacte `0437b6b` de #152, les deux CI ont passé la sécurité, **1 949 tests PostgreSQL dont 42 ignorés**, les deux nouveaux tests de libération des verrous, les cérémonies P0, le scénario complet de deux nœuds avec bascule HTTP/PAM et partition de base, migrations, restauration et Compose. Elles ont échoué uniquement au scan final de l'image : **30 groupes High bloquants** dans le run examiné. Le nouveau [run Platform exact de `main` #48381867062](https://github.com/pamolive/PamOlive-Platform/actions/runs/48381867062) est lancé ; la réussite de branche ne le remplace pas.
+- Le [run Expat manuel #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584), sur `main` `5ec5359`, a réussi ses quatre jobs. Vérification indépendante : le ZIP de comparaison et les deux `.deb` ont des attestations `gh` valides pour le workflow signataire, le ref `main` et ce SHA ; les deux empreintes correspondent au prédicat. Le reçu conserve `publication_authorized=false`, `product_qualified=false`, `authorizes_exception=false` et `source_to_binary_proved=false` : il ne qualifie pas l'image.
+- La PR #151 a réussi cinq cas SSH natifs avec cinq soumissions HTTP 200 sans erreur ; sa revue de l'échec intermittent précédent confirme le cas `BindingRevoke`, mais ni le rejet de formulaire, ni une redirection MFA, ni une course de fixture ne sont encore démontrés comme cause. La [PR documentaire #147](https://github.com/pamolive/PamOlive-Platform/pull/147) doit encore être intégrée. Aucune image publiée ; aucun système réel contacté.
+
+**Prochaine action :** terminer la CI exacte du nouveau `main`, fusionner la documentation réconciliée après vérification, puis poursuivre le diagnostic P1G intermittent et la qualification de l'image sans contourner le scan.
+
 ## Relevé du 9 décembre, 18:48 UTC — trois PR intégrées
 
 - `main` est à `5b576c6e2d9b4b393a24ebeb556fdf36ee90ca12`, après fusions normales des [PR #149](https://github.com/pamolive/PamOlive-Platform/pull/149) (liaison de l'artefact de publication), [#150](https://github.com/pamolive/PamOlive-Platform/pull/150) (imports d'attestation Expat sous Python isolé) et [#151](https://github.com/pamolive/PamOlive-Platform/pull/151) (diagnostic borné du formulaire P1G). Aucun force-push, image publiée ou NAS contacté.

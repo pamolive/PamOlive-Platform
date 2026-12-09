@@ -1,5 +1,9 @@
 # Constats de sécurité — état et relevés historiques
 
+## Relevé du 9 décembre 2026, 19:06 UTC
+
+La [PR #152](https://github.com/pamolive/PamOlive-Platform/pull/152) a passé deux fois le scénario HA complet à deux nœuds/partition et ses tests PostgreSQL dédiés ; elle est fusionnée dans `main` à `206aa07`, dont la CI exacte reste en cours. Le délai serveur de 3 secondes s'applique seulement au mode HA explicite ; les déploiements devront garantir une configuration homogène et revoir les transactions légitimes inactives. Les attestations des deux paquets Expat du [run #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) ont été vérifiées indépendamment, sans autorité d'exception ou de publication. Le scan image continue de refuser **30 groupes High bloquants** ; aucun artefact n'est publié.
+
 ## Relevé du 9 décembre 2026, 18:48 UTC
 
 La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) corrige l'import des scripts Expat sous `-I -S -B`, sans supprimer l'isolation. Le [run exact #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi les quatre jobs, dont la signature et la vérification internes des deux sujets `.deb`. Ce reçu atteste l'observation d'octets par le workflow ; il ne prouve ni causalité source vers binaire ni qualification de l'image. Le scan de l'image du `main` exact précédent `1c4699c` garde **30 groupes High bloquants** et aucune publication. La candidate HA [#152](https://github.com/pamolive/PamOlive-Platform/pull/152) reste en CI PostgreSQL ; son contrôle des secrets est vert après correction de seules métadonnées de lignes revues.

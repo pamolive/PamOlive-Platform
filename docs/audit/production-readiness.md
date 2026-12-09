@@ -1,5 +1,9 @@
 # Préparation à la production — état des portes
 
+## Relevé du 9 décembre 2026, 19:06 UTC
+
+`main` est à `206aa07` après intégration du délai de transaction PostgreSQL en mode HA explicite. Les deux CI de branche ont passé la partition complète, P0 et 1 949 tests PostgreSQL (42 ignorés), mais la CI exacte du commit fusionné est encore en cours. L'attestation Expat de deux `.deb` a été vérifiée indépendamment sur le précédent SHA `5ec5359` ; elle reste diagnostique. Le scan d'image refuse toujours **30 groupes High** sur les derniers candidats, sans image retenue pour publication. Une transaction légitime inactive plus de 3 secondes sous HA doit être revue avant installation. **Aucune publication Docker ou installation NAS n'est justifiée.**
+
 ## Relevé du 9 décembre 2026, 18:48 UTC
 
 `main` est à `5b576c6` après trois fusions ciblées. Le [run Expat manuel exact sur `5ec5359`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi ses quatre jobs de construction, comparaison et attestation diagnostique ; la vérification indépendante des artefacts est en cours. La dernière CI exacte entièrement terminée sur `1c4699c` a passé les contrôles fonctionnels puis refusé l'image sur **30 groupes High bloquants**. Les CI des nouveaux SHA sont en cours. La PR #152 n'est pas encore qualifiée sur PostgreSQL et partition. **Aucune image n'est publiable ni déployable au NAS.**

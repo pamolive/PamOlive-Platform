@@ -1,5 +1,9 @@
 # État réel de l’implémentation
 
+## Relevé du 9 décembre 2026, 19:06 UTC
+
+`main` est à `206aa07` après les fusions #149–#152. La correction HA a réussi sur sa branche deux validations PostgreSQL/P0 et partition complète ; sa CI exacte sur `main` est encore en cours. L'attestation Expat signée des deux `.deb` est vérifiée sur le SHA `5ec5359` mais demeure diagnostique. Le diagnostic P1G de #151 est intégré ; le cas intermittent `BindingRevoke` reste sans cause racine démontrée. Le scan d'image refuse 30 groupes High sur les derniers candidats ; aucune image n'est publiée.
+
 ## Relevé du 9 décembre 2026, 18:48 UTC
 
 `main` est à `5b576c6` après intégration du durcissement de publication (#149), de la correction d'import de l'attestation Expat (#150) et du diagnostic fermé de demande P1G (#151). Le [run Expat exact sur `5ec5359`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi ses quatre jobs. Les cinq cas SSH natifs de #151 ont réussi, mais la cause de l'échec intermittent initial n'est pas établie. La candidate HA #152 doit encore réussir PostgreSQL, P0 et partition sur son dernier SHA. La CI Platform du nouveau `main` reste en cours et aucune image n'est qualifiée.

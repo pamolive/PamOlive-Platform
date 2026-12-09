@@ -1,5 +1,9 @@
 # Convergence des PR — état et relevés historiques
 
+## Actualisation — 9 décembre 2026, 19:06 UTC
+
+La [PR #152](https://github.com/pamolive/PamOlive-Platform/pull/152) a rejoint `main` par fusion normale au SHA `206aa07714b7386fd3c7437d4cd7f2571a036a89`. Ses deux CI de branche ont réussi les tests PostgreSQL, les cérémonies P0 et la partition HA complète, puis échoué uniquement au scan final bloquant ; la CI exacte du nouveau `main` est en cours. Les PR #149, #150 et #151 sont également fusionnées. La [PR documentaire #147](https://github.com/pamolive/PamOlive-Platform/pull/147) reste ouverte ; les anciennes PR brouillon restent à réconcilier individuellement, sans fusion groupée.
+
 ## Actualisation — 9 décembre 2026, 18:48 UTC
 
 Les [PR #149](https://github.com/pamolive/PamOlive-Platform/pull/149), [#150](https://github.com/pamolive/PamOlive-Platform/pull/150) et [#151](https://github.com/pamolive/PamOlive-Platform/pull/151) sont fusionnées normalement. `main` est à `5b576c6e2d9b4b393a24ebeb556fdf36ee90ca12` ; sa CI exacte est en cours. Le [run Expat manuel #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi les quatre jobs sur le SHA exact de #150. La [PR #152](https://github.com/pamolive/PamOlive-Platform/pull/152) reste ouverte en attente de PostgreSQL/P0/partition ; la [PR documentaire #147](https://github.com/pamolive/PamOlive-Platform/pull/147) porte le présent relevé. Les anciennes PR brouillon restent à réconcilier par contenu, sans fusion groupée.
