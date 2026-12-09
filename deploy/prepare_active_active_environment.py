@@ -13,11 +13,12 @@ def environment(database_url, *, image, network, host=None):
     parsed = urlsplit(database_url)
     if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname:
         raise ValueError("A PostgreSQL source URL is required.")
-    if {key.lower() for key, _ in parse_qsl(parsed.query)} & {
+    if {key.lower() for key, _ in parse_qsl(parsed.query, keep_blank_values=True)} & {
         "dbname",
         "database",
         "service",
         "servicefile",
+        "options",
     }:
         raise ValueError("Database routing overrides are forbidden in qualification.")
     if host:

@@ -66,6 +66,8 @@ def subprocess_category(error):
 
 
 def validate_configuration(config, *, checkpoint_directory=None):
+    from deploy.ha_database import idle_transaction_timeout_ms
+
     services = config.get("services", {})
     require(set(services) == {"node-a", "node-b"}, "Unexpected qualification services.")
     urls, images = set(), set()
@@ -76,11 +78,21 @@ def validate_configuration(config, *, checkpoint_directory=None):
         require(
             parsed.scheme in ("postgres", "postgresql")
             and re.fullmatch(r"/test_pamolive_ha(?:_[a-z0-9]{1,12})?", parsed.path)
-            and not {key.lower() for key, _ in parse_qsl(parsed.query)}
+            and not {key.lower() for key, _ in parse_qsl(parsed.query, keep_blank_values=True)}
             & {"dbname", "database", "service", "servicefile"},
             "Qualification refuses an installation database.",
         )
         require(environment.get("PAMOLIVE_HA_QUALIFICATION") == "1", "Missing qualification guard.")
+        require(
+            environment.get("PAMOLIVE_HA_MODE") == "1"
+            and environment.get("PAMOLIVE_HA_DB_IDLE_TIMEOUT_MS") == "3000",
+            "Qualification requires the product HA database lock-expiry contract.",
+        )
+        try:
+            effective_contract = idle_transaction_timeout_ms(environment)
+        except ValueError as error:
+            raise RuntimeError("Invalid HA database connection contract.") from error
+        require(effective_contract == 3000, "Invalid HA database connection contract.")
         require(
             environment.get("PAMOLIVE_INSTANCE_ID") == "qualification-" + name[-1], "Wrong node ID."
         )

@@ -37,6 +37,8 @@ def configuration():
             "SECRET_KEY": "a" * 50,
             "PAMOLIVE_ENCRYPTION_KEY": "b" * 50,
             "PAMOLIVE_HA_QUALIFICATION": "1",
+            "PAMOLIVE_HA_MODE": "1",
+            "PAMOLIVE_HA_DB_IDLE_TIMEOUT_MS": "3000",
         },
     }
     services = {name: deepcopy(common) for name in ("node-a", "node-b")}
@@ -261,12 +263,12 @@ class ActiveActiveGuardTests(TestCase):
             patch("django.db.connection.cursor") as cursor,
         ):
             cursor.return_value.__enter__.return_value.fetchall.return_value = [
-                (7, "active", "Lock", "transactionid", list(range(30)))
+                (7, "active", "Lock", "transactionid", list(range(30)), "other_test_client")
             ]
             self.assertEqual(database_activity(), [{
                 "pid": 7, "state": "active", "wait_event_type": "Lock",
                 "wait_event": "transactionid", "blocking_pids": list(range(16)),
-                "blocking_count": 30,
+                "blocking_count": 30, "client_scope": "other_test_client",
             }])
             guard.assert_called_once_with()
             sql = cursor.return_value.__enter__.return_value.execute.call_args.args[0]
@@ -368,11 +370,26 @@ class ActiveActiveGuardTests(TestCase):
             lambda config: config["services"]["node-a"]["environment"].update(
                 DATABASE_URL="postgresql://x@y/test_pamolive_ha?dbname=pamolive_platform"
             ),
+            lambda config: config["services"]["node-a"]["environment"].update(
+                DATABASE_URL="postgresql://x@y/test_pamolive_ha?options=-c%20idle_in_transaction_session_timeout%3D0"
+            ),
+            lambda config: config["services"]["node-a"]["environment"].update(
+                DATABASE_URL="postgresql://x@y/test_pamolive_ha?options="
+            ),
             lambda config: config["services"]["node-b"]["environment"].update(
                 DATABASE_URL="postgresql://x@y/test_pamolive_ha_other"
             ),
             lambda config: config["services"]["node-a"]["environment"].update(
                 PAMOLIVE_HA_QUALIFICATION="0"
+            ),
+            lambda config: config["services"]["node-a"]["environment"].update(
+                PAMOLIVE_HA_MODE="0"
+            ),
+            lambda config: config["services"]["node-a"]["environment"].update(
+                PAMOLIVE_HA_DB_IDLE_TIMEOUT_MS="0"
+            ),
+            lambda config: config["services"]["node-a"]["environment"].update(
+                PGOPTIONS="-c idle_in_transaction_session_timeout=0"
             ),
             lambda config: config["services"]["node-a"]["environment"].update(
                 PAMOLIVE_INSTANCE_ID="production-a"
@@ -390,7 +407,7 @@ class ActiveActiveGuardTests(TestCase):
                 validate_configuration(config)
 
     def test_fixture_refuses_sqlite_and_every_nonqualification_database(self):
-        with patch.dict("os.environ", {"PAMOLIVE_HA_QUALIFICATION": "1"}):
+        with patch.dict("os.environ", {"PAMOLIVE_HA_QUALIFICATION": "1", "PAMOLIVE_HA_MODE": "1"}):
             with patch("django.db.connection.vendor", "sqlite"), self.assertRaises(RuntimeError):
                 require_test_database()
             with patch("django.db.connection.vendor", "postgresql"):
@@ -405,18 +422,34 @@ class ActiveActiveGuardTests(TestCase):
                             require_test_database()
                 with patch.dict("django.db.connection.settings_dict", {"NAME": "test_pamolive_ha"}):
                     with patch("django.db.connection.cursor") as cursor:
-                        cursor.return_value.__enter__.return_value.fetchone.return_value = (
-                            "test_pamolive_ha",
-                        )
+                        cursor.return_value.__enter__.return_value.fetchone.side_effect = [
+                            ("test_pamolive_ha",), (3000,),
+                            ("test_pamolive_ha",), (0,),
+                            ("pamolive_platform",), (3000,),
+                        ]
                         require_test_database()
-                        cursor.return_value.__enter__.return_value.fetchone.return_value = (
-                            "pamolive_platform",
-                        )
+                        with self.assertRaises(RuntimeError):
+                            require_test_database()
                         with self.assertRaises(RuntimeError):
                             require_test_database()
         with patch.dict("os.environ", {"PAMOLIVE_HA_QUALIFICATION": "0"}):
             with self.assertRaises(RuntimeError):
                 require_test_database()
+
+    def test_p0_trust_fixture_uses_synthetic_database_without_partition_mode(self):
+        with (
+            patch.dict("os.environ", {"PAMOLIVE_HA_QUALIFICATION": "1", "PAMOLIVE_HA_MODE": "0"}),
+            patch("django.db.connection.vendor", "postgresql"),
+            patch.dict("django.db.connection.settings_dict", {"NAME": "test_pamolive_ha_trust"}),
+            patch("django.db.connection.cursor") as cursor,
+        ):
+            cursor.return_value.__enter__.return_value.fetchone.side_effect = [
+                ("test_pamolive_ha_trust",),
+            ]
+            require_test_database()
+            cursor.return_value.__enter__.return_value.execute.assert_called_once_with(
+                "SELECT current_database()"
+            )
 
     def test_environment_derives_only_the_dedicated_database_and_does_not_expand_credentials(self):
         result = environment(
@@ -443,6 +476,8 @@ class ActiveActiveGuardTests(TestCase):
             "postgresql://u:p\\@host/live",
             "postgresql://u:p@host/live?dbname=pamolive_platform",
             "postgresql://u:p@host/live?service=production",
+            "postgresql://u:p@host/live?options=-c%20idle_in_transaction_session_timeout%3D0",
+            "postgresql://u:p@host/live?options=",
         ):
             with self.subTest(value="redacted"), self.assertRaises(ValueError):
                 environment(unsafe, image="app:check", network="private")

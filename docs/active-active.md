@@ -54,6 +54,31 @@ Le proxy transmet l'hôte public, termine TLS et **écrase** les en-têtes d'ori
 
 `/health/` contrôle actuellement une lecture PostgreSQL et renvoie 200 ou 503, sans détail interne. Ce n'est pas un contrôle complet de capacité, de dérive des clés, de version de schéma, ni de l'état de toutes les dépendances. La commande `python -m deploy.check_runtime` complète le contrôle local du Web, des tâches et de l'isolation du moteur natif. Un déploiement HA doit également superviser ces processus et la disponibilité du répartiteur et de PostgreSQL.
 
+### Verrous PostgreSQL pendant une partition réseau
+
+Si un nœud perd sa route vers PostgreSQL pendant une transaction, le serveur
+peut conserver temporairement cette transaction et ses verrous de ligne en état
+`idle in transaction`. Une autre instance peut alors attendre le verrou de
+l'organisation ou du collecteur, même si sa propre route réseau est saine.
+Le mode HA du produit exige `PAMOLIVE_HA_MODE=1` et
+`PAMOLIVE_HA_DB_IDLE_TIMEOUT_MS` entre **1000 et 5000**. PamOlive transmet
+`idle_in_transaction_session_timeout` à PostgreSQL dès l'ouverture de **chaque
+connexion applicative et de tâche** ; le serveur annule alors une transaction
+abandonnée sans attendre que le client isolé puisse revenir. La qualification
+synthétique fixe cette valeur à 3000 ms, vérifie sa valeur effective côté
+PostgreSQL et conserve le délai HTTP de 15 secondes pour le nœud survivant.
+
+Le démarrage du mode HA échoue si la valeur est absente ou invalide, si la base
+n'est pas PostgreSQL, ou si `PGOPTIONS` ou le paramètre URL `options` peuvent
+contredire le réglage. Les déploiements sans `PAMOLIVE_HA_MODE=1` gardent leur
+configuration historique mais **ne sont pas qualifiés pour survivre à une
+partition de leur route PostgreSQL**. Ce timeout peut annuler une transaction
+qui reste intentionnellement inactive plus de quelques secondes ; examiner les
+transactions applicatives et les tâches avant d'activer HA sur une installation
+existante. Il ne couvre ni une panne de PostgreSQL lui-même, ni une requête qui
+reste active côté serveur, ni la perte de plusieurs nœuds. Tester ces cas
+séparément avec des données synthétiques avant toute promesse de disponibilité.
+
 Une requête HTTP suivante peut arriver sur l'autre VM. Un WebSocket déjà établi reste en revanche attaché à son processus et à son moteur natif. **La perte de ce nœud interrompt sa session SSH/RDP ; elle ne migre pas une connexion TCP native vers l'autre VM.** Le contrôle et le réconciliateur clôturent les baux orphelins et marquent les captures partielles. La reprise exige une nouvelle ouverture autorisée ; aucune session n'est rejointe silencieusement et aucune MFA n'est injectée au milieu d'un transport encore ouvert.
 
 Le ticket de lancement n'est pas un secret d'affinité du répartiteur : il est partagé et consommé une seule fois en base. Une commande d'arrêt peut être déposée sur une autre instance ; le propriétaire du transport la détecte lors de son contrôle continu.
