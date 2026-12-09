@@ -320,6 +320,47 @@ class ImageScanPolicyTests(TestCase):
         self.assertFalse(result["all_findings_clear"])
         self.assertFalse(self.evaluate(({"/usr/lib/synthetic-absent.so.1"}, {}))["passed"])
 
+    def test_expat_high_cannot_use_generic_not_reachable_exception(self):
+        entry = self.add_exception()
+        self.assertTrue(self.evaluate()["passed"])
+        cves = ("CVE-2026-113351", "CVE-2026-115506", "CVE-2026-117610",
+                "CVE-2026-118370", "CVE-2026-137992", "CVE-2026-141595",
+                "CVE-2026-141596", "CVE-2099-000001")
+        for cve in cves:
+            for source, name in (("expat", "synthetic-library"),
+                                 ("synthetic-source", "expat"),
+                                 ("synthetic-source", "libexpat1"),
+                                 ("synthetic-source", "libexpat1-dev")):
+                with self.subTest(cve=cve, source=source, name=name):
+                    self.os["matches"] = [self.match(
+                        cve, source=source, name=name,
+                        version="2.10.0-1+pamolive5")]
+                    key, finding = next(iter(gate.high_groups(self.os, "os").items()))
+                    entry.update(fingerprint=key, finding=finding,
+                                 vendor_evidence=[finding["data_source"]])
+                    result = self.evaluate()
+                    self.assertFalse(result["passed"])
+                    self.assertEqual(result["blockers"][0]["code"], "untriaged_high")
+
+        self.os["matches"] = [self.match("CVE-2026-137992", name=name)
+                              for name in ("synthetic-library", "libexpat1")]
+        groups = gate.high_groups(self.os, "os")
+        self.assertEqual(len(groups), 1)
+        key, finding = next(iter(groups.items()))
+        entry.update(fingerprint=key, finding=finding,
+                     vendor_evidence=[finding["data_source"]])
+        self.assertEqual([item["code"] for item in self.evaluate()["blockers"]],
+                         ["untriaged_high"])
+
+        self.os["matches"] = []
+        self.compiled["matches"] = [self.match(
+            "CVE-2026-137992", source="expat", name="libexpat1")]
+        key, finding = next(iter(gate.high_groups(self.compiled, "compiled").items()))
+        entry.update(fingerprint=key, finding=finding,
+                     vendor_evidence=[finding["data_source"]])
+        self.assertEqual([item["code"] for item in self.evaluate()["blockers"]],
+                         ["untriaged_high"])
+
     def test_changed_distro_binary_source_version_or_status_invalidates_fingerprint(self):
         self.add_exception()
         original = copy.deepcopy(self.os)
