@@ -275,7 +275,10 @@ def run_identity(body, *, sha, run_id, attempt, job, repository, expected_ref,
             "artifact_run_receipt")
     require(repository == "pamolive/PamOlive-Platform", "repository_identity")
     require(
-        (expected_ref == "refs/heads/agent/expat4-linux-qualification"
+        (expected_ref in {
+            "refs/heads/agent/expat4-linux-qualification",
+            "refs/heads/agent/expat-139881-backport",
+        }
          and expected_event in {"push", "workflow_dispatch"})
         or (expected_ref == "refs/heads/main"
             and expected_event == "workflow_dispatch"),

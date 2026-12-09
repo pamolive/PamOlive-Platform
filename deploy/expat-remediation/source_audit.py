@@ -242,6 +242,7 @@ def member(raw, name):
 
 def audit(materials):
     import new_advisory_candidate
+    import short_read_candidate
     import utf16_boundary_candidate
 
     materials = Path(materials)
@@ -276,10 +277,12 @@ def audit(materials):
         utf16_boundary_candidate.pinned_input(materials),
         read(HERE / utf16_boundary_candidate.PATCH, 16384),
     )
+    short_read_candidate.transform(short_read_candidate.pinned_input(materials))
     return {
         "local_backports": proof(),
         "new_advisory_backports": new_advisory_candidate.proof(),
         "utf16_boundary_backport": utf16_boundary_candidate.proof(),
+        "short_read_backport": short_read_candidate.proof(),
         "equal_source_hashes": evidence,
         "overflow_checks": "source only; no huge trigger executed",
         "crypto_or_runtime_proved": False,

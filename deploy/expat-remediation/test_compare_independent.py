@@ -66,8 +66,8 @@ class IndependentComparisonTests(unittest.TestCase):
 
     def setUp(self):
         self.bodies = {
-            "libexpat1_2.10.0-1+pamolive4_amd64.deb": b"runtime-synthetic",
-            "libexpat1-dev_2.10.0-1+pamolive4_amd64.deb": b"sdk-synthetic",
+            "libexpat1_2.10.0-1+pamolive5_amd64.deb": b"runtime-synthetic",
+            "libexpat1-dev_2.10.0-1+pamolive5_amd64.deb": b"sdk-synthetic",
         }
         self.pin_patch = mock.patch.object(pkg, "PINS", {
             name: (len(body), pkg.digest(body)) for name, body in self.bodies.items()
@@ -234,6 +234,18 @@ class IndependentComparisonTests(unittest.TestCase):
                     "reproducible_under_recorded_tcb", "fixed4_admitted",
                     "authorizes_exception", "publication_authorized"):
             self.assertFalse(result[key])
+
+    def test_short_read_branch_is_scoped_and_still_diagnostic_only(self):
+        a, b = self.fixture()
+        ref = "refs/heads/agent/expat-139881-backport"
+        for rows in (a, b):
+            receipt = json.loads(rows["run.json"])
+            receipt["GITHUB_REF"] = ref
+            rows["run.json"] = json.dumps(receipt).encode()
+        result = self.compare_rows(a, b, expected_ref=ref)
+        self.assertTrue(result["byte_equal"])
+        self.assertFalse(result["product_qualified"])
+        self.assertFalse(result["publication_authorized"])
 
     def test_manual_main_run_is_diagnostic_and_ref_event_cannot_be_swapped(self):
         a, b = self.fixture()

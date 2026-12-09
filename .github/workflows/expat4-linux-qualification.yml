@@ -1,7 +1,7 @@
 name: Expat4 R3 Linux qualification only
 on:
   push:
-    branches: [agent/expat4-linux-qualification]
+    branches: [agent/expat4-linux-qualification, agent/expat-139881-backport]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   expat4-linux:
-    if: github.repository == 'pamolive/PamOlive-Platform' && (github.ref == 'refs/heads/agent/expat4-linux-qualification' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: github.repository == 'pamolive/PamOlive-Platform' && (contains(fromJSON('["refs/heads/agent/expat4-linux-qualification","refs/heads/agent/expat-139881-backport"]'), github.ref) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -25,7 +25,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 02ad1827c5ebcf3214456e5fcd7357e29f6bebfc9968139c6f93ae87cb5d47a6
+      SOURCE_LIST_SHA256: 4024d82ca578c14a8b7c7c2cc9f0e5f3ea17a2cdeff88f760ae42dab00667943
       PREPARED_IMAGE: pamolive-expat4-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       LAB_BASE_IMAGE: pamolive-expat4-lab:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           umask 077
           case "$GITHUB_REF:$GITHUB_EVENT_NAME" in
-            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
+            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/agent/expat-139881-backport:push|refs/heads/agent/expat-139881-backport:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
             *) exit 1 ;;
           esac
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -241,7 +241,7 @@ jobs:
           sudo -n umount "$AUTH_WORK"
   expat4-independent:
     needs: expat4-linux
-    if: needs['expat4-linux'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && (github.ref == 'refs/heads/agent/expat4-linux-qualification' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: needs['expat4-linux'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && (contains(fromJSON('["refs/heads/agent/expat4-linux-qualification","refs/heads/agent/expat-139881-backport"]'), github.ref) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -256,7 +256,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 02ad1827c5ebcf3214456e5fcd7357e29f6bebfc9968139c6f93ae87cb5d47a6
+      SOURCE_LIST_SHA256: 4024d82ca578c14a8b7c7c2cc9f0e5f3ea17a2cdeff88f760ae42dab00667943
       PREPARED_IMAGE: pamolive-expat4-independent:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -274,7 +274,7 @@ jobs:
           set -euo pipefail
           umask 077
           case "$GITHUB_REF:$GITHUB_EVENT_NAME" in
-            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
+            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/agent/expat-139881-backport:push|refs/heads/agent/expat-139881-backport:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
             *) exit 1 ;;
           esac
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -446,7 +446,7 @@ jobs:
           sudo -n umount "$EVIDENCE"
   expat4-compare:
     needs: [expat4-linux, expat4-independent]
-    if: needs['expat4-linux'].result == 'success' && needs['expat4-independent'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && (github.ref == 'refs/heads/agent/expat4-linux-qualification' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: needs['expat4-linux'].result == 'success' && needs['expat4-independent'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && (contains(fromJSON('["refs/heads/agent/expat4-linux-qualification","refs/heads/agent/expat-139881-backport"]'), github.ref) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     outputs:
@@ -459,7 +459,7 @@ jobs:
       run:
         shell: bash
     env:
-      SOURCE_LIST_SHA256: 02ad1827c5ebcf3214456e5fcd7357e29f6bebfc9968139c6f93ae87cb5d47a6
+      SOURCE_LIST_SHA256: 4024d82ca578c14a8b7c7c2cc9f0e5f3ea17a2cdeff88f760ae42dab00667943
       FIRST_ID: ${{ needs['expat4-linux'].outputs.artifact_id }}
       FIRST_DIGEST: ${{ needs['expat4-linux'].outputs.artifact_digest }}
       FIRST_REVISION: ${{ needs['expat4-linux'].outputs.revision }}
@@ -487,7 +487,7 @@ jobs:
           umask 077
           test "$GITHUB_REPOSITORY" = pamolive/PamOlive-Platform
           case "$GITHUB_REF:$GITHUB_EVENT_NAME" in
-            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
+            refs/heads/agent/expat4-linux-qualification:push|refs/heads/agent/expat4-linux-qualification:workflow_dispatch|refs/heads/agent/expat-139881-backport:push|refs/heads/agent/expat-139881-backport:workflow_dispatch|refs/heads/main:workflow_dispatch) ;;
             *) exit 1 ;;
           esac
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"

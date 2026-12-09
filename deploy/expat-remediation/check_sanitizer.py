@@ -11,6 +11,7 @@ from build_debian import publish_build_failure
 from common import ENV, HERE, command, material, need, read, record, sha, write_new
 from negative_guard_tests import json_value, lifecycle
 from new_advisory_candidate import apply_backports as apply_new_backports
+from short_read_candidate import apply_backport as apply_short_read_backport
 from source_audit import apply_backports
 from utf16_boundary_candidate import apply_backport as apply_utf16_backport
 
@@ -221,6 +222,9 @@ def main(materials, output):
     utf16_backport = apply_utf16_backport(
         source, output / "UTF16-BOUNDARY-BACKPORT.json", debian=False
     )
+    short_read_backport = apply_short_read_backport(
+        source, output / "SHORT-READ-BACKPORT.json", debian=False
+    )
     patched = read(xmlparse, 1024**2)
     xmlparse.write_bytes(instrument(patched))
     build_step(
@@ -257,10 +261,11 @@ def main(materials, output):
     record(
         output / "SANITIZER.json",
         {
-            "schema": "pamolive.expat-sanitizer/3",
+            "schema": "pamolive.expat-sanitizer/4",
             "local_backports": backports,
             "new_advisory_backports": new_backports,
             "utf16_boundary_backport": utf16_backport,
+            "short_read_backport": short_read_backport,
             "test_only_source_delta": "two actual-local size_t static assertions",
             "UBSan": True,
             "full_huge_attribute_trigger_executed": False,
