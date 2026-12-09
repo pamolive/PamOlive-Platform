@@ -1,5 +1,9 @@
 # Convergence des PR — état et relevés historiques
 
+## Actualisation — 9 décembre 2026, 18:48 UTC
+
+Les [PR #149](https://github.com/pamolive/PamOlive-Platform/pull/149), [#150](https://github.com/pamolive/PamOlive-Platform/pull/150) et [#151](https://github.com/pamolive/PamOlive-Platform/pull/151) sont fusionnées normalement. `main` est à `5b576c6e2d9b4b393a24ebeb556fdf36ee90ca12` ; sa CI exacte est en cours. Le [run Expat manuel #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi les quatre jobs sur le SHA exact de #150. La [PR #152](https://github.com/pamolive/PamOlive-Platform/pull/152) reste ouverte en attente de PostgreSQL/P0/partition ; la [PR documentaire #147](https://github.com/pamolive/PamOlive-Platform/pull/147) porte le présent relevé. Les anciennes PR brouillon restent à réconcilier par contenu, sans fusion groupée.
+
 ## Actualisation — 9 décembre 2026, 17:54 UTC
 
 Le [run Expat exact de `main` `1c4699c`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48364833505) a échoué dans le nouveau job d'attestation avant la signature : l'import d'un module voisin manque sous Python `-I -S -B` ; les trois jobs antérieurs ont réussi. La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) corrige ce démarrage sous mode isolé et attend sa CI. La [PR #151](https://github.com/pamolive/PamOlive-Platform/pull/151) diagnostique le cinquième cas SSH synthétique, et les [PR #147](https://github.com/pamolive/PamOlive-Platform/pull/147) et [#149](https://github.com/pamolive/PamOlive-Platform/pull/149) restent distinctes. La CI Platform du même `main` est encore en cours ; aucune de ces PR n'est ici déclarée fusionnable sur seule base de son ouverture.

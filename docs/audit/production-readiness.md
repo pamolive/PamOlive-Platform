@@ -1,5 +1,9 @@
 # Préparation à la production — état des portes
 
+## Relevé du 9 décembre 2026, 18:48 UTC
+
+`main` est à `5b576c6` après trois fusions ciblées. Le [run Expat manuel exact sur `5ec5359`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi ses quatre jobs de construction, comparaison et attestation diagnostique ; la vérification indépendante des artefacts est en cours. La dernière CI exacte entièrement terminée sur `1c4699c` a passé les contrôles fonctionnels puis refusé l'image sur **30 groupes High bloquants**. Les CI des nouveaux SHA sont en cours. La PR #152 n'est pas encore qualifiée sur PostgreSQL et partition. **Aucune image n'est publiable ni déployable au NAS.**
+
 ## Relevé du 9 décembre 2026, 17:54 UTC
 
 Le job de signature des deux `.deb` Expat sur `main` `1c4699c` a échoué avant attestation sur un import Python sous `-I -S -B`. La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) propose le correctif et attend sa CI ; la validation exacte de `main` devra être répétée après fusion. La CI Platform du SHA actuel n'est pas terminée. Les portes image, HA et P1G restent donc ouvertes ; aucun artefact n'est admis à la publication ou au NAS.

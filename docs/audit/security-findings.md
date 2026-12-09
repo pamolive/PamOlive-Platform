@@ -1,5 +1,9 @@
 # Constats de sécurité — état et relevés historiques
 
+## Relevé du 9 décembre 2026, 18:48 UTC
+
+La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) corrige l'import des scripts Expat sous `-I -S -B`, sans supprimer l'isolation. Le [run exact #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi les quatre jobs, dont la signature et la vérification internes des deux sujets `.deb`. Ce reçu atteste l'observation d'octets par le workflow ; il ne prouve ni causalité source vers binaire ni qualification de l'image. Le scan de l'image du `main` exact précédent `1c4699c` garde **30 groupes High bloquants** et aucune publication. La candidate HA [#152](https://github.com/pamolive/PamOlive-Platform/pull/152) reste en CI PostgreSQL ; son contrôle des secrets est vert après correction de seules métadonnées de lignes revues.
+
 ## Relevé du 9 décembre 2026, 17:54 UTC
 
 Le [run Expat exact #48364833505](https://github.com/pamolive/PamOlive-Platform/actions/runs/48364833505) a réussi les trois jobs de construction/comparaison, puis échoué avant toute signature des sujets `.deb` : `ModuleNotFoundError` sous `python3 -I -S -B`. La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) garde ce mode isolé et ajoute un chemin d'import limité au répertoire des scripts suivis ; 21 tests ciblés et Ruff passent localement, un test de permissions Linux est ignoré sur Windows, et la CI de PR reste à terminer. Ni ce diagnostic ni son correctif n'accordent d'exception de scan ou d'autorité de qualification produit.

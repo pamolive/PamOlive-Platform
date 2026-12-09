@@ -1,5 +1,9 @@
 # État réel de l’implémentation
 
+## Relevé du 9 décembre 2026, 18:48 UTC
+
+`main` est à `5b576c6` après intégration du durcissement de publication (#149), de la correction d'import de l'attestation Expat (#150) et du diagnostic fermé de demande P1G (#151). Le [run Expat exact sur `5ec5359`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi ses quatre jobs. Les cinq cas SSH natifs de #151 ont réussi, mais la cause de l'échec intermittent initial n'est pas établie. La candidate HA #152 doit encore réussir PostgreSQL, P0 et partition sur son dernier SHA. La CI Platform du nouveau `main` reste en cours et aucune image n'est qualifiée.
+
 ## Relevé du 9 décembre 2026, 17:54 UTC
 
 Le `main` `1c4699c` possède le job d'attestation diagnostique Expat, mais son premier run exact a échoué avant signature à cause d'un import Python en mode isolé. La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) corrige ce démarrage et attend sa CI. La [PR #151](https://github.com/pamolive/PamOlive-Platform/pull/151) prépare le diagnostic du cinquième cas navigateur SSH en CI Linux/PostgreSQL ; elle ne corrige pas encore le parcours produit. La CI Platform de `main` est toujours en cours. Aucun nouveau résultat ne qualifie une image ou un déploiement.
