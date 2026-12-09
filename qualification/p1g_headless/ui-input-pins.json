@@ -14,7 +14,7 @@
   "platform_core/security.py": "38db4cd60293e061507e283753439913784a44a9d973e04fc0cdb61359379db6",
   "platform_core/view_access.py": "0f93cde3dcff33d487a1c8f91400948c0e272115f17aeceee57fb2a61a37df2f",
   "config/urls.py": "41a7b52d3096745405e873a1a5b5a96219527b48fafaf39de8fcdcffd38b7582",
-  "config/settings.py": "cba5115737d0698eff26eaa0244ba8ce54c3c825d34f657843dd6f950d386b1b",
+  "config/settings.py": "77238f614274ea2e076db59f72f898adcfa6c291e40a8704c52a9fdda1816586",
   "deploy/build_context.py": "5f748052e6a01bbe24da070c51e45d8abd27264715310790585e2db29f39ba61",
   "deploy/expat-remediation/bounded_io.py": "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a",
   "platform_modules/recertification/views.py": "43b40e9f730b30c3997d7d1a6f8a3ce0eb711e6e9af150010c5aef5cca3a00a4",
