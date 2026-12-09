@@ -1,5 +1,9 @@
 # Préparation à la production — état des portes
 
+## Relevé du 9 décembre 2026, 23:30 UTC
+
+Le `main` exact `9513f420` a passé les contrôles fonctionnels de sa [CI #48419717546](https://github.com/pamolive/PamOlive-Platform/actions/runs/48419717546) : 1 963 tests PostgreSQL réussis, 42 ignorés, 145 tests d'annuaire, P1G synthétique, HA, restauration, migration, SBOM et Compose. Le scan final refuse toujours **30 groupes High/30 bloqueurs**. Le [workflow Expat indépendant #48425904348](https://github.com/pamolive/PamOlive-Platform/actions/runs/48425904348) confirme deux `.deb` identiques sur le même SHA, sans preuve source-vers-ELF ni autorisation de publication. Le nouveau contrôle Docker Engine préparé localement n'a pas encore tourné en CI et ne change aucun gate. **Aucune image qualifiée, aucune publication ni installation NAS.**
+
 ## Relevé du 9 décembre 2026, 21:37 UTC
 
 La [CI Platform exacte du `main` `543af844` #48403118468](https://github.com/pamolive/PamOlive-Platform/actions/runs/48403118468) a passé sécurité, source, P2, P1G, PostgreSQL, HA, restauration, migration/retour arrière, SBOM, Compose et second contrôle OCI Expat. Le scan final de cette image a refusé **30 groupes High/30 bloqueurs** (`passed=false`). Le reçu Expat reste diagnostique (`authorizes_exception=false`, `product_qualified=false`, `publication_authorized=false`) et ne prouve pas la chaîne source-vers-binaire. **Image de ce SHA non qualifiée et non autorisée à la publication par ce run ; aucune mise en production ni installation NAS autorisée par ces preuves.**

@@ -22,7 +22,7 @@ jobs:
           python -m pip install -r requirements-security.lock
           python -m pip check
       - name: Verify native inventory and SBOM qualification tools
-        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_qualified_artifact tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_deb_payload tests.test_expat_product tests.test_expat_oci_second_pass tests.test_expat_product_receipts tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition
+        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_qualified_artifact tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_deb_payload tests.test_expat_product tests.test_expat_oci_second_pass tests.test_expat_engine_snapshot tests.test_expat_product_receipts tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition
       - name: Refuse mixed or altered GitHub Expat/product artifacts
         run: python -m unittest tests.test_expat_github_artifacts
       - name: Verify closed public restore report projection
@@ -408,6 +408,62 @@ jobs:
             --image-id "$config_id" \
             --source-report "$proof/expat-image.json" \
             --output "$proof/expat-oci-second-pass.json"
+      - name: Cross-check Expat bytes through a stopped Docker Engine container
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          proof="$RUNNER_TEMP/pamolive-image-security"
+          config_id=$(python -c 'import json,os; from pathlib import Path; print(json.loads((Path(os.environ["RUNNER_TEMP"])/"pamolive-qualified-image/qualified-image.json").read_text())["image_id"])')
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          image_ref=$(timeout --signal=TERM --kill-after=5s 20s docker image inspect pamolive-platform:ci --format '{{.Id}}')
+          test "$image_ref" = "$config_id"
+          scratch=$(mktemp -d "$RUNNER_TEMP/pamolive-expat-engine.XXXXXXXX")
+          label="io.pamolive.expat-engine-run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          cleanup() {
+            result=$?
+            trap - EXIT
+            matching=$(timeout --signal=TERM --kill-after=5s 20s docker container ls -a \
+              --no-trunc --quiet --filter "label=$label") || result=1
+            if test -n "${matching:-}"; then
+              if [[ "$matching" =~ ^[a-f0-9]{64}$ ]] && \
+                 test "$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$matching" --format '{{index .Config.Labels "io.pamolive.expat-engine-run"}}|{{.Image}}|{{.State.Status}}')" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|$config_id|created"; then
+                timeout --signal=TERM --kill-after=5s 20s docker container rm "$matching" >/dev/null || result=1
+              else
+                result=1
+              fi
+            fi
+            for name in runtime.deb sdk.deb libexpat.so libexpatw.so pyexpat.so _elementtree.so; do
+              if test -e "$scratch/$name" || test -L "$scratch/$name"; then
+                rm -f -- "$scratch/$name" || result=1
+              fi
+            done
+            rmdir -- "$scratch" || result=1
+            exit "$result"
+          }
+          trap cleanup EXIT
+          created=$(timeout --signal=TERM --kill-after=5s 30s docker container create --network none --read-only \
+            --label "$label" \
+            --entrypoint /bin/true "$image_ref")
+          [[ "$created" =~ ^[a-f0-9]{64}$ ]]
+          test "$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$created" --format '{{.Image}}|{{.State.Status}}')" = "$config_id|created"
+          while IFS='|' read -r name source; do
+            timeout --signal=TERM --kill-after=5s 30s docker container cp "$created:$source" "$scratch/$name"
+          done <<'EXPAT_OBJECTS'
+          runtime.deb|/usr/share/pamolive/expat4/packages/runtime/libexpat1_2.10.0-1+pamolive5_amd64.deb
+          sdk.deb|/usr/share/pamolive/expat4/packages/sdk/libexpat1-dev_2.10.0-1+pamolive5_amd64.deb
+          libexpat.so|/usr/lib/x86_64-linux-gnu/libexpat.so.1.13.1
+          libexpatw.so|/usr/lib/x86_64-linux-gnu/libexpatw.so.1.13.1
+          pyexpat.so|/usr/local/lib/python3.12/lib-dynload/pyexpat.cpython-312-x86_64-linux-gnu.so
+          _elementtree.so|/usr/local/lib/python3.12/lib-dynload/_elementtree.cpython-312-x86_64-linux-gnu.so
+          EXPAT_OBJECTS
+          test "$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$created" --format '{{.Image}}|{{.State.Status}}')" = "$config_id|created"
+          python -m deploy.expat_engine_snapshot \
+            --directory "$scratch" --first-report "$proof/expat-image.json" \
+            --second-report "$proof/expat-oci-second-pass.json" \
+            --image-id "$config_id" --output "$proof/expat-engine-snapshot.json"
       - name: Exercise Jansson differential and receive exact-image absence DATA
         timeout-minutes: 15
         shell: bash

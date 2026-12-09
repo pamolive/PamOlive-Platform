@@ -1,5 +1,13 @@
 # État de reprise — 9 décembre 2026
 
+## Relevé du 9 décembre, 23:30 UTC — candidat local de contrôle Docker Engine
+
+- `main` distant reste à `9513f420e6c30362963828662eea57ca84f12e56` ; sa CI exacte et son scan restent inchangés (**30 High/30 bloqueurs**). Aucun nouveau commit, push, merge, artefact image ou contact NAS n'a été effectué pour cet incrément.
+- Dans le worktree `agent/expat-causal-proof-20261209`, un contrôle local en cours de validation compare les deux `.deb` et quatre ELF copiés via le Docker Engine depuis un conteneur arrêté de l'image exacte aux deux reçus OCI. Le reçu reste diagnostique (`independent_oci_parser=false`, `source_to_binary_proved=false`, `product_qualified=false`, `publication_authorized=false`). Une revue indépendante a relevé deux défauts du premier jet — faux drapeaux d'autorité acceptés et nettoyage fragile sur une réponse Docker atypique — corrigés avant CI par contrôles négatifs, recherche par label et commandes bornées. Le contrôle doit encore être exécuté sur le runner Linux avec une image réelle.
+- Les tests locaux ciblés rapportent **32 tests, zéro échec, un ignoré** (création de lien symbolique indisponible sur ce Windows). La suite plus large de 64 tests a **deux erreurs d'environnement** : module Python `cyclonedx` absent localement ; ces deux cas ne qualifient pas ce poste. Le Docker Engine Linux du PC n'était pas joignable ; aucun essai Docker local réel n'a été revendiqué.
+
+**Prochaine action :** terminer la revue et la validation statique du candidat, l'exécuter dans la CI de branche, puis examiner le reçu exact avant toute fusion. Le scan et la politique d'admission restent fermés.
+
 ## Relevé du 9 décembre, 22:58 UTC — nouveau `main` documentaire vérifié
 
 - `main` est à `9513f420e6c30362963828662eea57ca84f12e56` après fusion normale de la [PR documentaire #156](https://github.com/pamolive/PamOlive-Platform/pull/156). Sa [CI Platform exacte #48419717546](https://github.com/pamolive/PamOlive-Platform/actions/runs/48419717546) est terminale : sécurité, contrats source, P2, P1G et tous les contrôles fonctionnels PostgreSQL/conteneur ont réussi ; seul le scan final de l'image échoue. Le rapport du même run indique `passed=false`, **30 groupes High et 30 bloqueurs**. Les runs installés Vault et vérificateur PAM sont verts sur ce SHA. Aucune publication de cette image n'est autorisée par le run ; aucune opération NAS.

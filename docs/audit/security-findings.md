@@ -1,5 +1,9 @@
 # Constats de sécurité — état et relevés historiques
 
+## Relevé du 9 décembre 2026, 23:30 UTC
+
+Sur le `main` exact `9513f420`, le [scan #48419717546](https://github.com/pamolive/PamOlive-Platform/actions/runs/48419717546) demeure `passed=false` avec **30 groupes High/30 bloqueurs**. La revue Expat indépendante refuse l'admission VEX des avis examinés, faute de preuve causale source vers ELF de cette image. Un candidat local ajoute un hachage hôte de six fichiers extraits par le Docker Engine depuis un conteneur non démarré ; il reste un contrôle diagnostique sur le même runner, sans exception, qualification produit ou publication. Les autres groupes High ne sont pas requalifiés par ce travail.
+
 ## Relevé du 9 décembre 2026, 21:37 UTC
 
 Le [scan de l'image du `main` exact `543af844` #48403118468](https://github.com/pamolive/PamOlive-Platform/actions/runs/48403118468) est terminal et bloquant : `passed=false`, **30 groupes High/30 bloqueurs**. Tous les autres jobs ont réussi. Le second reçu Expat du même artefact OCI confirme deux paquets et quatre ELF cohérents avec le premier rapport, mais partage son lecteur OCI générique et son runner ; `independent_runner_or_transport_verified=false`, `source_to_binary_proved=false`, `authorizes_exception=false`, `product_qualified=false` et `publication_authorized=false`. Aucune publication de l'image de ce SHA ni exception n'est autorisée par ce run. Les autres groupes High ne sont pas requalifiés dans ce relevé.
