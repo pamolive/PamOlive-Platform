@@ -564,13 +564,13 @@ jobs:
       COMPARE_ID: ${{ needs['expat4-compare'].outputs.artifact_id }}
       COMPARE_DIGEST: ${{ needs['expat4-compare'].outputs.artifact_digest }}
       COMPARE_NAME: expat4-byte-compare-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-      ZIP_PATH: ${{ runner.temp }}/expat4-byte-compare-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}.zip
     steps:
       - name: Re-fetch and verify the exact comparison ZIP before signing
         shell: bash
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
+          ZIP_PATH: ${{ runner.temp }}/expat4-byte-compare-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}.zip
         run: |
           set -euo pipefail
           umask 077
@@ -610,4 +610,4 @@ jobs:
       - name: Sign comparison ZIP digest as diagnostic provenance only
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ${{ env.ZIP_PATH }}
+          subject-path: ${{ runner.temp }}/expat4-byte-compare-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}.zip

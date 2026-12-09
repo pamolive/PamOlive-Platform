@@ -279,7 +279,7 @@ class ExpatProductTests(unittest.TestCase):
         self.assertIn("row.get('digest') == os.environ['COMPARE_DIGEST']", attestation)
         self.assertIn("sha256sum \"$ZIP_PATH\"", attestation)
         self.assertIn("actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6", attestation)
-        self.assertIn("subject-path: ${{ env.ZIP_PATH }}", attestation)
+        self.assertIn("subject-path: ${{ runner.temp }}/expat4-byte-compare-", attestation)
         for key in ("product_qualified=true", "fixed4_admitted=true",
                     "publication_authorized=true", "VEX"):
             self.assertNotIn(key, attestation)
