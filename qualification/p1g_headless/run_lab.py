@@ -64,6 +64,7 @@ def test_database_name(*, native=False, rdp=False, scim=False, head_ref="", main
             support.CONVERGENCE_REVIEW_BRANCH,
             support.MAIN_GATE_BRANCH,
             support.MANDATE_REVIEW_BRANCH,
+            support.REQUEST_DIAGNOSTIC_BRANCH,
         }
     ):
         return "test_pamolive_p1g_browser_ssh"

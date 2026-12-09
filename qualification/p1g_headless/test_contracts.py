@@ -29,6 +29,59 @@ def environment():
 
 
 class Contracts(unittest.TestCase):
+    def test_request_submission_diagnostic_discards_private_form_content(self):
+        private = "SYNTHETIC_PRIVATE_URL_TOKEN_OR_ERROR"
+        packet = lab.closed_request_submission(
+            "binding_revoke" + private,
+            True,
+            True,
+            True,
+            ["ends_at", "reason", private],
+            True,
+        )
+        self.assertEqual(
+            packet,
+            {
+                "case": "other",
+                "status": None,
+                "form_present": True,
+                "non_field_error": True,
+                "field_errors": ["ends_at", "reason"],
+                "other_field_error": True,
+            },
+        )
+        self.assertNotIn(private, json.dumps(packet))
+        valid = lab.closed_request_submission("binding_revoke", 200, False, False, [], False)
+        self.assertEqual(valid["case"], "binding_revoke")
+        self.assertEqual(valid["status"], 200)
+        self.assertFalse(valid["form_present"])
+
+    def test_request_diagnostic_PR_runs_native_five_case_lab_only_in_same_repository(self):
+        from qualification.p1g_headless import run_lab
+
+        env = environment()
+        env.update(
+            GITHUB_EVENT_NAME="pull_request",
+            GITHUB_REF="refs/pull/148/merge",
+            GITHUB_HEAD_REF=lab.REQUEST_DIAGNOSTIC_BRANCH,
+            P1G_HEAD_REPOSITORY="pamolive/PamOlive-Platform",
+            P1G_NATIVE_DISPOSABLE="1",
+            PAMOLIVE_TEST_DATABASE_NAME="test_pamolive_p1g_browser_ssh",
+        )
+        lab.guard(env, platform="linux", uid=1001)
+        self.assertEqual(
+            run_lab.test_database_name(native=True, head_ref=lab.REQUEST_DIAGNOSTIC_BRANCH),
+            "test_pamolive_p1g_browser_ssh",
+        )
+        self.assertEqual(run_lab.expected_tests(native=True), 5)
+        for change in (
+            {"P1G_HEAD_REPOSITORY": "foreign/fork"},
+            {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser"},
+            {"P1G_NATIVE_DISPOSABLE": "0"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                lab.guard({**env, **change}, platform="linux", uid=1001)
+
     def test_test_error_hint_is_closed_and_never_exports_message(self):
         for raw, expected in (
             (

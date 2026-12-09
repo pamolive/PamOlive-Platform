@@ -26,6 +26,7 @@ SCIM_MOVER_BRANCH = "agent/p1g-browser-scim-mover"
 SCIM_CUTOVER_BRANCH = "agent/p1g-browser-scim-cutover"
 SCIM_DECISION_BRANCH = "agent/p1g-browser-approval-expiry"
 SCIM_EXPIRY_BRANCH = "agent/scim-expiry-inflight-compensation"
+REQUEST_DIAGNOSTIC_BRANCH = "agent/p1g-request-diagnostic"
 SECURE_PREFIX = Path("/usr/lib/pamolive-ci-browser")
 SECURE_TARGET = SECURE_PREFIX / "opt/google/chrome/chrome"
 BOUNDED_SHA = "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a"
@@ -45,6 +46,37 @@ TEST_ERROR_TYPES = frozenset(
         "ValueError",
     }
 )
+
+REQUEST_FIELDS = frozenset(
+    {
+        "identity",
+        "account",
+        "resource",
+        "method",
+        "fulfillment",
+        "reason",
+        "reference",
+        "starts_at",
+        "ends_at",
+    }
+)
+REQUEST_CASES = frozenset(
+    {"operator_stop", "endpoint_disable", "binding_revoke", "lease_expiry", "mandate_revoke"}
+)
+
+
+def closed_request_submission(
+    case, status, form_present, non_field_error, field_errors, other_field_error
+):
+    """Record only bounded public form outcome; discard page text, values and URLs."""
+    return {
+        "case": case if case in REQUEST_CASES else "other",
+        "status": status if type(status) is int and 100 <= status <= 599 else None,
+        "form_present": form_present is True,
+        "non_field_error": non_field_error is True,
+        "field_errors": sorted(REQUEST_FIELDS.intersection(field_errors)),
+        "other_field_error": other_field_error is True,
+    }
 
 
 def closed_test_error_type(traceback_text):
@@ -116,6 +148,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             SCIM_CUTOVER_BRANCH,
             SCIM_DECISION_BRANCH,
             SCIM_EXPIRY_BRANCH,
+            REQUEST_DIAGNOSTIC_BRANCH,
         }
         and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
     )
@@ -198,7 +231,9 @@ def guard(env, *, platform=sys.platform, uid=None):
                 or (
                     event == "pull_request"
                     and env.get("GITHUB_HEAD_REF") in {
-                        SCIM_CUTOVER_BRANCH, CONVERGENCE_REVIEW_BRANCH
+                        SCIM_CUTOVER_BRANCH,
+                        CONVERGENCE_REVIEW_BRANCH,
+                        REQUEST_DIAGNOSTIC_BRANCH,
                     }
                 )
             )
@@ -214,7 +249,9 @@ def guard(env, *, platform=sys.platform, uid=None):
             )
             and not (
                 env.get("GITHUB_HEAD_REF") in {
-                    SCIM_CUTOVER_BRANCH, CONVERGENCE_REVIEW_BRANCH
+                    SCIM_CUTOVER_BRANCH,
+                    CONVERGENCE_REVIEW_BRANCH,
+                    REQUEST_DIAGNOSTIC_BRANCH,
                 }
                 and env.get("P1G_NATIVE_DISPOSABLE") == "1"
             )
