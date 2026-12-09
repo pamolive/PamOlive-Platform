@@ -37,8 +37,8 @@ MODULES = {
 }
 KEYS = {"libexpat.so.1", "libexpatw.so.1", *MODULES}
 PACKAGE_FILES = {
-    "libexpat1": PREFIX + "packages/runtime/libexpat1_2.10.0-1+pamolive4_amd64.deb",
-    "libexpat1-dev": PREFIX + "packages/sdk/libexpat1-dev_2.10.0-1+pamolive4_amd64.deb",
+    "libexpat1": PREFIX + "packages/runtime/libexpat1_2.10.0-1+pamolive5_amd64.deb",
+    "libexpat1-dev": PREFIX + "packages/sdk/libexpat1-dev_2.10.0-1+pamolive5_amd64.deb",
 }
 # Independently compared laboratory package bytes (run 48198204628). These
 # pins are external to SOURCE-REBUILD/3 self-asserted DATA.
@@ -116,7 +116,7 @@ def check_package(raw):
         matches.append(fields)
     gate.require(
         len(matches) == 1
-        and matches[0].get("Version") == "2.10.0-1+pamolive4"
+        and matches[0].get("Version") == "2.10.0-1+pamolive5"
         and matches[0].get("Status") == "install ok installed"
         and matches[0].get("Architecture") == "amd64",
         "expat_dpkg_identity",
@@ -214,6 +214,20 @@ UTF16_BOUNDARY_PROOF = {
     "advisory_admitted": False,
     "product_qualified": False,
 }
+SHORT_READ_PROOF = {
+    "schema": "pamolive.expat-short-read-backport/1",
+    "local_package_version": "2.10.0-1+pamolive5",
+    "upstream_pr": 1542,
+    "upstream_merge_commit": "506dc1424afcfea4837f3b402aa9de0ce44e08b4",
+    "local_patch_sha256": "6c07f77157f69a434d3c80aefb5260343caa9627cd5f9dfd2087124b0b200618",
+    "pre_sha256": "4d2a204c94285b0c459397619acfca5a8f5d690fbd8f419ac45879074e6afebd",
+    "post_sha256": "09c5165725280b1e286527701a16406e493855406f41e957b201c5c906564500",
+    "source_only_receipt": True,
+    "upstream_signature_covers_local_rebase": False,
+    "binary_built": False,
+    "advisory_admitted": False,
+    "product_qualified": False,
+}
 SOURCE_AUDIT_HASHES = {
     "lib/xmlparse.c": "9443794afe78dfab5cccf27e803b30359a55dbf9eaadbd54297522b72356833c",
     "Changes": "b200119004e21b89102f35b551bcdd26a479d0b882c98435e6b53e08ca75dd39",
@@ -229,7 +243,7 @@ PYTHON_CASES = [
 def check_source_rebuild(value):
     # Receipt DATA, never crypto/Root admission. Exact current policy; no V1 fallback.
     gate.require(
-        type(value) is dict and value.get("schema") == "pamolive.expat-source-rebuild/3",
+        type(value) is dict and value.get("schema") == "pamolive.expat-source-rebuild/4",
         "expat_local_rebuild_schema",
     )
     gate.require(
@@ -247,12 +261,17 @@ def check_source_rebuild(value):
         == gate.canonical(UTF16_BOUNDARY_PROOF),
         "expat_utf16_boundary_backport_proof",
     )
+    gate.require(
+        gate.canonical(value.get("short_read_backport"))
+        == gate.canonical(SHORT_READ_PROOF),
+        "expat_short_read_backport_proof",
+    )
     rows = value.get("packages")
     gate.require(
         type(rows) is list
         and len(rows) == 2
         and {r.get("package") for r in rows} == {"libexpat1", "libexpat1-dev"}
-        and all(r.get("version") == "2.10.0-1+pamolive4" for r in rows),
+        and all(r.get("version") == "2.10.0-1+pamolive5" for r in rows),
         "expat_local_rebuild_packages",
     )
     gate.require(value.get("fixed4_admitted") is False, "expat_local_rebuild_authority")
@@ -299,15 +318,17 @@ def check_embedded_receipts(source_audit, sanitizer, qualification, source_rebui
         "local_backports": LOCAL_BACKPORT_PROOF,
         "new_advisory_backports": NEW_ADVISORY_PROOF,
         "utf16_boundary_backport": UTF16_BOUNDARY_PROOF,
+        "short_read_backport": SHORT_READ_PROOF,
         "equal_source_hashes": SOURCE_AUDIT_HASHES,
         "overflow_checks": "source only; no huge trigger executed",
         "crypto_or_runtime_proved": False,
     }), "expat_source_audit_receipt")
     gate.require(gate.canonical(sanitizer) == gate.canonical({
-        "schema": "pamolive.expat-sanitizer/3",
+        "schema": "pamolive.expat-sanitizer/4",
         "local_backports": LOCAL_BACKPORT_PROOF,
         "new_advisory_backports": NEW_ADVISORY_PROOF,
         "utf16_boundary_backport": UTF16_BOUNDARY_PROOF,
+        "short_read_backport": SHORT_READ_PROOF,
         "test_only_source_delta": "two actual-local size_t static assertions",
         "UBSan": True,
         "full_huge_attribute_trigger_executed": False,
@@ -339,6 +360,9 @@ def check_embedded_receipts(source_audit, sanitizer, qualification, source_rebui
                  source_rebuild.get("utf16_boundary_backport") ==
                  source_audit["utf16_boundary_backport"] ==
                  sanitizer["utf16_boundary_backport"] and
+                 source_rebuild.get("short_read_backport") ==
+                 source_audit["short_read_backport"] ==
+                 sanitizer["short_read_backport"] and
                  source_rebuild.get("tests") == ["build/check", "buildw/tests/check"] and
                  source_rebuild.get("full_CXX_suite_claimed") is False and
                  source_rebuild.get("local_build_attestation") is False,
@@ -375,7 +399,7 @@ def check_reviewed_rebuild(active, source_rebuild, status):
     gate.require(
         len(expat_packages) == 1
         and expat_packages[0]["Package"] == "libexpat1"
-        and expat_packages[0].get("Source") in ("expat", "expat (2.10.0-1+pamolive4)"),
+        and expat_packages[0].get("Source") in ("expat", "expat (2.10.0-1+pamolive5)"),
         "expat_reviewed_dpkg_source",
     )
 
@@ -466,7 +490,7 @@ def examine(archive, expected_image_id, *, reviewed_rebuild=False):
         runtime = data[PATHS[5]]
         gate.require(
             runtime.get("schema") == "pamolive.expat-runtime/2"
-            and runtime["package_version"] == "2.10.0-1+pamolive4"
+            and runtime["package_version"] == "2.10.0-1+pamolive5"
             and runtime["fixed4_admitted"] is False,
             "expat_runtime_receipt",
         )

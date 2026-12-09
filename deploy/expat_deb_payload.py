@@ -14,7 +14,7 @@ from pathlib import PurePosixPath
 
 from deploy.qualify_image_scan import BoundedTarInfo
 
-VERSION = "2.10.0-1+pamolive4"
+VERSION = "2.10.0-1+pamolive5"
 ARCH = "amd64"
 MAX_DEB = 1024**2
 MAX_CONTROL_TAR = 256 * 1024

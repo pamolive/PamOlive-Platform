@@ -66,8 +66,8 @@ class IndependentComparisonTests(unittest.TestCase):
 
     def setUp(self):
         self.bodies = {
-            "libexpat1_2.10.0-1+pamolive4_amd64.deb": b"runtime-synthetic",
-            "libexpat1-dev_2.10.0-1+pamolive4_amd64.deb": b"sdk-synthetic",
+            "libexpat1_2.10.0-1+pamolive5_amd64.deb": b"runtime-synthetic",
+            "libexpat1-dev_2.10.0-1+pamolive5_amd64.deb": b"sdk-synthetic",
         }
         self.pin_patch = mock.patch.object(pkg, "PINS", {
             name: (len(body), pkg.digest(body)) for name, body in self.bodies.items()

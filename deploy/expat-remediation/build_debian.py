@@ -13,8 +13,9 @@ from authenticate import main as authenticate
 from common import ENV, command, material, need, read, record, sha, write_new
 from negative_guard_tests import check_negative_guards
 from new_advisory_candidate import apply_backports as apply_new_backports
+from short_read_candidate import LOCAL_VERSION
+from short_read_candidate import apply_backport as apply_short_read_backport
 from source_audit import apply_backports
-from utf16_boundary_candidate import LOCAL_VERSION
 from utf16_boundary_candidate import apply_backport as apply_utf16_backport
 from wide_test_port import apply_wide_port, check_helpers, package_pins, suite_counts
 
@@ -203,11 +204,14 @@ def main(materials, output, *, pre_mounted=False):
     utf16_backport = apply_utf16_backport(
         source, output / "UTF16-BOUNDARY-BACKPORT.json", debian=True
     )
+    short_read_backport = apply_short_read_backport(
+        source, output / "SHORT-READ-BACKPORT.json", debian=True
+    )
     changelog = source / "debian/changelog"
     old = read(changelog, 1024**2)
     prefix = (
         f"expat ({VERSION}) trixie; urgency=high\n\n"
-        "  * Local reconstruction of authenticated 2.10.0 plus six explicit "
+        "  * Local reconstruction of authenticated 2.10.0 plus seven explicit "
         "security backports.\n\n"
         " -- PamOlive Build <build@example.invalid>  Sun, 06 Dec 2026 00:00:00 +0000\n\n"
     ).encode()
@@ -248,10 +252,11 @@ def main(materials, output, *, pre_mounted=False):
     record(
         output / "SOURCE-REBUILD.json",
         {
-            "schema": "pamolive.expat-source-rebuild/3",
+            "schema": "pamolive.expat-source-rebuild/4",
             "local_backports": backports,
             "new_advisory_backports": new_backports,
             "utf16_boundary_backport": utf16_backport,
+            "short_read_backport": short_read_backport,
             "packages": published,
             "tests": ["build/check", "buildw/tests/check"],
             "upstream_C_counts": counts,

@@ -15,7 +15,7 @@ import sys
 import tarfile
 from pathlib import Path, PurePosixPath
 
-VERSION = "2.10.0-1+pamolive4"
+VERSION = "2.10.0-1+pamolive5"
 ARCH = "amd64"
 # Candidate bytes observed in the first isolated build, run 48197086244.
 # Independent rebuild and exact-image qualification remain mandatory.

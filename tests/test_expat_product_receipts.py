@@ -13,9 +13,9 @@ REVISION = "a" * 40
 ARCHIVE = "b" * 64
 IMAGE_ID = "sha256:" + "c" * 64
 PACKAGES = [
-    {"name": "libexpat1_2.10.0-1+pamolive4_amd64.deb", "version": target.VERSION,
+    {"name": "libexpat1_2.10.0-1+pamolive5_amd64.deb", "version": target.VERSION,
      "architecture": "amd64", "bytes": 123, "sha256": "1" * 64},
-    {"name": "libexpat1-dev_2.10.0-1+pamolive4_amd64.deb", "version": target.VERSION,
+    {"name": "libexpat1-dev_2.10.0-1+pamolive5_amd64.deb", "version": target.VERSION,
      "architecture": "amd64", "bytes": 456, "sha256": "2" * 64},
 ]
 

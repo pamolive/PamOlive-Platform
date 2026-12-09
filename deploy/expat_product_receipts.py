@@ -12,7 +12,7 @@ import re
 import stat
 from pathlib import Path
 
-VERSION = "2.10.0-1+pamolive4"
+VERSION = "2.10.0-1+pamolive5"
 PACKAGE_PATHS = {
     "libexpat1": "/usr/share/pamolive/expat4/packages/runtime/",
     "libexpat1-dev": "/usr/share/pamolive/expat4/packages/sdk/",

@@ -1,7 +1,8 @@
 # CVE-2026-139881 — lecture courte de l'entropie Expat
 
-Statut : reproduction et correctif source préparés en laboratoire ; **aucune
-intégration dans le paquet produit, admission CVE ou autorisation de publication**.
+Statut : reproduction native confirmée et backport intégré au candidat
+`pamolive5` ; **nouveaux binaires non encore qualifiés, aucune admission CVE
+ni autorisation de publication**.
 
 ## Constat
 
@@ -37,8 +38,9 @@ vérifient que le correctif conserve les comportements existants.
 Le workflow `expat-139881-short-read.yml` télécharge uniquement l'archive
 publique épinglée, vérifie taille et SHA-256, extrait deux fichiers exacts,
 construit l'oracle dans un runner Linux jetable et conserve les marqueurs
-bornés. Sa réussite native reste à observer ; les contrôles locaux ont
-seulement vérifié l'application exacte du patch et les empreintes des arbres.
+bornés. Le [run 48245739700](https://github.com/pamolive/PamOlive-Platform/actions/runs/48245739700)
+réussit : `SHORT_READ_VULNERABLE` avant le patch et `SHORT_READ_FIXED` après.
+Cette preuve porte sur le code isolé, sans qualification d'une image produit.
 
 ## Frontière du correctif
 
@@ -50,10 +52,14 @@ postimage SHA-256 :
 patch local SHA-256 :
 `6c07f77157f69a434d3c80aefb5260343caa9627cd5f9dfd2087124b0b200618`.
 Le transformateur refuse toute préimage, empreinte de patch ou postimage
-divergente. Cette étape source ne modifie pas encore `pamolive4`.
+divergente. Le candidat `pamolive5` applique désormais ce patch dans la
+reconstruction Debian et dans le build UBSan, avec reçus distincts. Les
+empreintes des nouveaux paquets restent à observer et à épingler après deux
+reconstructions indépendantes ; les anciennes empreintes ne sont pas admises
+pour `pamolive5`.
 
-Avant toute admission : intégrer un nouveau paquet distinct, exécuter les
-tests natifs Expat et Python, vérifier les octets du paquet et des quatre ELF
+Avant toute admission : exécuter les tests natifs Expat et Python, vérifier les
+octets du paquet et des quatre ELF
 actifs dans l'image exacte, relancer les régressions et le scan, puis soumettre
 la disposition de la CVE à une revue de sécurité indépendante. Le gate de
 publication reste fermé.

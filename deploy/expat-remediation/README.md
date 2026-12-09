@@ -94,6 +94,18 @@ source-to-binary causality, qualify a product image, close the image scan, or
 authorize a vulnerability exception. Exact product-image validation remains
 required before this package can be admitted to a release.
 
+## Short-read entropy backport candidate
+
+The next local package version is `2.10.0-1+pamolive5`. It preserves the six
+earlier patches and applies the pinned upstream PR #1542 delta for
+CVE-2026-139881 to `expat/lib/random_dev_urandom.c`. The source audit,
+Debian rebuild, sanitizer build, runtime version guard and product receipt
+reader require the seventh backport. The Linux native oracle reproduced the
+short-read failure and verified the corrected loop in run `48245739700`.
+The new package bytes and active ELF hashes remain unreviewed. Until two
+independent native rebuilds, exact-image tests and the image scan pass, the
+package is a candidate only and the release gate remains closed.
+
 ## Main-revision diagnostic
 
 The Expat4 qualification workflow runs automatically only on its dedicated
