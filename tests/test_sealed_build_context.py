@@ -6,13 +6,15 @@ import io
 import json
 import os
 import stat
+import tarfile
 from contextlib import ExitStack, contextmanager
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
 from deploy import build_context as gate
+from deploy import expat_sealed_context as expat_gate
 
 FOREIGN_PROBE_DOCKERFILE = b"FROM scratch\nCOPY . /foreign\n"
 
@@ -233,6 +235,31 @@ class SealedContextTests(TestCase):
             *args, source_path="/sealed/manifest.json", probe_path="/sealed/probe.json", **kwargs
         )
 
+    def add_expat_dockerfile(self):
+        name = "deploy/expat-remediation/Dockerfile.lab"
+        body = b"FROM scratch AS expat-prepared\n"
+        self.files.append((name, body, 0o644))
+        self.fs = MemoryFS(self.files)
+        self.written = {
+            path: gate.identity(self.fs.value(self.fs.nodes["/ctx/" + path]))
+            for path, _, _ in self.files
+        }
+        self.report["files"][name] = hashlib.sha256(body).hexdigest()
+
+    @staticmethod
+    def expat_ci_env(role):
+        return {
+            "GITHUB_REPOSITORY": "pamolive/PamOlive-Platform",
+            "GITHUB_SHA": "a" * 40,
+            "GITHUB_REF": "refs/heads/agent/expat-sealed-context",
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_JOB": "expat4-linux" if role == "primary" else "expat4-independent",
+            "GITHUB_RUN_ID": "42",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "RUNNER_TEMP": "/runner",
+            "EVIDENCE": "/runner/expat4-42-1",
+        }
+
     def probe_run(self, argv, *, check):
         assert not check and argv[:3] == ["docker", "build", "--file"]
         source = argv[-1]
@@ -330,6 +357,219 @@ class SealedContextTests(TestCase):
                 hashlib.sha256(gate.canonical({**self.report, "recipe_bound": False})).hexdigest(),
             )
             self.assertTrue(all(path.startswith("/sealed/") for path in self.fs.reads))
+
+    def test_expat_targets_feed_the_same_verified_descriptor_to_closed_docker_commands(self):
+        self.add_expat_dockerfile()
+        self.fs.add("/runner", None, 0o700)
+        self.fs.add("/runner/expat4-42-1", None, 0o700)
+        with self.fs.install(), patch.object(expat_gate, "Path", MemoryPath):
+            self.seal()
+            original = self.fs.nodes["/sealed/context.tar"]
+            mutable_dockerfile = self.fs.nodes["/ctx/" + expat_gate.DOCKERFILE]
+            mutable_dockerfile["data"] = b"FROM attacker-controlled AS expat-prepared\n"
+            self.fs.changed(mutable_dockerfile)
+            reads_before_build = len(self.fs.reads)
+            calls = []
+
+            def run(argv, *, stdin, check):
+                self.assertFalse(check)
+                self.assertIs(self.fs.fds[stdin.fileno()][1], original)
+                self.assertEqual(stdin.read(), original["data"])
+                calls.append(argv)
+                return SimpleNamespace(returncode=0)
+
+            with patch.dict(os.environ, self.expat_ci_env("primary")):
+                with patch.object(expat_gate.subprocess, "run", run):
+                    for target in expat_gate.TARGETS:
+                        self.assertEqual(
+                            expat_gate.consume(
+                                "/sealed/context.tar",
+                                "/sealed/receipt.json",
+                                "/sealed/manifest.json",
+                                "/sealed/probe.json",
+                                "a" * 40,
+                                target,
+                                "primary",
+                            ),
+                            0,
+                        )
+            self.assertEqual(len(calls), 3)
+            self.assertFalse(
+                any(path.startswith("/ctx/") for path in self.fs.reads[reads_before_build:])
+            )
+            for target, argv in zip(expat_gate.TARGETS, calls, strict=True):
+                self.assertEqual(argv[-3:], ["--file", expat_gate.DOCKERFILE, "-"])
+                self.assertEqual(argv[argv.index("--target") + 1], target)
+                self.assertEqual(argv[:3], ["docker", "buildx", "build"])
+                self.assertNotIn("/ctx", argv)
+            self.assertIn("--no-cache", calls[0])
+            self.assertNotIn("--no-cache", calls[1])
+            self.assertNotIn("--no-cache", calls[2])
+            self.assertIn("--load", calls[0])
+            self.assertIn("--load", calls[1])
+            self.assertNotIn("--load", calls[2])
+            self.assertEqual(
+                calls[2][calls[2].index("--output") + 1],
+                "type=tar,dest=/runner/expat4-42-1/native-evidence.tar",
+            )
+
+    def test_expat_refuses_wrong_job_or_changed_archive_before_docker(self):
+        self.add_expat_dockerfile()
+        with self.fs.install(), patch.object(expat_gate, "Path", MemoryPath):
+            self.seal()
+            with patch.dict(os.environ, self.expat_ci_env("independent")):
+                with patch.object(expat_gate.subprocess, "run") as run:
+                    for target in ("expat-patched-base", "expat-qualification-evidence"):
+                        with self.subTest(target=target), self.assertRaises(ValueError):
+                            expat_gate.consume(
+                                "/sealed/context.tar",
+                                "/sealed/receipt.json",
+                                "/sealed/manifest.json",
+                                "/sealed/probe.json",
+                                "a" * 40,
+                                target,
+                                "independent",
+                            )
+                    with patch.dict(os.environ, {"GITHUB_JOB": "foreign"}):
+                        with self.assertRaises(ValueError):
+                            expat_gate.consume(
+                                "/sealed/context.tar",
+                                "/sealed/receipt.json",
+                                "/sealed/manifest.json",
+                                "/sealed/probe.json",
+                                "a" * 40,
+                                "expat-prepared",
+                                "independent",
+                            )
+                    with patch.dict(os.environ, {"GITHUB_REF": "refs/heads/main"}):
+                        with self.assertRaises(ValueError):
+                            expat_gate.consume(
+                                "/sealed/context.tar",
+                                "/sealed/receipt.json",
+                                "/sealed/manifest.json",
+                                "/sealed/probe.json",
+                                "a" * 40,
+                                "expat-prepared",
+                                "independent",
+                            )
+                    with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request"}):
+                        with self.assertRaises(ValueError):
+                            expat_gate.consume(
+                                "/sealed/context.tar",
+                                "/sealed/receipt.json",
+                                "/sealed/manifest.json",
+                                "/sealed/probe.json",
+                                "a" * 40,
+                                "expat-prepared",
+                                "independent",
+                            )
+                    self.fs.nodes["/sealed/context.tar"]["data"] += b"changed"
+                    self.fs.changed(self.fs.nodes["/sealed/context.tar"])
+                    with self.assertRaises(ValueError):
+                        expat_gate.consume(
+                            "/sealed/context.tar",
+                            "/sealed/receipt.json",
+                            "/sealed/manifest.json",
+                            "/sealed/probe.json",
+                            "a" * 40,
+                            "expat-prepared",
+                            "independent",
+                        )
+                    run.assert_not_called()
+
+    def test_expat_main_redacts_corrupt_tar_error(self):
+        argv = [
+            "expat_sealed_context.py", "--sealed-archive", "/sealed/context.tar",
+            "--sealed-receipt", "/sealed/receipt.json",
+            "--source-manifest", "/sealed/manifest.json",
+            "--probe-receipt", "/sealed/probe.json",
+            "--revision", "a" * 40, "--target", "expat-prepared",
+            "--role", "primary",
+        ]
+        for error in (tarfile.ReadError("private-path"), RecursionError("private-path")):
+            with self.subTest(error=type(error).__name__):
+                with (
+                    patch("sys.argv", argv),
+                    patch.object(expat_gate, "consume", side_effect=error),
+                    patch("builtins.print") as output,
+                ):
+                    self.assertEqual(expat_gate.main(), 1)
+                    self.assertNotIn("private-path", str(output.call_args))
+                    self.assertIn("expat_sealed_context_refused", str(output.call_args))
+
+    def test_expat_workflow_never_pulls_a_missing_prepared_image(self):
+        workflow = (
+            Path(__file__).resolve().parents[1] / ".github/workflows/expat4-linux-qualification.yml"
+        ).read_text()
+        self.assertEqual(workflow.count("docker run --pull never"), 2)
+        self.assertEqual(workflow.count('--entrypoint /bin/sh "$PREPARED_IMAGE_ID"'), 2)
+
+    def test_expat_independent_prepared_image_has_a_distinct_closed_tag(self):
+        self.add_expat_dockerfile()
+        with self.fs.install(), patch.object(expat_gate, "Path", MemoryPath):
+            self.seal()
+            with patch.dict(os.environ, self.expat_ci_env("independent")):
+                with patch.object(
+                    expat_gate.subprocess, "run", return_value=SimpleNamespace(returncode=0)
+                ) as run:
+                    self.assertEqual(
+                        expat_gate.consume(
+                            "/sealed/context.tar",
+                            "/sealed/receipt.json",
+                            "/sealed/manifest.json",
+                            "/sealed/probe.json",
+                            "a" * 40,
+                            "expat-prepared",
+                            "independent",
+                        ),
+                        0,
+                    )
+            argv = run.call_args.args[0]
+            self.assertEqual(
+                argv[argv.index("--tag") + 1],
+                "pamolive-expat4-independent:" + "a" * 40 + "-42-1",
+            )
+            self.assertIn("--no-cache", argv)
+
+    def test_expat_evidence_refuses_an_existing_output_before_docker(self):
+        self.add_expat_dockerfile()
+        self.fs.add("/runner", None, 0o700)
+        self.fs.add("/runner/expat4-42-1", None, 0o700)
+        self.fs.add("/runner/expat4-42-1/native-evidence.tar", b"old", 0o600)
+        with self.fs.install(), patch.object(expat_gate, "Path", MemoryPath):
+            self.seal()
+            with patch.dict(os.environ, self.expat_ci_env("primary")):
+                with patch.object(expat_gate.subprocess, "run") as run:
+                    with self.assertRaisesRegex(ValueError, "expat_evidence_exists"):
+                        expat_gate.consume(
+                            "/sealed/context.tar",
+                            "/sealed/receipt.json",
+                            "/sealed/manifest.json",
+                            "/sealed/probe.json",
+                            "a" * 40,
+                            "expat-qualification-evidence",
+                            "primary",
+                        )
+                    run.assert_not_called()
+
+    def test_expat_refuses_a_missing_parity_probe_before_docker(self):
+        self.add_expat_dockerfile()
+        with self.fs.install(), patch.object(expat_gate, "Path", MemoryPath):
+            self.seal()
+            self.fs.nodes.pop("/sealed/probe.json")
+            with patch.dict(os.environ, self.expat_ci_env("primary")):
+                with patch.object(expat_gate.subprocess, "run") as run:
+                    with self.assertRaises((ValueError, FileNotFoundError)):
+                        expat_gate.consume(
+                            "/sealed/context.tar",
+                            "/sealed/receipt.json",
+                            "/sealed/manifest.json",
+                            "/sealed/probe.json",
+                            "a" * 40,
+                            "expat-prepared",
+                            "primary",
+                        )
+                    run.assert_not_called()
 
     def test_unknown_secret_addition_refuses_before_open_or_read(self):
         self.fs.add("/ctx/config/private.pem", b"PRIVATE-CANARY-NEVER-READ", 0o644)
