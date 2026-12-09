@@ -8,7 +8,23 @@ est intitulé « Two local Expat 2.10.0 security backports » et
 `adr-035-secure-ci-browser-prefix.md` « Préfixe isolé pour le navigateur du
 laboratoire CI ».
 
-## Contexte et frontière de preuve
+## État de mise en œuvre au 9 décembre 2026
+
+Le candidat intégré sur `main` est désormais `2.10.0-1+pamolive4` avec six
+backports locaux épinglés. Le
+[run indépendant du main exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48214262539)
+et le [run produit du même commit](https://github.com/pamolive/PamOlive-Platform/actions/runs/48214248067)
+ont des tailles et empreintes identiques pour les deux `.deb` embarqués.
+Le scan produit refuse toujours 29 groupes High. Ces reçus restent
+diagnostiques : ils ne démontrent pas à eux seuls la causalité source vers
+binaire, n'admettent aucun CVE et n'autorisent aucune publication.
+
+Les sections suivantes conservent le contexte de la PR #111 et la décision
+d'architecture initiale. Les mentions de cinq patchs, de `pamolive3` et des
+travaux « ultérieurs » sont historiques ; elles ne décrivent pas l'état du
+candidat `pamolive4`.
+
+## Contexte historique et frontière de preuve
 
 Le candidat PR #111 reconstruit Expat `2.10.0-1+pamolive3`. Le script
 `build_debian.py` authentifie les matériaux, applique cinq patchs locaux épinglés,

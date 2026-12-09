@@ -1,5 +1,19 @@
 # État de reprise — 9 décembre 2026
 
+## Main exact après la PR #135
+
+- `main` est à `a6da54ae856a988f613d949f2958a8ba8cbf7ebe`. La [PR #135](https://github.com/pamolive/PamOlive-Platform/pull/135) a ajouté un diagnostic Expat manuel sur `main`, fusionné sans force-push. Elle ne modifie ni l'admission des correctifs, ni le seuil du scan, ni la publication.
+- Le [run Expat manuel #48214262539](https://github.com/pamolive/PamOlive-Platform/actions/runs/48214262539) a passé ses trois jobs au SHA exact de `main`. Les deux constructions produisent des `.deb` identiques octet pour octet : `libexpat1` (`12cc153f2bc8430bccfb0d5228e7336e18582826d2de069cae61852cccc70be1`, 131 972 octets) et `libexpat1-dev` (`e110d2f9c944968cb8dfd9983b49e4ef7767980828ed59ff1da99f9b54cc7d6e`, 190 208 octets). Le reçu conserve `source_to_binary_proved=false`, `product_qualified=false`, `fixed4_admitted=false` et `publication_authorized=false`.
+- La [CI Platform #48214248067](https://github.com/pamolive/PamOlive-Platform/actions/runs/48214248067) du même commit a passé sécurité, contrats source, bibliothèques installées et navigateur synthétique. PostgreSQL : **1 903 tests, zéro échec, 42 ignorés** ; annuaire : **145 tests réussis**. Le navigateur a exécuté un parcours synthétique sans échec, erreur ni skip. Construction, transports SSH/RDP synthétiques, HA avec partition, migration et retour arrière historiques, SBOM et installation Compose ont franchi leurs étapes.
+- Le job final est **rouge au scan de l'image exacte** : 29 groupes High bloquants, 73 correspondances High OS, aucune correspondance compilée. Le rapport produit lie l'image `sha256:b4a2e724b918b1549c10c8b11369e3a2b9c83897b84f0008218c8f6371f11b81` à l'archive SHA-256 `e66852549dca11cedb63f964670ddb95cfd5ed769559914d980b027c4efe2bc9`. Les deux paquets Expat embarqués ont les mêmes tailles et empreintes que le reçu indépendant de ce SHA ; cette cohérence ne prouve pas à elle seule une causalité source vers binaire et n'autorise aucune exception. L'image n'est ni qualifiée ni publiée.
+- La PR historique #104 reste ouverte et conflictuelle ; les autres brouillons ne sont pas intégrés en bloc. Aucun NAS, système réel ou compte privilégié réel n'a été contacté pendant cette reprise.
+
+**Prochaine action :** consolider une liaison vérifiable des reçus Expat aux artefacts exacts, puis résoudre les alertes bloquantes selon la procédure de sécurité autorisée. Garder la publication Docker suspendue.
+
+---
+
+## Journal précédent — intégration et qualification
+
 ## Intégration dans main et qualification exacte
 
 - `main` est à `422f256f94a4eaf83a834c0ff3eb91c200293128`. La [PR #131](https://github.com/pamolive/PamOlive-Platform/pull/131) a intégré le backport Expat UTF-16 comme merge `2e78aab2f46e10a8d1dc17d1f545c582a2f022f5`. La [PR #132](https://github.com/pamolive/PamOlive-Platform/pull/132) a corrigé le pin du diagnostic ADR021, révélé par la première CI, comme merge `422f256`. Aucune réécriture ni force-push n'a été utilisé. Neuf PR historiques restent ouvertes en brouillon et demandent une réconciliation distincte avant toute intégration.
