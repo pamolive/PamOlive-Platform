@@ -237,15 +237,20 @@ class IndependentComparisonTests(unittest.TestCase):
 
     def test_short_read_branch_is_scoped_and_still_diagnostic_only(self):
         a, b = self.fixture()
-        ref = "refs/heads/agent/expat-139881-backport"
-        for rows in (a, b):
-            receipt = json.loads(rows["run.json"])
-            receipt["GITHUB_REF"] = ref
-            rows["run.json"] = json.dumps(receipt).encode()
-        result = self.compare_rows(a, b, expected_ref=ref)
-        self.assertTrue(result["byte_equal"])
-        self.assertFalse(result["product_qualified"])
-        self.assertFalse(result["publication_authorized"])
+        for ref in (
+            "refs/heads/agent/expat-139881-backport",
+            "refs/heads/agent/expat-sealed-context",
+        ):
+            with self.subTest(ref=ref):
+                first, second = dict(a), dict(b)
+                for rows in (first, second):
+                    receipt = json.loads(rows["run.json"])
+                    receipt["GITHUB_REF"] = ref
+                    rows["run.json"] = json.dumps(receipt).encode()
+                result = self.compare_rows(first, second, expected_ref=ref)
+                self.assertTrue(result["byte_equal"])
+                self.assertFalse(result["product_qualified"])
+                self.assertFalse(result["publication_authorized"])
 
     def test_manual_main_run_is_diagnostic_and_ref_event_cannot_be_swapped(self):
         a, b = self.fixture()
