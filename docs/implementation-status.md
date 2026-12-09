@@ -1,5 +1,29 @@
 # État réel de l’implémentation
 
+## Relevé du 9 décembre 2026, 19:20 UTC
+
+`main` est à `eff3b0c` après #149–#153. #153 réconcilie le pin courant de `config/settings.py` avec la correction HA sans retoucher la preuve historique. Son contrôle source P1G passe dans la CI exacte du nouveau `main` ; les parcours navigateur et PostgreSQL y sont encore actifs. Le scan image conserve sa porte de publication et les derniers candidats terminés restent bloqués. La cause du cas P1G `BindingRevoke` intermittent n'est pas démontrée malgré le diagnostic fermé intégré par #151.
+
+## Relevé du 9 décembre 2026, 19:06 UTC
+
+`main` est à `206aa07` après les fusions #149–#152. La correction HA a réussi sur sa branche deux validations PostgreSQL/P0 et partition complète ; sa CI exacte sur `main` est encore en cours. L'attestation Expat signée des deux `.deb` est vérifiée sur le SHA `5ec5359` mais demeure diagnostique. Le diagnostic P1G de #151 est intégré ; le cas intermittent `BindingRevoke` reste sans cause racine démontrée. Le scan d'image refuse 30 groupes High sur les derniers candidats ; aucune image n'est publiée.
+
+## Relevé du 9 décembre 2026, 18:48 UTC
+
+`main` est à `5b576c6` après intégration du durcissement de publication (#149), de la correction d'import de l'attestation Expat (#150) et du diagnostic fermé de demande P1G (#151). Le [run Expat exact sur `5ec5359`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi ses quatre jobs. Les cinq cas SSH natifs de #151 ont réussi, mais la cause de l'échec intermittent initial n'est pas établie. La candidate HA #152 doit encore réussir PostgreSQL, P0 et partition sur son dernier SHA. La CI Platform du nouveau `main` reste en cours et aucune image n'est qualifiée.
+
+## Relevé du 9 décembre 2026, 17:54 UTC
+
+Le `main` `1c4699c` possède le job d'attestation diagnostique Expat, mais son premier run exact a échoué avant signature à cause d'un import Python en mode isolé. La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) corrige ce démarrage et attend sa CI. La [PR #151](https://github.com/pamolive/PamOlive-Platform/pull/151) prépare le diagnostic du cinquième cas navigateur SSH en CI Linux/PostgreSQL ; elle ne corrige pas encore le parcours produit. La CI Platform de `main` est toujours en cours. Aucun nouveau résultat ne qualifie une image ou un déploiement.
+
+## Relevé du 9 décembre 2026, 17:45 UTC
+
+`main` est à `1c4699c2a09dc7e0c4ea6c78ee9685e7ef22e77e` après intégration du job d'attestation diagnostique des deux `.deb` Expat. Son exécution réelle sur ce SHA est en cours. Le précédent run exact a passé les suites PostgreSQL/P0 et annuaire mais échoué sur un cas navigateur SSH et sur l'écriture du nœud B pendant la partition de la base du nœud A. Ces échecs n'ont pas encore de correction validée ; le scan produit n'a pas été atteint. Voir l'[état de reprise](audit/execution-state.md) ; les relevés ci-dessous sont historiques.
+
+## Relevé du 9 décembre 2026, 17:20 UTC
+
+`main` est à `4beb2faba6a9771f6dbf4f6659ebaa161c494961`. Les PR #145 et #146 ajoutent respectivement un diagnostic HA PostgreSQL borné et un contexte Docker scellé pour la qualification Expat ; elles ne changent pas les contrats IAM/IGA/PAM du produit ni l'autorité du scan. La [CI exacte du nouveau main](https://github.com/pamolive/PamOlive-Platform/actions/runs/48358992265) est en cours. Le dernier `main` terminé a passé les contrôles applicatifs puis échoué au scan d'image. Aucun résultat de cette image précédente ne qualifie le nouveau SHA. Les relevés ci-dessous sont historiques ; voir l'[état de reprise](audit/execution-state.md).
+
 ## Actualisation — 9 décembre 2026
 
 Le dernier commit de code de `main` est `422f256` ; la mise à jour documentaire #133 porte sa tête à `0876143`. Les PR #131 et #132 ont intégré le backport Expat UTF-16 et corrigé le pin du diagnostic ADR021. Le [run Platform du code exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) a passé 1 903 tests PostgreSQL/P0 (42 ignorés), les parcours navigateur synthétiques, les migrations, HA, restauration et Compose. Son scan d'image reste rouge avec 29 groupes High. Ces preuves ne qualifient ni publication Docker, ni installation NAS, ni compatibilité avec un fournisseur réel. Le journal [execution-state](audit/execution-state.md) conserve les limites exactes.

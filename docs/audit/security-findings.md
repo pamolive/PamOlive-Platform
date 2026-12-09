@@ -1,5 +1,29 @@
 # Constats de sécurité — état et relevés historiques
 
+## Relevé du 9 décembre 2026, 19:20 UTC
+
+Le [run `main` `206aa07` #48381867062](https://github.com/pamolive/PamOlive-Platform/actions/runs/48381867062) a refusé le manifeste source P1G après modification de `config/settings.py` par #152. La [PR #153](https://github.com/pamolive/PamOlive-Platform/pull/153) actualise uniquement l'empreinte courante et la décision `is_secret:false` de ce condensat public ; la capture OS historique garde son ancienne empreinte. Les deux scans de secrets de la PR ont réussi et la CI du nouveau `main` `eff3b0c` a passé le premier contrôle P1G. Sa validation fonctionnelle est en cours et son scan d'image suivra ; aucune publication n'est autorisée.
+
+## Relevé du 9 décembre 2026, 19:06 UTC
+
+La [PR #152](https://github.com/pamolive/PamOlive-Platform/pull/152) a passé deux fois le scénario HA complet à deux nœuds/partition et ses tests PostgreSQL dédiés ; elle est fusionnée dans `main` à `206aa07`, dont la CI exacte reste en cours. Le délai serveur de 3 secondes s'applique seulement au mode HA explicite ; les déploiements devront garantir une configuration homogène et revoir les transactions légitimes inactives. Les attestations des deux paquets Expat du [run #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) ont été vérifiées indépendamment, sans autorité d'exception ou de publication. Le scan image continue de refuser **30 groupes High bloquants** ; aucun artefact n'est publié.
+
+## Relevé du 9 décembre 2026, 18:48 UTC
+
+La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) corrige l'import des scripts Expat sous `-I -S -B`, sans supprimer l'isolation. Le [run exact #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) a réussi les quatre jobs, dont la signature et la vérification internes des deux sujets `.deb`. Ce reçu atteste l'observation d'octets par le workflow ; il ne prouve ni causalité source vers binaire ni qualification de l'image. Le scan de l'image du `main` exact précédent `1c4699c` garde **30 groupes High bloquants** et aucune publication. La candidate HA [#152](https://github.com/pamolive/PamOlive-Platform/pull/152) reste en CI PostgreSQL ; son contrôle des secrets est vert après correction de seules métadonnées de lignes revues.
+
+## Relevé du 9 décembre 2026, 17:54 UTC
+
+Le [run Expat exact #48364833505](https://github.com/pamolive/PamOlive-Platform/actions/runs/48364833505) a réussi les trois jobs de construction/comparaison, puis échoué avant toute signature des sujets `.deb` : `ModuleNotFoundError` sous `python3 -I -S -B`. La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) garde ce mode isolé et ajoute un chemin d'import limité au répertoire des scripts suivis ; 21 tests ciblés et Ruff passent localement, un test de permissions Linux est ignoré sur Windows, et la CI de PR reste à terminer. Ni ce diagnostic ni son correctif n'accordent d'exception de scan ou d'autorité de qualification produit.
+
+## Relevé du 9 décembre 2026, 17:45 UTC
+
+`main` est à `1c4699c2a09dc7e0c4ea6c78ee9685e7ef22e77e`. Le run exact précédent `4beb2fa` a échoué sur le navigateur SSH synthétique et sur la partition de base HA, avant le scan de l'image. Le diagnostic HA a observé deux transactions PostgreSQL inactives bloquant deux requêtes par verrou `transactionid` pendant le timeout de 15,016 s du nœud B. L'origine des transactions et la cause de la demande d'accès absente en P1G restent à établir. La nouvelle attestation Expat de #148 ne porte que sur les deux `.deb` observés ; elle ne qualifie ni l'image, ni une exception, ni une publication. Le [run Expat manuel exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48364833505) est en cours. Les relevés ci-dessous sont historiques.
+
+## Relevé du 9 décembre 2026, 17:20 UTC
+
+`main` est à `4beb2faba6a9771f6dbf4f6659ebaa161c494961`. La [CI de ce SHA](https://github.com/pamolive/PamOlive-Platform/actions/runs/48358992265) est en cours ; son scan d'image exact n'a pas encore rendu de verdict. Le [scan du main précédent](https://github.com/pamolive/PamOlive-Platform/actions/runs/48349378028) est resté bloquant malgré les contrôles fonctionnels réussis. La PR #146 scelle les octets du contexte de build Expat mais ne prouve pas encore la causalité source vers binaire ni la qualification de l'archive OCI. Aucune exception, baisse de seuil ou publication d'image n'a été accordée. Le constat HA reste à diagnostiquer ; la PR #145 ajoute une collecte bornée lors du timeout sans déclarer la cause résolue. Les relevés ci-dessous sont historiques.
+
 ## État courant — 9 décembre 2026
 
 Le dernier commit de code de `main` est `422f256`, suivi de la fusion documentaire #133 à `0876143`. Le [run exact du code](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) a passé les contrôles fonctionnels et d'exploitation, mais son scan d'image a refusé **29 groupes High** (267 correspondances OS brutes, zéro correspondance compilée). Sept groupes sont associés à Expat ; son reçu produit garde `fixed4_admitted=false`, `source_to_binary_proved=false` et `product_qualified=false`. La réussite du [laboratoire Expat indépendant](https://github.com/pamolive/PamOlive-Platform/actions/runs/48200810278) ne lève pas ce refus produit. Aucun seuil, exception ou contrôle n'a été affaibli ; aucune image n'est publiée. Les constats ci-dessous restent des relevés historiques et ne remplacent pas le scan actuel.
