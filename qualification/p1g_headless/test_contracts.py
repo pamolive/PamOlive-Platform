@@ -54,6 +54,15 @@ class Contracts(unittest.TestCase):
             pins["source_files"][source_name].encode("ascii")
         ).hexdigest())
         self.assertIs(reviewed[0]["is_secret"], False)
+        workflow_pin = [
+            row for row in baseline["results"][".github/workflows/ci.yml"]
+            if row["type"] == "Hex High Entropy String" and row["line_number"] == 841
+        ]
+        self.assertEqual(len(workflow_pin), 1)
+        self.assertEqual(workflow_pin[0]["hashed_secret"], hashlib.sha1(
+            manifest_sha.encode("ascii")
+        ).hexdigest())
+        self.assertIs(workflow_pin[0]["is_secret"], False)
 
     def test_request_submission_diagnostic_discards_private_form_content(self):
         private = "SYNTHETIC_PRIVATE_URL_TOKEN_OR_ERROR"
