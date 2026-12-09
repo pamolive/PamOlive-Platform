@@ -45,7 +45,7 @@
     "qualification/p1g_headless/gpg_fixture/fixture_contract.py": "d349fbb2c9bff69dc8dd5086873dc7e45f133e3879e3380b9199d11b6aa87847",
     "qualification/p1g_headless/gpg_fixture/fixture_owner.py": "99e198d2c452513e73e2cc3dd3f57ccb952f6306757892a009ca1636a335a4ae",
     "qualification/p1g_headless/gpg_fixture/public_packets.py": "1ee01826ddd241e5bde35a98363b1c1d36f59946e44cf552b370f82b80bbad1c",
-    "qualification/p1g_headless/lab_support.py": "5380b5816c1b043b1cdc8fa1095eee7f3e777e80ce0140b64048a00e1e9bcd5d"
+    "qualification/p1g_headless/lab_support.py": "b0ca8f6c5e50eeae4b20f02014f3df085d4c5aa86f950bf9ec13ff182dbe87e8"
   },
   "test_files": {
     "qualification/p1g_headless/chrome_scope_fixtures/primary-expired.asc": "6f609a78bb44446a781b1ee6c51119af2425168a88beb69acd03ef7295281d65",

@@ -42,6 +42,7 @@ FACTS = {
     "target_system_contacted": False,
     "UP_UV_simulation": "Chromium CDP virtual authenticator, not hardware/humans",
     "observed_UI_phases": [],
+    "request_submissions": [],
     "SDK_cleanup_completed": False,
     "all_OS_descendants_reaped_claimed": False,
     "single_intent_end_to_end": False,
@@ -244,9 +245,10 @@ class P1GBrowser(StaticLiveServerTestCase):
         self.trust.checkpoint()
         self.assertNotIn(fixture.TARGET_PASSWORD, page.content(), "target_secret_in_DOM")
         page.locator('#pam-trust-form button[type="submit"]').wait_for(state="visible")
-        with page.expect_navigation(wait_until="domcontentloaded", timeout=20000):
+        with page.expect_navigation(wait_until="domcontentloaded", timeout=20000) as navigation:
             page.locator('#pam-trust-form button[type="submit"]').click()
         self.assertNotIn(fixture.TARGET_PASSWORD, page.content(), "target_secret_in_DOM")
+        return navigation.value
 
     def request(self, page):
         self.phase("identity360_request_JS")
@@ -273,7 +275,29 @@ class P1GBrowser(StaticLiveServerTestCase):
             form.locator(f'[name="{name}"]').fill(value.strftime("%Y-%m-%dT%H:%M"))
         page.get_by_role("button", name="Enregistrer", exact=True).click()
         self.assertEqual(self._business_counts(), before)
-        self.confirm(page)
+        response = self.confirm(page)
+        record_form = page.locator("#record-form")
+        field_errors = {
+            name: record_form.locator(
+                f'.form-field:has([name="{name}"]) .field-error'
+            ).count()
+            for name in support.REQUEST_FIELDS
+        }
+        submission = support.closed_request_submission(
+            getattr(self, "termination_mode", "other"),
+            response.status if response is not None else None,
+            record_form.count() > 0,
+            record_form.locator(".form-errors").count() > 0,
+            [name for name, count in field_errors.items() if count],
+            record_form.locator(".field-error").count() > sum(field_errors.values()),
+        )
+        if len(FACTS["request_submissions"]) < 6:
+            FACTS["request_submissions"].append(submission)
+        self.assertTrue(
+            submission["status"] is not None and 200 <= submission["status"] < 400,
+            "request_navigation_failed",
+        )
+        self.assertFalse(submission["form_present"], "request_form_rejected")
 
         def verify_request():
             intent = AccessIntent.objects.get(organization=self.org, requested_by=self.operator)
