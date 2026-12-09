@@ -39,6 +39,31 @@ def database_route():
     return {"client": client, "server": server}
 
 
+def database_activity():
+    """Return bounded lock metadata from the dedicated synthetic database only."""
+    from django.db import connection
+
+    require_test_database()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """SELECT pid, state, wait_event_type, wait_event, pg_blocking_pids(pid)
+               FROM pg_stat_activity
+               WHERE datname = current_database() AND backend_type = 'client backend'
+               ORDER BY pid LIMIT 32"""
+        )
+        return [
+            {
+                "pid": pid,
+                "state": state,
+                "wait_event_type": wait_type,
+                "wait_event": wait_event,
+                "blocking_pids": blockers[:16],
+                "blocking_count": len(blockers),
+            }
+            for pid, state, wait_type, wait_event, blockers in cursor.fetchall()
+        ]
+
+
 def partition_probe():
     from deploy.check_active_active import Browser
 
@@ -165,7 +190,9 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=("prepare", "arm", "inspect", "database-route", "partition-probe")
+        "action", choices=(
+            "prepare", "arm", "inspect", "database-route", "database-activity", "partition-probe"
+        )
     )
     parser.add_argument("--run", default="")
     parser.add_argument("--organization", default="")
@@ -175,6 +202,7 @@ def main():
     fixture = {
         "prepare": lambda: prepare(args.organization or None),
         "database-route": database_route,
+        "database-activity": database_activity,
         "partition-probe": partition_probe,
     }.get(args.action)
     result = fixture() if fixture else inspect_run(args.run, args.action)
