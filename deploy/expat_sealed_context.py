@@ -23,6 +23,7 @@ BRANCH_REFS = (
     "refs/heads/agent/expat4-linux-qualification",
     "refs/heads/agent/expat-139881-backport",
     "refs/heads/agent/expat-sealed-context",
+    "refs/heads/agent/expat-deb-attestation",
 )
 DOCKERFILE = "deploy/expat-remediation/Dockerfile.lab"
 
