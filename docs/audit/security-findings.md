@@ -2,7 +2,7 @@
 
 ## Relevé du 9 décembre 2026, 19:20 UTC
 
-Le [run `main` `206aa07` #48381867062](https://github.com/pamolive/PamOlive-Platform/actions/runs/48381867062) a refusé le manifeste source P1G après modification de `config/settings.py` par #152. La [PR #153](https://github.com/pamolive/PamOlive-Platform/pull/153) actualise uniquement l'empreinte courante et la décision `is_secret:false` de ce condensat public ; la capture OS historique garde son ancienne empreinte. Les deux scans de secrets de la PR ont réussi et la CI du nouveau `main` `eff3b0c` a passé le premier contrôle P1G. Sa validation fonctionnelle et son scan d'image restent en cours ; aucune publication n'est autorisée.
+Le [run `main` `206aa07` #48381867062](https://github.com/pamolive/PamOlive-Platform/actions/runs/48381867062) a refusé le manifeste source P1G après modification de `config/settings.py` par #152. La [PR #153](https://github.com/pamolive/PamOlive-Platform/pull/153) actualise uniquement l'empreinte courante et la décision `is_secret:false` de ce condensat public ; la capture OS historique garde son ancienne empreinte. Les deux scans de secrets de la PR ont réussi et la CI du nouveau `main` `eff3b0c` a passé le premier contrôle P1G. Sa validation fonctionnelle est en cours et son scan d'image suivra ; aucune publication n'est autorisée.
 
 ## Relevé du 9 décembre 2026, 19:06 UTC
 
