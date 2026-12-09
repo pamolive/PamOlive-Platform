@@ -299,6 +299,7 @@ class Qualification:
         self.trust_error = None
         self.trust_organizations = {}
         self.secondary_failures = []
+        self.partition_diagnostics = None
 
     def prepare_authority(self):
         from .active_active_trust import CHECKPOINT_TARGET, QualificationAuthority
@@ -377,7 +378,7 @@ class Qualification:
             time.sleep(1)
         raise RuntimeError("Qualification node did not become ready.")
 
-    def fixture(self, action, run="", *, node="node-b", content=None):
+    def fixture(self, action, run="", *, node="node-b", content=None, timeout=90):
         arguments = [
             "exec",
             "-T",
@@ -394,7 +395,7 @@ class Qualification:
         if action == "prepare" and self.authority:
             organization = list(self.authority.keys)[len(self.trust_organizations)]
             arguments.extend(["--organization", organization])
-        result = json.loads(self.compose(*arguments, content=content))
+        result = json.loads(self.compose(*arguments, content=content, timeout=timeout))
         if action == "prepare" and self.authority:
             self.trust_organizations[result["run"]] = result["organization"]
         return result
@@ -452,9 +453,24 @@ class Qualification:
                 "Node B became unavailable during node A's database partition.",
             )
             self.stage = "commit the same event on B during database isolation"
-            status, _, response = Browser().request(
-                b, "/api/v1/events/", payload=payload, bearer=data["source_token"]
-            )
+            post_started = time.monotonic()
+            try:
+                status, _, response = Browser().request(
+                    b, "/api/v1/events/", payload=payload, bearer=data["source_token"]
+                )
+            except TimeoutError:
+                self.partition_diagnostics = {
+                    "surviving_post_seconds": round(time.monotonic() - post_started, 3)
+                }
+                try:
+                    self.partition_diagnostics["database_activity"] = self.fixture(
+                        "database-activity", timeout=10
+                    )
+                except Exception as diagnostic_error:
+                    self.partition_diagnostics["diagnostic_error"] = type(
+                        diagnostic_error
+                    ).__name__
+                raise
             require(status == 201, "Node B could not commit during node A's database partition.")
             event_id = json.loads(response)["event_id"]
         except BaseException as error:
@@ -1108,6 +1124,10 @@ class Qualification:
         items = {"stage.txt": self.stage + "\n" + type(error).__name__}
         if self.secondary_failures:
             items["secondary-failures.json"] = json.dumps(self.secondary_failures)
+        if self.partition_diagnostics is not None:
+            items["database-partition-diagnostics.json"] = json.dumps(
+                self.partition_diagnostics, sort_keys=True
+            )
         if isinstance(error, subprocess.CalledProcessError):
             items["command.stderr.txt"] = error.stderr or ""
             items["command.stdout.txt"] = error.stdout or ""
@@ -1163,6 +1183,10 @@ def main():
             print("Restricted subprocess category: " + subprocess_category(error))
         for secondary in check.secondary_failures:
             print("Secondary route cleanup category: " + secondary["category"])
+        if check.partition_diagnostics is not None:
+            print("Synthetic database partition metadata: " + json.dumps(
+                check.partition_diagnostics, sort_keys=True
+            ))
         print("Private failure evidence: " + str(check.preserve_failure(error)))
         raise SystemExit(1) from None
     finally:

@@ -22,6 +22,14 @@ Le pilote retire toujours uniquement la route qu'il vient d'installer dans le na
 
 La sortie publique expose uniquement des catégories fixes telles que `container-not-running`, `namespace-unavailable`, `permission-denied` ou `unknown`, jamais le `stderr`, les noms privés ou arguments. Le détail brut éventuellement conservé par le collecteur d'échec antérieur reste dans ses fichiers privés hors dépôt ; il n'est pas un artefact à publier. Les diagnostics secondaires persistés ne contiennent que l'étape fixe, le type d'erreur et cette catégorie.
 
+## Timeout du nœud survivant — diagnostic ajouté le 9 décembre 2026
+
+Un passage de la PR #144 a expiré après 15 secondes sur le POST d'ingestion du nœud B pendant la partition de la connexion PostgreSQL du nœud A. Les GET de santé précédents avaient réussi ; ils ne prouvent pas que l'écriture B pouvait terminer. La cause du timeout n'est pas établie.
+
+Lors d'un prochain `TimeoutError` à cette étape, le pilote relève la durée du POST et une vue bornée des sessions de **la base synthétique** : 32 sessions au plus et 16 PID bloqueurs au plus par session, avec l'état et le type d'attente PostgreSQL. La sonde refuse tout autre nom de base et tout contexte sans le drapeau de qualification. Elle ne collecte ni texte SQL, ni DSN, ni corps HTTP, ni justificatif. Elle dispose de dix secondes ; son propre échec ne masque pas le timeout initial. Seules ces métadonnées sont affichées en CI et conservées avec la preuve privée de l'échec.
+
+Ce diagnostic ne corrige pas une éventuelle contention et ne qualifie pas encore la tolérance HA. Une récurrence exige d'examiner les PID bloqueurs sur le run exact et de reproduire la partition sur une base jetable avant de modifier le chemin applicatif ou le délai HTTP.
+
 ## Validation et limites
 
 `tests.test_jobs_database_recovery` vérifie la reprise après panne globale, les deux classes de panne du pilote, la conservation d'une autre future active, la suppression de la future terminée en échec, la relecture des organisations, le délai borné, l'absence de données sensibles dans l'avertissement, et le maintien d'erreurs pour `--once` et les défauts logiques/intégrité. Les tests du pilote vérifient la conservation de l'erreur primaire quand le nettoyage échoue et l'absence d'écho du `stderr`.
