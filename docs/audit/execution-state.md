@@ -1,5 +1,16 @@
 # État de reprise — 9 décembre 2026
 
+## Main après les PR #145 et #146 — relevé du 9 décembre, 17:16 UTC
+
+- `main` est à `4beb2faba6a9771f6dbf4f6659ebaa161c494961`, après fusion normale des [PR #145](https://github.com/pamolive/PamOlive-Platform/pull/145) et [#146](https://github.com/pamolive/PamOlive-Platform/pull/146), sans force-push. #145 ajoute un diagnostic PostgreSQL borné lors d'un timeout HA sur données synthétiques ; il ne déclare pas la cause du timeout corrigée. #146 scelle et vérifie le contexte Docker des jobs Expat, sans accorder d'autorité de qualification produit.
+- Sur la tête exacte de #146 (`55db3347a31fe9f0dfb9d3d66eb7f6ab42bce7c6`), le [run Expat #48357138528](https://github.com/pamolive/PamOlive-Platform/actions/runs/48357138528) a réussi les jobs primaire, indépendant et comparaison. Le job d'attestation est ignoré sur cette branche ; seule une exécution manuelle exacte sur `main` peut le qualifier. Le scan de secrets de la PR est vert ; 16 tests locaux du comparateur, Ruff, actionlint, le contrôle du manifeste (59 entrées) et la revue indépendante ont passé. Les reçus restent diagnostiques : `source_to_binary_proved=false`, `product_qualified=false`, `publication_authorized=false`.
+- La [CI Platform du nouveau main #48358992265](https://github.com/pamolive/PamOlive-Platform/actions/runs/48358992265) est encore en cours à ce relevé. Les [workflows Vault #48358992203](https://github.com/pamolive/PamOlive-Platform/actions/runs/48358992203) et [PAM public #48358992510](https://github.com/pamolive/PamOlive-Platform/actions/runs/48358992510) ont réussi au SHA exact. Le [diagnostic Expat manuel #48359593317](https://github.com/pamolive/PamOlive-Platform/actions/runs/48359593317) est lancé sur ce même SHA et doit encore terminer ses quatre jobs. La [CI Platform du main précédent #48349378028](https://github.com/pamolive/PamOlive-Platform/actions/runs/48349378028) a réussi les contrôles fonctionnels puis échoué uniquement au scan de l'image exacte. Aucun résultat de ce précédent SHA ne qualifie l'image du nouveau SHA.
+- GitHub affiche 75 PR encore ouvertes, toutes en brouillon et avec au moins un contrôle en échec au relevé. Leur simple ouverture ne prouve ni code absent de `main`, ni possibilité de fusion groupée. Aucune image publiée, aucun NAS contacté. L'accès Daybreak du compte a été confirmé antérieurement par le propriétaire ; son activation pour cette session n'est pas revendiquée. Le moteur Docker local du PC n'a pas été utilisé dans ce relevé.
+
+**Prochaine action :** terminer la CI exacte du nouveau `main`, exécuter le diagnostic Expat manuel sur ce SHA, puis poursuivre la preuve des sorties `.deb` et de l'archive OCI sans modifier le scan bloquant. Réconcilier les anciennes PR par contenu et validation propre avant toute autre fusion.
+
+---
+
 ## Main après la PR #144 — qualification en cours
 
 - `main` est à `0cb47993622fd18b8bb753e95615113d2d91bbb7` après fusion normale de la [PR #144](https://github.com/pamolive/PamOlive-Platform/pull/144). Les PR #142 et #143 étaient déjà fusionnées. Le changement #144 refuse toute exception générique de scan pour Expat ; il ne modifie ni l'ingestion, ni les seuils du scanner, ni la gate de publication.

@@ -1,5 +1,9 @@
 # Convergence des PR — état et relevés historiques
 
+## Actualisation — 9 décembre 2026, 17:16 UTC
+
+`main` est à `4beb2faba6a9771f6dbf4f6659ebaa161c494961`. Les [PR #145](https://github.com/pamolive/PamOlive-Platform/pull/145) et [#146](https://github.com/pamolive/PamOlive-Platform/pull/146) ont été fusionnées normalement. La #146 a réussi ses trois jobs Expat exécutés sur sa tête exacte ; la [CI Platform du nouveau main](https://github.com/pamolive/PamOlive-Platform/actions/runs/48358992265) est encore en cours. Les 75 PR restantes sont toutes en brouillon avec au moins un contrôle en échec au relevé. Elles demandent une réconciliation par contenu et une validation propre ; leur arbre ne doit pas être fusionné en bloc. L'image reste non publiée tant que le scan exact refuse la promotion.
+
 ## Actualisation — 9 décembre 2026
 
 `main` est à `0876143`. Les PR [#131](https://github.com/pamolive/PamOlive-Platform/pull/131) (backport Expat), [#132](https://github.com/pamolive/PamOlive-Platform/pull/132) (pin ADR021) et [#133](https://github.com/pamolive/PamOlive-Platform/pull/133) (journal de qualification) sont fusionnées sans force-push. Neuf PR historiques visant `main` restent ouvertes en brouillon. Leurs arbres anciens nécessitent une réconciliation par contenu ; leur présence ne prouve ni code absent de `main` ni fusion sûre. La [CI du dernier commit de code `422f256`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) est verte hors scan d'image, qui refuse 29 groupes High. Aucune image n'a été publiée.
