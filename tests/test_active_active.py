@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock, call, patch
 
 from websockets.exceptions import ConnectionClosed
 
-from deploy.active_active_fixture import require_test_database
+from deploy.active_active_fixture import database_activity, require_test_database
 from deploy.active_active_rdp import send_keepalives
 from deploy.check_active_active import (
     PROJECT,
@@ -223,6 +223,86 @@ class ActiveActiveGuardTests(TestCase):
         self.assertEqual(write.args, (1234, "/api/v1/events/"))
         self.assertEqual(replay.args, (4321, "/api/v1/events/"))
         self.assertEqual(write.kwargs, replay.kwargs)
+
+    def test_partition_timeout_captures_only_bounded_synthetic_database_metadata(self):
+        info, a, b, route = partition_topology()
+        baseline = {"events": 2, "received_audits": 2, "other_events": 0}
+        activity = [{
+            "pid": 7, "state": "active", "wait_event_type": "Lock",
+            "wait_event": "transactionid", "blocking_pids": [9], "blocking_count": 1,
+        }]
+        check = Qualification("docker", "/not-used", database_partition=True)
+        browser = Mock()
+        browser.request.return_value = (200, None, "")
+        with (
+            patch.object(check, "command", side_effect=[json.dumps([info]), "", "", ""]),
+            patch.object(check, "node", side_effect=[
+                (a["Id"], a), (b["Id"], b), (a["Id"], a),
+            ]),
+            patch.object(check, "fixture", side_effect=[
+                route, baseline, {"health": 503, "ingest": 500}, baseline, activity,
+            ]) as fixture,
+            patch("deploy.check_active_active.Browser") as peer,
+            self.assertRaises(TimeoutError),
+        ):
+            peer.return_value.request.side_effect = [(200, None, ""), TimeoutError()]
+            check.check_database_partition(
+                info["Name"], 1234, browser,
+                {"run": "run", "source_token": "fixture-only"}, {},
+            )
+        self.assertEqual(check.stage, "commit the same event on B during database isolation")
+        self.assertEqual(check.partition_diagnostics["database_activity"], activity)
+        self.assertGreaterEqual(check.partition_diagnostics["surviving_post_seconds"], 0)
+        self.assertEqual(fixture.call_args_list[-1], call("database-activity", timeout=10))
+
+    def test_database_activity_is_test_scoped_and_excludes_queries_and_credentials(self):
+        with (
+            patch("deploy.active_active_fixture.require_test_database") as guard,
+            patch("django.db.connection.cursor") as cursor,
+        ):
+            cursor.return_value.__enter__.return_value.fetchall.return_value = [
+                (7, "active", "Lock", "transactionid", list(range(30)))
+            ]
+            self.assertEqual(database_activity(), [{
+                "pid": 7, "state": "active", "wait_event_type": "Lock",
+                "wait_event": "transactionid", "blocking_pids": list(range(16)),
+                "blocking_count": 30,
+            }])
+            guard.assert_called_once_with()
+            sql = cursor.return_value.__enter__.return_value.execute.call_args.args[0]
+            self.assertIn("LIMIT 32", sql)
+            self.assertNotIn("query", sql.lower())
+        with patch.dict("os.environ", {"PAMOLIVE_HA_QUALIFICATION": "0"}):
+            with self.assertRaises(RuntimeError):
+                database_activity()
+
+    def test_partition_diagnostic_failure_does_not_hide_the_original_timeout(self):
+        info, a, b, route = partition_topology()
+        baseline = {"events": 2, "received_audits": 2, "other_events": 0}
+        original = TimeoutError("synthetic original")
+        check = Qualification("docker", "/not-used", database_partition=True)
+        browser = Mock()
+        browser.request.return_value = (200, None, "")
+        with (
+            patch.object(check, "command", side_effect=[json.dumps([info]), "", "", ""]),
+            patch.object(check, "node", side_effect=[
+                (a["Id"], a), (b["Id"], b), (a["Id"], a),
+            ]),
+            patch.object(check, "fixture", side_effect=[
+                route, baseline, {"health": 503, "ingest": 500}, baseline,
+                RuntimeError("synthetic-private-diagnostic-text"),
+            ]),
+            patch("deploy.check_active_active.Browser") as peer,
+            self.assertRaises(TimeoutError) as raised,
+        ):
+            peer.return_value.request.side_effect = [(200, None, ""), original]
+            check.check_database_partition(
+                info["Name"], 1234, browser,
+                {"run": "run", "source_token": "fixture-only"}, {},
+            )
+        self.assertIs(raised.exception, original)
+        self.assertEqual(check.partition_diagnostics["diagnostic_error"], "RuntimeError")
+        self.assertNotIn("synthetic-private", json.dumps(check.partition_diagnostics))
 
     def test_rdp_state_diagnostics_report_only_known_values(self):
         self.assertEqual(

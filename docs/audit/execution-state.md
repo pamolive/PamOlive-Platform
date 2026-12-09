@@ -1,5 +1,16 @@
 # État de reprise — 9 décembre 2026
 
+## Main après la PR #144 — qualification en cours
+
+- `main` est à `0cb47993622fd18b8bb753e95615113d2d91bbb7` après fusion normale de la [PR #144](https://github.com/pamolive/PamOlive-Platform/pull/144). Les PR #142 et #143 étaient déjà fusionnées. Le changement #144 refuse toute exception générique de scan pour Expat ; il ne modifie ni l'ingestion, ni les seuils du scanner, ni la gate de publication.
+- La [CI Platform #48337827118](https://github.com/pamolive/PamOlive-Platform/actions/runs/48337827118) sur ce SHA est en cours au moment de ce relevé. Sécurité, contrats source et bibliothèques installées sont réussis ; PostgreSQL et les parcours navigateur sont encore actifs. Les deux autres workflows de qualification du même SHA, [PAM public #48337827079](https://github.com/pamolive/PamOlive-Platform/actions/runs/48337827079) et [réservation Vault #48337827167](https://github.com/pamolive/PamOlive-Platform/actions/runs/48337827167), sont réussis.
+- Le premier passage de la PR #144 a expiré sur le POST du nœud B pendant la partition PostgreSQL du nœud A. La tentative 2 du [run #48329940669](https://github.com/pamolive/PamOlive-Platform/actions/runs/48329940669) est encore en cours ; aucune cause n'est établie. La branche locale `agent/ha-partition-diagnostics` ajoute uniquement une sonde bornée sur la base synthétique et ses tests ; elle ne constitue pas une correction HA.
+- Le dernier scan d'image terminé avant cette fusion conserve 30 groupes High bloquants, dont sept Expat. Aucun artefact Docker publié, aucun NAS contacté. La PR #104 demeure un brouillon distinct.
+
+**Prochaine action :** terminer les deux CI exactes, classer le timeout HA sur preuve, puis conserver le scan comme gate de publication jusqu'à qualification des alertes bloquantes.
+
+---
+
 ## Main exact après la PR #138
 
 - `main` est à `04503ed77ea155569f3346fcc8e49bed97603f63`, fusion normale de la [PR #138](https://github.com/pamolive/PamOlive-Platform/pull/138), sans force-push. Le workflow Expat a ajouté un job de signature du ZIP de comparaison uniquement pour `workflow_dispatch` sur `main` ; ni VEX, ni seuil de scan, ni gate de publication ne changent.
