@@ -93,3 +93,15 @@ independent jobs and found their bytes equal. These observations do not prove
 source-to-binary causality, qualify a product image, close the image scan, or
 authorize a vulnerability exception. Exact product-image validation remains
 required before this package can be admitted to a release.
+
+## Main-revision diagnostic
+
+The Expat4 qualification workflow runs automatically only on its dedicated
+branch. A manual `workflow_dispatch` on `main` builds and compares both Debian
+packages under that exact main revision. The comparator checks the controller's
+branch and event against both artifact run receipts; a push to `main` cannot
+use this diagnostic path. The resulting comparison is still non-authorizing:
+it does not inspect the product OCI archive, prove source-to-binary causality,
+qualify an image, or authorize a vulnerability exception. Product admission
+requires a separate same-revision binding to the exact image and independent
+security review.

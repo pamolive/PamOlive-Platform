@@ -22,7 +22,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: b3c1e82eff287dcddff17b79b64233fcab2cc1dc47f43dd66c3ecdd9ecc5726c
+      SOURCE_LIST_SHA256: 02ad1827c5ebcf3214456e5fcd7357e29f6bebfc9968139c6f93ae87cb5d47a6
       ORACLE_LIST_SHA256: ad1268da3137a00e9374fad2a3b7e3035016792b5ecece429e6dbf461066ae5c
       PREPARED_IMAGE: pamolive-expat137992-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
