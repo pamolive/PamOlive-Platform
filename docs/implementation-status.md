@@ -1,5 +1,17 @@
 # État réel de l’implémentation
 
+## Relevé du 9 décembre 2026, 17:54 UTC
+
+Le `main` `1c4699c` possède le job d'attestation diagnostique Expat, mais son premier run exact a échoué avant signature à cause d'un import Python en mode isolé. La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) corrige ce démarrage et attend sa CI. La [PR #151](https://github.com/pamolive/PamOlive-Platform/pull/151) prépare le diagnostic du cinquième cas navigateur SSH en CI Linux/PostgreSQL ; elle ne corrige pas encore le parcours produit. La CI Platform de `main` est toujours en cours. Aucun nouveau résultat ne qualifie une image ou un déploiement.
+
+## Relevé du 9 décembre 2026, 17:45 UTC
+
+`main` est à `1c4699c2a09dc7e0c4ea6c78ee9685e7ef22e77e` après intégration du job d'attestation diagnostique des deux `.deb` Expat. Son exécution réelle sur ce SHA est en cours. Le précédent run exact a passé les suites PostgreSQL/P0 et annuaire mais échoué sur un cas navigateur SSH et sur l'écriture du nœud B pendant la partition de la base du nœud A. Ces échecs n'ont pas encore de correction validée ; le scan produit n'a pas été atteint. Voir l'[état de reprise](audit/execution-state.md) ; les relevés ci-dessous sont historiques.
+
+## Relevé du 9 décembre 2026, 17:20 UTC
+
+`main` est à `4beb2faba6a9771f6dbf4f6659ebaa161c494961`. Les PR #145 et #146 ajoutent respectivement un diagnostic HA PostgreSQL borné et un contexte Docker scellé pour la qualification Expat ; elles ne changent pas les contrats IAM/IGA/PAM du produit ni l'autorité du scan. La [CI exacte du nouveau main](https://github.com/pamolive/PamOlive-Platform/actions/runs/48358992265) est en cours. Le dernier `main` terminé a passé les contrôles applicatifs puis échoué au scan d'image. Aucun résultat de cette image précédente ne qualifie le nouveau SHA. Les relevés ci-dessous sont historiques ; voir l'[état de reprise](audit/execution-state.md).
+
 ## Actualisation — 9 décembre 2026
 
 Le dernier commit de code de `main` est `422f256` ; la mise à jour documentaire #133 porte sa tête à `0876143`. Les PR #131 et #132 ont intégré le backport Expat UTF-16 et corrigé le pin du diagnostic ADR021. Le [run Platform du code exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) a passé 1 903 tests PostgreSQL/P0 (42 ignorés), les parcours navigateur synthétiques, les migrations, HA, restauration et Compose. Son scan d'image reste rouge avec 29 groupes High. Ces preuves ne qualifient ni publication Docker, ni installation NAS, ni compatibilité avec un fournisseur réel. Le journal [execution-state](audit/execution-state.md) conserve les limites exactes.

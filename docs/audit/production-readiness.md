@@ -1,5 +1,17 @@
 # Préparation à la production — état des portes
 
+## Relevé du 9 décembre 2026, 17:54 UTC
+
+Le job de signature des deux `.deb` Expat sur `main` `1c4699c` a échoué avant attestation sur un import Python sous `-I -S -B`. La [PR #150](https://github.com/pamolive/PamOlive-Platform/pull/150) propose le correctif et attend sa CI ; la validation exacte de `main` devra être répétée après fusion. La CI Platform du SHA actuel n'est pas terminée. Les portes image, HA et P1G restent donc ouvertes ; aucun artefact n'est admis à la publication ou au NAS.
+
+## Relevé du 9 décembre 2026, 17:45 UTC
+
+`main` est à `1c4699c2a09dc7e0c4ea6c78ee9685e7ef22e77e`. Sa CI exacte et la nouvelle attestation diagnostique Expat tournent encore. La CI du SHA précédent `4beb2fa` a passé 1 929 tests PostgreSQL (42 ignorés) et 145 tests d'annuaire, puis échoué aux parcours HA et navigateur SSH avant le scan d'image. Les preuves actuelles ne qualifient donc ni image, ni résilience HA sous partition, ni parcours P1G complet. **Aucune publication Docker ou installation NAS n'est justifiée.** Voir l'[état de reprise](execution-state.md) pour les runs et diagnostics exacts ; les relevés ci-dessous sont historiques.
+
+## Relevé du 9 décembre 2026, 17:20 UTC
+
+`main` est à `4beb2faba6a9771f6dbf4f6659ebaa161c494961` après les fusions #145 et #146. Sa [CI Platform exacte](https://github.com/pamolive/PamOlive-Platform/actions/runs/48358992265) est en cours ; son [diagnostic Expat manuel](https://github.com/pamolive/PamOlive-Platform/actions/runs/48359593317) a réussi ses quatre jobs et l'attestation du ZIP de comparaison a été vérifiée. Les contrôles Vault et PAM public du même SHA ont réussi. La [CI du main précédent](https://github.com/pamolive/PamOlive-Platform/actions/runs/48349378028) a franchi les contrôles fonctionnels puis échoué au scan de l'image exacte. **Aucune image n'est qualifiée pour publication ou installation NAS.** Les sections datées ci-dessous sont historiques ; les portes d'exploitation réelle, de protection de `main` et de revue des alertes bloquantes restent ouvertes.
+
 ## État courant — 9 décembre 2026
 
 `main` est à `0876143`, avec dernier changement de code à `422f256`. La [CI exacte du code](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) a passé 1 903 tests PostgreSQL/P0 (42 ignorés), navigateur synthétique, migrations, restauration, HA sur runner et Compose. Son scan de l'image exacte reste rouge avec **29 groupes High bloquants** ; le reçu Expat ne qualifie pas le produit. **Aucune image n'est publiable ni déployable au NAS sur ces preuves.** La qualification d'exploitation réelle, la protection de `main` et les revues indépendantes des décisions de sécurité restent à établir. Le tableau ancien ci-dessous décrit la photographie du 6 décembre.
