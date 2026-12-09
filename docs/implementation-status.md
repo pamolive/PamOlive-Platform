@@ -1,5 +1,17 @@
 # État réel de l’implémentation
 
+## Relevé du 9 décembre 2026, 21:37 UTC
+
+La CI exacte du `main` `543af844` a terminé : sécurité/source/P2/P1G réussis, **1 963 tests PostgreSQL dont 42 ignorés**, **145 tests d'annuaire réussis**, HA, restauration, migration/retour arrière, SBOM et Compose réussis. Le second contrôle OCI Expat réussit comme diagnostic sans autorité d'exception ni publication. Le scan final refuse **30 groupes High/30 bloqueurs** ; l'image de ce SHA n'est pas qualifiée et ce run n'autorise pas sa publication. Le cas P1G `BindingRevoke` n'a pas reproduit dans ce run, mais sa cause intermittente reste inconnue.
+
+## Relevé du 9 décembre 2026, 21:03 UTC
+
+`main` est à `543af844` après #155 : le contrat source P1G est lié à l'unique variable du vrai step CI et a réussi sur ce SHA exact. Les parcours navigateur et PostgreSQL y sont encore actifs. Le contrôle OCI Expat de #154 a réussi sur sa branche avec les deux paquets et quatre ELF, mais son reçu reste diagnostique et le scan d'image continue de bloquer la publication. Le cas P1G `BindingRevoke` intermittent n'a toujours pas de cause racine démontrée.
+
+## Relevé du 9 décembre 2026, 20:44 UTC
+
+`main` est à `c3a8424` après fusion des PR #147 et #154. #154 ajoute un contrôle diagnostique borné qui relit l'archive OCI produit pour comparer les deux paquets et quatre ELF Expat au premier reçu ; la CI Linux de branche a passé ce contrôle, les suites PostgreSQL/P0 et HA, puis échoué uniquement au scan de l'image. Le `main` précédent `2eac766` a validé P1G, 1 950 tests PostgreSQL (42 ignorés), restauration, migration/retour arrière, HA et Compose ; son scan a refusé 30 bloqueurs. La CI exacte de `c3a8424` a échoué au contrat source P1G sur un pin de ligne obsolète avant navigateur ; son job PostgreSQL continue. L'image n'est ni qualifiée ni publiée. La cause du cas P1G `BindingRevoke` intermittent demeure inconnue.
+
 ## Relevé du 9 décembre 2026, 19:20 UTC
 
 `main` est à `eff3b0c` après #149–#153. #153 réconcilie le pin courant de `config/settings.py` avec la correction HA sans retoucher la preuve historique. Son contrôle source P1G passe dans la CI exacte du nouveau `main` ; les parcours navigateur et PostgreSQL y sont encore actifs. Le scan image conserve sa porte de publication et les derniers candidats terminés restent bloqués. La cause du cas P1G `BindingRevoke` intermittent n'est pas démontrée malgré le diagnostic fermé intégré par #151.

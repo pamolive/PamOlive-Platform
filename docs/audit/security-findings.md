@@ -1,5 +1,17 @@
 # Constats de sécurité — état et relevés historiques
 
+## Relevé du 9 décembre 2026, 21:37 UTC
+
+Le [scan de l'image du `main` exact `543af844` #48403118468](https://github.com/pamolive/PamOlive-Platform/actions/runs/48403118468) est terminal et bloquant : `passed=false`, **30 groupes High/30 bloqueurs**. Tous les autres jobs ont réussi. Le second reçu Expat du même artefact OCI confirme deux paquets et quatre ELF cohérents avec le premier rapport, mais partage son lecteur OCI générique et son runner ; `independent_runner_or_transport_verified=false`, `source_to_binary_proved=false`, `authorizes_exception=false`, `product_qualified=false` et `publication_authorized=false`. Aucune publication de l'image de ce SHA ni exception n'est autorisée par ce run. Les autres groupes High ne sont pas requalifiés dans ce relevé.
+
+## Relevé du 9 décembre 2026, 21:03 UTC
+
+La [PR #155](https://github.com/pamolive/PamOlive-Platform/pull/155) a remplacé un numéro de ligne figé dans le test source P1G par une recherche de l'unique pin dans le vrai bloc `env` du step concerné. Le SHA `543af844` a passé ce contrat source et son scan de secrets ; navigateur et image restent en cours. La baseline ne change que deux numéros de ligne de décisions publiques déjà revues, sans changer hash ni `is_secret:false`. Le dernier scan complet d'un `main` exact terminé reste bloquant à **30 groupes High/30 bloqueurs** ; aucune image publiée.
+
+## Relevé du 9 décembre 2026, 20:44 UTC
+
+La [PR #154](https://github.com/pamolive/PamOlive-Platform/pull/154) a été fusionnée normalement à `c3a8424`. Son [run de branche #48392010681](https://github.com/pamolive/PamOlive-Platform/actions/runs/48392010681) a réussi le second contrôle des deux `.deb` et quatre ELF Expat dans l'archive OCI, lié au premier rapport par l'identité de l'image et le SHA de l'archive. Le contrôle utilise le même runner et le lecteur OCI générique : il n'est pas une preuve source-vers-binaire ni une vérification inter-runner. Son reçu garde `authorizes_exception=false`, `product_qualified=false` et `publication_authorized=false`. Le scan exact de cette branche et celui du `main` précédent `2eac766` ont refusé **30 groupes High/30 bloqueurs** ; aucun autre groupe n'a été requalifié ici. La CI exacte du nouveau `main` `c3a8424` a refusé un contrat source P1G à cause d'un numéro de ligne obsolète, avant navigateur ; son scan est encore à venir. Aucune image publiée.
+
 ## Relevé du 9 décembre 2026, 19:20 UTC
 
 Le [run `main` `206aa07` #48381867062](https://github.com/pamolive/PamOlive-Platform/actions/runs/48381867062) a refusé le manifeste source P1G après modification de `config/settings.py` par #152. La [PR #153](https://github.com/pamolive/PamOlive-Platform/pull/153) actualise uniquement l'empreinte courante et la décision `is_secret:false` de ce condensat public ; la capture OS historique garde son ancienne empreinte. Les deux scans de secrets de la PR ont réussi et la CI du nouveau `main` `eff3b0c` a passé le premier contrôle P1G. Sa validation fonctionnelle est en cours et son scan d'image suivra ; aucune publication n'est autorisée.
