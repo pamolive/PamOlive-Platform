@@ -54,6 +54,13 @@ L’empreinte couvre le scope OS/compiled, paquet source, identifiant de vulnér
 
 Chaque décision exige un analyste et deux identifiants de relecteurs distincts de l’analyste. **Ces chaînes sont des métadonnées de revue déclaratives** : le contrôle hors ligne n’authentifie pas les personnes et ne démontre pas leur indépendance. L’authenticité des décisions dépend des permissions du dépôt, de la revue des modifications et des protections GitHub existantes. Aucun nouveau mécanisme de consentement utilisateur n’est introduit par ce fichier.
 
+Les constats Expat restent bloquants même si une entrée propose une disposition
+générique telle que `not_reachable` et une condition d'archive vraie. Le
+produit embarque et utilise Expat ; les reçus de reconstruction et de liaison
+à l'image sont encore diagnostiques. Une future admission demandera une règle
+Expat distincte, bornée par CVE et image exacte, avec provenance et revue
+authentifiées. Le verrou couvre aussi un nouveau CVE Expat inconnu du manifeste.
+
 Les preuves locales doivent rester dans des chemins du dépôt contrôlés, avec hash inchangé. Les conditions disponibles sont l’absence d’un basename glob, l’absence d’un suffixe de chemin ou l’identité SHA-256/classe d’un ELF précis. Le gate lit les layers sans extraire ni exécuter leur contenu. Pour les absences, l’union des noms de **tous** les layers est volontairement conservatrice : supprimer un composant dans un layer supérieur ne prouve pas qu’il n’existe plus dans l’artefact distribué. Pour les preuves ELF, whiteouts, répertoires opaques et remplacement d’ancêtres invalident le sous-arbre ; les liens ne sont jamais suivis. Une analyse de non-invocation exige des preuves et conditions couvrant aussi les consommateurs pertinents, pas seulement la bibliothèque vulnérable. La validation structurelle d’une décision ne remplace pas sa justification technique.
 
 Une classification « composant absent » ne s’étend pas aux fonctions présentes du même paquet ; « profil réduit » n’est pas « non affecté ». Les propositions de triage restent bloquantes tant qu’elles n’ont pas de preuves suffisantes et de contre-revue. La politique initiale ne contient aucune exemption, même pour les candidats de clôture proposés dans `docs/p1-f-os-high-triage.md`.

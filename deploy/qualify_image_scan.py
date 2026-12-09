@@ -1157,6 +1157,13 @@ def reviewed_exception(entry, finding, *, facts, repo, now, archive=None, artifa
     require(entry["finding"] == finding, "policy_finding_changed")
     if entry.get("disposition") == "untriaged":
         return False
+    # Expat is present and exercised by the product. Its evidence is diagnostic
+    # until a dedicated, image-bound admission rule has been reviewed.
+    if finding.get("source_package") == "expat" or any(
+        item.get("name") in {"expat", "libexpat1", "libexpat1-dev"}
+        for item in finding.get("packages", [])
+    ):
+        return False
     require(entry.get("disposition") in DISPOSITIONS - {"untriaged"},
             "unknown_disposition")
     analyst, reviewers = entry.get("analyst"), entry.get("reviewers")
