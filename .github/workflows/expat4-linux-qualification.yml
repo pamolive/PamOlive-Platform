@@ -25,7 +25,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 8e59549b899a0a4b9523955b50eec97f1910bc11163c6bc774e1866333dd2941
+      SOURCE_LIST_SHA256: 3192c7e1f77d1281df42fce2759a9b25c614d6da3214fb19918bf0ae7405acf6
       PREPARED_IMAGE: pamolive-expat4-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       LAB_BASE_IMAGE: pamolive-expat4-lab:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -253,7 +253,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 8e59549b899a0a4b9523955b50eec97f1910bc11163c6bc774e1866333dd2941
+      SOURCE_LIST_SHA256: 3192c7e1f77d1281df42fce2759a9b25c614d6da3214fb19918bf0ae7405acf6
       PREPARED_IMAGE: pamolive-expat4-independent:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -450,7 +450,7 @@ jobs:
       run:
         shell: bash
     env:
-      SOURCE_LIST_SHA256: 8e59549b899a0a4b9523955b50eec97f1910bc11163c6bc774e1866333dd2941
+      SOURCE_LIST_SHA256: 3192c7e1f77d1281df42fce2759a9b25c614d6da3214fb19918bf0ae7405acf6
       FIRST_ID: ${{ needs['expat4-linux'].outputs.artifact_id }}
       FIRST_DIGEST: ${{ needs['expat4-linux'].outputs.artifact_digest }}
       FIRST_REVISION: ${{ needs['expat4-linux'].outputs.revision }}

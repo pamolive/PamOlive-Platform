@@ -47,8 +47,8 @@ class FreezeContainerOutputsTests(unittest.TestCase):
             }))
 
     def independent(self):
-        bodies = {"libexpat1_2.10.0-1+pamolive3_amd64.deb": b"runtime",
-                  "libexpat1-dev_2.10.0-1+pamolive3_amd64.deb": b"sdk"}
+        bodies = {"libexpat1_2.10.0-1+pamolive4_amd64.deb": b"runtime",
+                  "libexpat1-dev_2.10.0-1+pamolive4_amd64.deb": b"sdk"}
         pin = {name: (len(body), pkg.digest(body)) for name, body in bodies.items()}
         patch = mock.patch.object(pkg, "PINS", pin)
         patch.start()
