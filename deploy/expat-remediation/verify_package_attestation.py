@@ -9,6 +9,9 @@ import re
 import sys
 from pathlib import Path
 
+# Keep the verifier callable with -I while resolving only tracked sibling modules.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from attest_package_subjects import PINS, PREDICATE_TYPE, REPOSITORY, WORKFLOW
 from verify_package_export import require
 

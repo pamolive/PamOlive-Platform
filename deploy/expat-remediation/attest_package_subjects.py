@@ -12,6 +12,9 @@ import stat
 import sys
 from pathlib import Path
 
+# -I deliberately omits the script directory; admit only this tracked sibling tree.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import compare_independent as cmp
 from verify_package_export import PINS, digest, members, read_regular, require
 
