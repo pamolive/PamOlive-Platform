@@ -1,5 +1,13 @@
 # État de reprise — 9 décembre 2026
 
+## Relevé du 9 décembre, 19:20 UTC — pin P1G réconcilié
+
+- `main` est à `eff3b0cd3f6e1d039a8583f18c7fc94986b5ed95` après fusion normale de la [PR #153](https://github.com/pamolive/PamOlive-Platform/pull/153). Le [run exact du `main` précédent `206aa07` #48381867062](https://github.com/pamolive/PamOlive-Platform/actions/runs/48381867062) a refusé le contrôle source P1G avant navigateur : `config/settings.py`, modifié par #152, ne correspondait plus à son manifeste courant. #153 n'a changé que l'empreinte courante et sa décision de revue dans la baseline ; la preuve OS de l'ancien checkout reste intacte. La branche a passé les contrôles sécurité, 30/30 pins et 174 tests purs locaux ; ses jobs PostgreSQL tournent encore.
+- Sur la [CI exacte du nouveau `main` #48384324483](https://github.com/pamolive/PamOlive-Platform/actions/runs/48384324483), le même contrôle source P1G est maintenant **réussi**. Le navigateur natif, les suites PostgreSQL et le scan d'image sont encore en cours ; ne pas convertir ce premier succès en qualification complète. Vault et vérificateur PAM disposent de runs propres à ce SHA. Le [run Expat manuel #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) sur le SHA `5ec5359` a déjà validé quatre jobs et la vérification indépendante des deux `.deb` diagnostiques.
+- La [PR documentaire #147](https://github.com/pamolive/PamOlive-Platform/pull/147) reste ouverte ; 75 autres PR historiques restent en brouillon et demandent une réconciliation individuelle. Le scan image a refusé 30 groupes High sur les derniers candidats terminés. Aucune image publiée, aucun NAS contacté.
+
+**Prochaine action :** terminer la CI exacte de `eff3b0c`, intégrer ce relevé documentaire après contrôles et poursuivre la disposition du scan sans exception non prouvée.
+
 ## Relevé du 9 décembre, 19:06 UTC — HA intégré, image encore bloquée
 
 - `main` est à `206aa07714b7386fd3c7437d4cd7f2571a036a89` après la fusion normale de la [PR #152](https://github.com/pamolive/PamOlive-Platform/pull/152). Les [PR #149](https://github.com/pamolive/PamOlive-Platform/pull/149), [#150](https://github.com/pamolive/PamOlive-Platform/pull/150) et [#151](https://github.com/pamolive/PamOlive-Platform/pull/151) étaient déjà intégrées. Aucun force-push, NAS ou déploiement.

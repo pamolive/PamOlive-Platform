@@ -1,5 +1,9 @@
 # Préparation à la production — état des portes
 
+## Relevé du 9 décembre 2026, 19:20 UTC
+
+Après #153, `main` est à `eff3b0c` et le contrôle source P1G qui échouait sur `206aa07` passe sur le SHA exact. Le parcours navigateur, PostgreSQL, HA et le scan final de cette tête restent à terminer. Les scans des candidats précédents refusent toujours 30 groupes High ; l'attestation Expat de deux `.deb` reste diagnostique. **Aucune image n'est publiable ni déployable au NAS.**
+
 ## Relevé du 9 décembre 2026, 19:06 UTC
 
 `main` est à `206aa07` après intégration du délai de transaction PostgreSQL en mode HA explicite. Les deux CI de branche ont passé la partition complète, P0 et 1 949 tests PostgreSQL (42 ignorés), mais la CI exacte du commit fusionné est encore en cours. L'attestation Expat de deux `.deb` a été vérifiée indépendamment sur le précédent SHA `5ec5359` ; elle reste diagnostique. Le scan d'image refuse toujours **30 groupes High** sur les derniers candidats, sans image retenue pour publication. Une transaction légitime inactive plus de 3 secondes sous HA doit être revue avant installation. **Aucune publication Docker ou installation NAS n'est justifiée.**

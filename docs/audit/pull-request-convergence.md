@@ -1,5 +1,9 @@
 # Convergence des PR — état et relevés historiques
 
+## Actualisation — 9 décembre 2026, 19:20 UTC
+
+La [PR #153](https://github.com/pamolive/PamOlive-Platform/pull/153) a corrigé par fusion normale le pin P1G devenu obsolète après #152. `main` est à `eff3b0cd3f6e1d039a8583f18c7fc94986b5ed95` et sa CI exacte a déjà réussi le contrôle source P1G précédemment rouge ; navigateur, PostgreSQL et scan restent actifs. La [PR documentaire #147](https://github.com/pamolive/PamOlive-Platform/pull/147) reste ouverte, ainsi que 75 brouillons historiques non réconciliés. Aucune fusion groupée de ces brouillons n'est qualifiée.
+
 ## Actualisation — 9 décembre 2026, 19:06 UTC
 
 La [PR #152](https://github.com/pamolive/PamOlive-Platform/pull/152) a rejoint `main` par fusion normale au SHA `206aa07714b7386fd3c7437d4cd7f2571a036a89`. Ses deux CI de branche ont réussi les tests PostgreSQL, les cérémonies P0 et la partition HA complète, puis échoué uniquement au scan final bloquant ; la CI exacte du nouveau `main` est en cours. Les PR #149, #150 et #151 sont également fusionnées. La [PR documentaire #147](https://github.com/pamolive/PamOlive-Platform/pull/147) reste ouverte ; les anciennes PR brouillon restent à réconcilier individuellement, sans fusion groupée.

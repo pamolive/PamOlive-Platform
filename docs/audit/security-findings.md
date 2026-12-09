@@ -1,5 +1,9 @@
 # Constats de sécurité — état et relevés historiques
 
+## Relevé du 9 décembre 2026, 19:20 UTC
+
+Le [run `main` `206aa07` #48381867062](https://github.com/pamolive/PamOlive-Platform/actions/runs/48381867062) a refusé le manifeste source P1G après modification de `config/settings.py` par #152. La [PR #153](https://github.com/pamolive/PamOlive-Platform/pull/153) actualise uniquement l'empreinte courante et la décision `is_secret:false` de ce condensat public ; la capture OS historique garde son ancienne empreinte. Les deux scans de secrets de la PR ont réussi et la CI du nouveau `main` `eff3b0c` a passé le premier contrôle P1G. Sa validation fonctionnelle et son scan d'image restent en cours ; aucune publication n'est autorisée.
+
 ## Relevé du 9 décembre 2026, 19:06 UTC
 
 La [PR #152](https://github.com/pamolive/PamOlive-Platform/pull/152) a passé deux fois le scénario HA complet à deux nœuds/partition et ses tests PostgreSQL dédiés ; elle est fusionnée dans `main` à `206aa07`, dont la CI exacte reste en cours. Le délai serveur de 3 secondes s'applique seulement au mode HA explicite ; les déploiements devront garantir une configuration homogène et revoir les transactions légitimes inactives. Les attestations des deux paquets Expat du [run #48376641584](https://github.com/pamolive/PamOlive-Platform/actions/runs/48376641584) ont été vérifiées indépendamment, sans autorité d'exception ou de publication. Le scan image continue de refuser **30 groupes High bloquants** ; aucun artefact n'est publié.

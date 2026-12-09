@@ -1,5 +1,9 @@
 # État réel de l’implémentation
 
+## Relevé du 9 décembre 2026, 19:20 UTC
+
+`main` est à `eff3b0c` après #149–#153. #153 réconcilie le pin courant de `config/settings.py` avec la correction HA sans retoucher la preuve historique. Son contrôle source P1G passe dans la CI exacte du nouveau `main` ; les parcours navigateur et PostgreSQL y sont encore actifs. Le scan image conserve sa porte de publication et les derniers candidats terminés restent bloqués. La cause du cas P1G `BindingRevoke` intermittent n'est pas démontrée malgré le diagnostic fermé intégré par #151.
+
 ## Relevé du 9 décembre 2026, 19:06 UTC
 
 `main` est à `206aa07` après les fusions #149–#152. La correction HA a réussi sur sa branche deux validations PostgreSQL/P0 et partition complète ; sa CI exacte sur `main` est encore en cours. L'attestation Expat signée des deux `.deb` est vérifiée sur le SHA `5ec5359` mais demeure diagnostique. Le diagnostic P1G de #151 est intégré ; le cas intermittent `BindingRevoke` reste sans cause racine démontrée. Le scan d'image refuse 30 groupes High sur les derniers candidats ; aucune image n'est publiée.
