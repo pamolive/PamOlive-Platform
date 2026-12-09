@@ -29,6 +29,32 @@ def environment():
 
 
 class Contracts(unittest.TestCase):
+    def test_chrome_manifest_sha_and_reviewed_digest_match_ci_inputs(self):
+        root = Path(__file__).resolve().parents[2]
+        pins_path = root / "qualification/p1g_headless/chrome-bootstrap-pins.json"
+        pins_raw = pins_path.read_bytes()
+        pins = json.loads(pins_raw)
+        manifest_sha = hashlib.sha256(pins_raw).hexdigest()
+        workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertEqual(workflow.count(manifest_sha), 3)
+        source_name = "qualification/p1g_headless/lab_support.py"
+        self.assertEqual(
+            pins["source_files"][source_name],
+            hashlib.sha256((root / source_name).read_bytes()).hexdigest(),
+        )
+        baseline = json.loads((root / ".secrets.baseline").read_bytes())
+        reviewed = [
+            row
+            for row in baseline["results"]["qualification/p1g_headless/chrome-bootstrap-pins.json"]
+            if row["line_number"] == 48
+        ]
+        self.assertEqual(len(reviewed), 1)
+        self.assertEqual(reviewed[0]["type"], "Hex High Entropy String")
+        self.assertEqual(reviewed[0]["hashed_secret"], hashlib.sha1(
+            pins["source_files"][source_name].encode("ascii")
+        ).hexdigest())
+        self.assertIs(reviewed[0]["is_secret"], False)
+
     def test_request_submission_diagnostic_discards_private_form_content(self):
         private = "SYNTHETIC_PRIVATE_URL_TOKEN_OR_ERROR"
         packet = lab.closed_request_submission(
