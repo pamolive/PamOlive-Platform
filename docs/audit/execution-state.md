@@ -1,5 +1,17 @@
 # État de reprise — 9 décembre 2026
 
+## Main exact après la PR #138
+
+- `main` est à `04503ed77ea155569f3346fcc8e49bed97603f63`, fusion normale de la [PR #138](https://github.com/pamolive/PamOlive-Platform/pull/138), sans force-push. Le workflow Expat a ajouté un job de signature du ZIP de comparaison uniquement pour `workflow_dispatch` sur `main` ; ni VEX, ni seuil de scan, ni gate de publication ne changent.
+- Le [run Expat #48236729833](https://github.com/pamolive/PamOlive-Platform/actions/runs/48236729833) sur ce SHA a réussi ses quatre jobs. L'artefact de comparaison `16253715054` a le ZIP SHA-256 `6290d9ee969fe6e7609159b0f597cfaf904c2424acf05b5c1255d4e258ddbada`. Le ZIP téléchargé par identifiant correspond au digest GitHub ; `gh attestation verify` a validé une attestation en imposant dépôt, workflow signataire, ref `main`, commit exact et runner non auto-hébergé. Les deux `.deb` ont les empreintes antérieures et `byte_equal=true`. Le même reçu conserve `reproducible_under_recorded_tcb=false`, `source_to_binary_proved=false`, `fixed4_admitted=false`, `product_qualified=false`, `publication_authorized=false`.
+- La [CI Platform exacte #48236718286](https://github.com/pamolive/PamOlive-Platform/actions/runs/48236718286) est terminée : sécurité, contrats source, bibliothèques installées et navigateur réussis. L'artefact PostgreSQL `16253911319` (ZIP SHA-256 `72b55d4824e8eb72fb0dac2594d8dd77d7f4086930e79f28701d780e01b61d05`) rapporte **1 918 tests, 42 ignorés, zéro échec** ; l'annuaire rapporte **145 tests réussis**. L'artefact navigateur `16253782020` (ZIP SHA-256 `0d945c24ea6cbfe590bd1ed794e2addfa70d6c663819473c2123df5f2d1a08bc`) rapporte **14 tests synthétiques**, zéro échec, erreur ou skip : 1 UI, 5 SSH, 2 RDP et 6 SCIM. Construction de l'image, transports natifs, HA, restauration restreinte, migration et retour arrière historiques, SBOM et Compose ont franchi leurs étapes.
+- L'unique étape en échec est le **scan de l'image exacte**. L'artefact image `16254359876` (ZIP SHA-256 `224b805eaa41ff4284329fb89de5b9bfad2baf2cbdf2a1dfd7dbec0833b4e346`) rapporte `passed=false`, `all_findings_clear=false`, **29 groupes High bloquants dont sept Expat**, 73 correspondances High OS et zéro correspondance compilée. Le config ID est `sha256:fe8c33b068f4283bf9f6676a7d692c05ec764077e05b2adf6dbd4365b2179d42`, l'archive a le SHA-256 `addff61267616be681c9cccb920feeebe76b33b59a6a8c3cae24f0ad0e0514fc` ; le lien Expat conserve `authorizes_exception=false`. L'étape de conservation de l'image pour publication a été ignorée : aucune image n'est publiée.
+- Aucun artefact Docker publié, aucun NAS contacté. La PR #104 demeure un brouillon conflictuel indépendant de l'état de `main`.
+
+**Prochaine action :** terminer la CI exacte de `main`, conserver le scan comme gate de publication, et poursuivre la preuve source→binaire/OCI ainsi que la disposition individuelle des alertes autorisées.
+
+---
+
 ## Main exact après la PR #137
 
 - `main` est à `97efb9370606ca8abeefff2e2c2c77220808bab0` après les fusions normales des PR #135, #136 et #137, sans force-push. La PR #104 reste un brouillon conflictuel et ne conditionne pas ces fusions.
