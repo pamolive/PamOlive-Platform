@@ -145,12 +145,15 @@ class ExpatEngineSnapshotTests(unittest.TestCase):
             encoding="utf-8"
         )
         first = workflow.index("- name: Recheck exact OCI Expat package and ELF bytes")
-        engine_step = workflow.index("- name: Cross-check Expat bytes through a stopped Docker Engine container")
+        engine_step = workflow.index(
+            "- name: Cross-check Expat bytes through a stopped Docker Engine container"
+        )
         scan = workflow.index("- name: Scan the exact image, qualify native matching")
         self.assertLess(first, engine_step)
         self.assertLess(engine_step, scan)
         block = workflow[engine_step:workflow.index("- name: Exercise Jansson", engine_step)]
-        names = block.split("done <<'EXPAT_OBJECTS'\n", 1)[1].split("\n          EXPAT_OBJECTS", 1)[0]
+        names = (block.split("done <<'EXPAT_OBJECTS'\n", 1)[1]
+                 .split("\n          EXPAT_OBJECTS", 1)[0])
         self.assertEqual(dict(line.strip().split("|", 1) for line in names.splitlines()),
                          {filename: path for filename, (_kind, _name, path)
                           in engine.OBJECTS.items()})

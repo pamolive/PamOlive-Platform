@@ -13,7 +13,6 @@ import re
 import stat
 from pathlib import Path
 
-
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}\Z")
 SHA = re.compile(r"[0-9a-f]{64}\Z")
 MAX_REPORT = 2 * 1024**2
