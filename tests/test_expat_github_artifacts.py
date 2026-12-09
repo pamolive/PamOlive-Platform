@@ -191,6 +191,27 @@ class ArtifactCorrelationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "zip_receipts_missing"):
             check(rows)
 
+    def test_receipt_disguised_as_directory_or_non_object_refused(self):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as zipped:
+            item = zipfile.ZipInfo(target.COMPARE_MEMBER)
+            item.create_system = 3
+            item.external_attr = (stat.S_IFDIR | 0o755) << 16
+            zipped.writestr(item, b"{}")
+        rows = inputs()
+        rows[4] = output.getvalue()
+        rows[2]["artifacts"][0]["size_in_bytes"] = len(rows[4])
+        rows[2]["artifacts"][0]["digest"] = "sha256:" + target.digest(rows[4])
+        with self.assertRaisesRegex(ValueError, "zip_receipt_size"):
+            check(rows)
+        rows = inputs()
+        changed = archive([(target.COMPARE_MEMBER, b"[]")])
+        rows[4] = changed
+        rows[2]["artifacts"][0]["size_in_bytes"] = len(changed)
+        rows[2]["artifacts"][0]["digest"] = "sha256:" + target.digest(changed)
+        with self.assertRaisesRegex(ValueError, "comparison_attempt_mismatch"):
+            check(rows)
+
 
 if __name__ == "__main__":
     unittest.main()

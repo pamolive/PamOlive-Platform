@@ -109,7 +109,8 @@ def zip_members(raw, *, artifact, wanted):
                 name = item.filename
                 path = PurePosixPath(name)
                 mode = item.external_attr >> 16
-                require(name not in names and name and not name.startswith("/")
+                require(name not in names and name not in ("", ".")
+                        and not name.startswith("/")
                         and "\\" not in name and ".." not in path.parts
                         and not path.is_absolute()
                         and path.as_posix() == name.rstrip("/")
@@ -123,7 +124,10 @@ def zip_members(raw, *, artifact, wanted):
             for name in wanted:
                 item = archive.getinfo(name)
                 limit = 1024 * 1024 if name == COMPARE_MEMBER else 2 * 1024 * 1024
-                require(not item.is_dir() and item.file_size <= limit,
+                require(not item.is_dir()
+                        and stat.S_IFMT(item.external_attr >> 16)
+                        in (0, stat.S_IFREG)
+                        and item.file_size <= limit,
                         "zip_receipt_size")
                 result[name] = archive.read(item)
             return result
@@ -158,7 +162,8 @@ def correlate(compare_run_raw, product_run_raw, compare_list_raw,
     right = zip_members(product_zip, artifact=product_artifact,
                         wanted=PRODUCT_MEMBERS)
     compare_receipt = receipts.strict_json(left[COMPARE_MEMBER], 1024 * 1024)
-    require(compare_receipt.get("run_id") == comparison_id
+    require(type(compare_receipt) is dict
+            and compare_receipt.get("run_id") == comparison_id
             and compare_receipt.get("run_attempt") == comparison["run_attempt"],
             "comparison_attempt_mismatch")
     consistency = receipts.check(
