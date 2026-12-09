@@ -1,6 +1,10 @@
 # Roadmap d’implémentation et qualification
 
-## État courant — 8 décembre 2026
+## État courant — 9 décembre 2026
+
+`main` est à `0876143` après les fusions [#131](https://github.com/pamolive/PamOlive-Platform/pull/131), [#132](https://github.com/pamolive/PamOlive-Platform/pull/132) et [#133](https://github.com/pamolive/PamOlive-Platform/pull/133). Le dernier commit de code est `422f256` ; #133 ne change que le journal d'audit. Sur [ce code exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778), 1 903 tests PostgreSQL/P0 ont passé (42 ignorés), ainsi que le navigateur synthétique, les migrations, la restauration, HA et Compose. Le scan de l'image a refusé **29 groupes High**. La porte de sécurité et la publication Docker restent fermées. Prochaine séquence : preuve produit Expat indépendante, traitement autorisé des autres groupes bloquants, réconciliation ciblée des neuf PR historiques et protection de `main`. Voir l'[état de reprise](audit/execution-state.md).
+
+## Relevé historique — 8 décembre 2026
 
 Les PR [#127](https://github.com/pamolive/PamOlive-Platform/pull/127) et
 [#128](https://github.com/pamolive/PamOlive-Platform/pull/128) sont fusionnées.

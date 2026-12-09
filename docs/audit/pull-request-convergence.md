@@ -1,6 +1,10 @@
 # Convergence des PR — état et relevés historiques
 
-## Actualisation — 8 décembre 2026
+## Actualisation — 9 décembre 2026
+
+`main` est à `0876143`. Les PR [#131](https://github.com/pamolive/PamOlive-Platform/pull/131) (backport Expat), [#132](https://github.com/pamolive/PamOlive-Platform/pull/132) (pin ADR021) et [#133](https://github.com/pamolive/PamOlive-Platform/pull/133) (journal de qualification) sont fusionnées sans force-push. Neuf PR historiques visant `main` restent ouvertes en brouillon. Leurs arbres anciens nécessitent une réconciliation par contenu ; leur présence ne prouve ni code absent de `main` ni fusion sûre. La [CI du dernier commit de code `422f256`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48204048778) est verte hors scan d'image, qui refuse 29 groupes High. Aucune image n'a été publiée.
+
+## Relevé historique — 8 décembre 2026
 
 Les PR [#32](https://github.com/pamolive/PamOlive-Platform/pull/32),
 [#127](https://github.com/pamolive/PamOlive-Platform/pull/127) et
