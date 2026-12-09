@@ -335,6 +335,28 @@ class ExpatProductTests(unittest.TestCase):
             self.assertEqual(by_name[f"deploy/expat-remediation/{name}"],
                              digest(path.read_bytes()))
 
+    def test_reviewed_public_expat_manifest_pins_match_baseline(self):
+        root = Path(__file__).resolve().parents[1]
+        manifest_sha = digest(
+            (root / "deploy/expat-remediation/source-checksums.sha256").read_bytes()
+        )
+        reviewed_sha = hashlib.sha1(manifest_sha.encode("ascii")).hexdigest()
+        baseline = json.loads((root / ".secrets.baseline").read_bytes())
+        for name, line, count in (
+            ("expat-137992-native-oracle.yml", 25, 1),
+            ("expat4-linux-qualification.yml", 28, 4),
+        ):
+            with self.subTest(workflow=name):
+                path = f".github/workflows/{name}"
+                workflow = (root / path).read_text(encoding="utf-8")
+                self.assertEqual(workflow.count(f"SOURCE_LIST_SHA256: {manifest_sha}"), count)
+                rows = [row for row in baseline["results"][path]
+                        if row["line_number"] == line]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["type"], "Hex High Entropy String")
+                self.assertEqual(rows[0]["hashed_secret"], reviewed_sha)
+                self.assertIs(rows[0]["is_secret"], False)
+
     def test_independent_failure_diagnostics_and_cleanup_contract(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/expat4-linux-qualification.yml").read_text(

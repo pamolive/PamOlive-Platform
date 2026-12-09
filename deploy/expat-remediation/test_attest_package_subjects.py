@@ -2,6 +2,8 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +17,20 @@ from test_compare_independent import IndependentComparisonTests, make_zip
 
 
 class PackageSubjectAttestationTests(unittest.TestCase):
+    def test_isolated_python_entrypoints_resolve_tracked_siblings(self):
+        scripts = Path(__file__).resolve().parent
+        for name, usage in (
+            ("attest_package_subjects.py", "usage_attest_19_arguments"),
+            ("verify_package_attestation.py", "usage_verified_json_predicate_package"),
+        ):
+            with self.subTest(script=name):
+                result = subprocess.run(
+                    [sys.executable, "-I", "-S", "-B", str(scripts / name)],
+                    capture_output=True, text=True, check=False, timeout=10,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(usage, result.stderr)
+
     def setUp(self):
         fixture = IndependentComparisonTests("test_equal_but_never_product_qualified")
         fixture.setUp()
