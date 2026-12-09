@@ -7,6 +7,7 @@
 #include <cstring>
 #include <cwchar>
 #include <type_traits>
+#include <vector>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -63,6 +64,49 @@ static bool parse(const char* bytes, size_t size) {
   return ok && state.valid && state.starts == 1 && state.ends == 1 && state.count == 2 &&
       state.text[0] == text[0] && state.text[1] == text[1];
 }
+struct BoundaryState {
+  bool trailing_high = false;
+  bool valid = true;
+  unsigned calls = 0;
+  unsigned seen = 0;
+};
+static void XMLCALL boundary_chars(void* data, const XML_Char* value, int length) {
+  BoundaryState& state = *static_cast<BoundaryState*>(data);
+  if (length <= 0) return;
+  state.calls++;
+  const XML_Char last = value[length - 1];
+  if (last >= 0xd800 && last <= 0xdbff) state.trailing_high = true;
+  for (int i = 0; i < length; i++, state.seen++) {
+    const unsigned expected = state.seen < 1023 ? 'b' :
+        state.seen == 1023 ? 0xd83d : 0xde00;
+    if (state.seen >= 1025 || static_cast<unsigned>(value[i]) != expected)
+      state.valid = false;
+  }
+}
+static bool non_native_utf16_boundary() {
+  // A surrogate pair follows 1,023 BMP units at the internal output boundary.
+  // Big-endian UTF-16 forces conversion on this Linux amd64 fixture.
+  std::vector<char> input;
+  input.reserve(2 * 1036);
+  const auto unit = [&input](unsigned short value) {
+    input.push_back(static_cast<char>(value >> 8));
+    input.push_back(static_cast<char>(value & 0xff));
+  };
+  unit('<'); unit('a'); unit('>');
+  for (int i = 0; i < 1023; i++) unit('b');
+  unit(0xd83d); unit(0xde00);
+  unit('<'); unit('/'); unit('a'); unit('>');
+  XML_Parser parser = XML_ParserCreate(nullptr);
+  if (!parser) return false;
+  BoundaryState state;
+  XML_SetUserData(parser, &state);
+  XML_SetCharacterDataHandler(parser, boundary_chars);
+  const bool parsed = XML_Parse(parser, input.data(), static_cast<int>(input.size()),
+                                XML_TRUE) == XML_STATUS_OK;
+  XML_ParserFree(parser);
+  return parsed && state.calls > 0 && state.seen == 1025 && state.valid &&
+      !state.trailing_high;
+}
 int main() {
   const rlimit cpu = {3, 3}, memory = {128UL * 1024 * 1024, 128UL * 1024 * 1024};
   REQUIRE(setrlimit(RLIMIT_CPU, &cpu) == 0 && setrlimit(RLIMIT_AS, &memory) == 0);
@@ -89,6 +133,10 @@ int main() {
     utf16le[3 + 2*i] = static_cast<char>(units[i] >> 8);
   }
   REQUIRE(parse(utf16le, sizeof(utf16le)));
+  if (!non_native_utf16_boundary()) {
+    std::fputs("UTF16_NON_NATIVE_BOUNDARY\n", stderr);
+    return 1;
+  }
   std::puts("{\"schema\":\"pamolive.expat-wide-exported-abi/1\",\"passed\":true,\"XML_Char\":2,\"XML_LChar\":1,\"wchar_t\":4,\"cpp_full_suite\":false}");
   return 0;
 }

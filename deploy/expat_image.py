@@ -37,21 +37,21 @@ MODULES = {
 }
 KEYS = {"libexpat.so.1", "libexpatw.so.1", *MODULES}
 PACKAGE_FILES = {
-    "libexpat1": PREFIX + "packages/runtime/libexpat1_2.10.0-1+pamolive3_amd64.deb",
-    "libexpat1-dev": PREFIX + "packages/sdk/libexpat1-dev_2.10.0-1+pamolive3_amd64.deb",
+    "libexpat1": PREFIX + "packages/runtime/libexpat1_2.10.0-1+pamolive4_amd64.deb",
+    "libexpat1-dev": PREFIX + "packages/sdk/libexpat1-dev_2.10.0-1+pamolive4_amd64.deb",
 }
-# Independently compared laboratory package bytes (run 48094273099). These
-# pins are external to SOURCE-REBUILD/3, which remains self-asserted DATA.
+# Independently compared laboratory package bytes (run 48198204628). These
+# pins are external to SOURCE-REBUILD/3 self-asserted DATA.
 REVIEWED_PACKAGE_PINS = {
-    "libexpat1": (131908, "831a9558bbb11aac550a0e7c9489d2ffda60326c05d26dcf38aa1d0a97d93474"),
-    "libexpat1-dev": (190428, "b6ba798ac7574a80f812e85e26eeeadef6ff0f903f1de08ed807e8cce0d7b7cb"),
+    "libexpat1": (131972, "12cc153f2bc8430bccfb0d5228e7336e18582826d2de069cae61852cccc70be1"),
+    "libexpat1-dev": (190208, "e110d2f9c944968cb8dfd9983b49e4ef7767980828ed59ff1da99f9b54cc7d6e"),
 }
-# Reviewed in the exact PR #111 image for aca66de (tested merge f852567).
-REVIEWED_REBUILD_SHA256 = "541f1f1c9dda8a990ab914df22103e1fbb5ef5d3b0cf043d739d15fb20682ddb"
+# First-build receipt/ELF bytes (run 48197086244); exact-image CI remains required.
+REVIEWED_REBUILD_SHA256 = "76a5e101a2d41824299d6ea01963ed0c1aa1c2bf1acd846daeaa52bf60c5e2f9"
 REVIEWED_ACTIVE_ELF = {
     "_elementtree": "08986d651312fef49e9c2450193d7ceecb43b65605ce880c96051953cc0a6629",
-    "libexpat.so.1": "9d570b36934c7b8c1e0fe920e7e71a5bb5fe8981dabafb7da9f159a827bbbbf8",
-    "libexpatw.so.1": "c7317fe8b082712de398604ee829554c7dbb9e606f09a9699cc3ef83df2c3065",
+    "libexpat.so.1": "dcd0cea4b6f18f2fada203054965e7dfcc3cf0dc705c51dc9adea35023ea288d",
+    "libexpatw.so.1": "0b5ad7df93d4a22a354e92da55dc07fe7ded81c3f91c431bc8bbb80e969660d9",
     "pyexpat": "4e9d0af8b9b0af4bb998f0bff493d608adebe11f534fc5d771e860cf1b2f9e92",
 }
 REVIEWED_OLD_ELF = {
@@ -116,7 +116,7 @@ def check_package(raw):
         matches.append(fields)
     gate.require(
         len(matches) == 1
-        and matches[0].get("Version") == "2.10.0-1+pamolive3"
+        and matches[0].get("Version") == "2.10.0-1+pamolive4"
         and matches[0].get("Status") == "install ok installed"
         and matches[0].get("Architecture") == "amd64",
         "expat_dpkg_identity",
@@ -199,6 +199,21 @@ NEW_ADVISORY_PROOF = {
     "advisories_admitted": False,
     "product_qualified": False,
 }
+UTF16_BOUNDARY_PROOF = {
+    "schema": "pamolive.expat-utf16-boundary-backport/1",
+    "local_package_version": "2.10.0-1+pamolive4",
+    "release_sha256": "5466a341f9c692ef7a958a6881311be597f8e1ce345984cf78414f54793dea4c",
+    "upstream_pr": 1519,
+    "local_patch_sha256": "3ec4bf04436fa2b34a6540e525ebdc79f6f2991cb22242ccb5257793b2281f8c",
+    "pre_sha256": "07dda873d9d75643f9e4a1b83878ba0230f7782966375449928387c85a62caf8",
+    "post_sha256": "6642b5786a8c168f32ab428dd1b81f15e5251598ece1d338af16e0374e73f100",
+    "old_local_patches_preserved": True,
+    "source_only_receipt": True,
+    "upstream_signature_covers_local_rebase": False,
+    "binary_built": False,
+    "advisory_admitted": False,
+    "product_qualified": False,
+}
 SOURCE_AUDIT_HASHES = {
     "lib/xmlparse.c": "9443794afe78dfab5cccf27e803b30359a55dbf9eaadbd54297522b72356833c",
     "Changes": "b200119004e21b89102f35b551bcdd26a479d0b882c98435e6b53e08ca75dd39",
@@ -227,12 +242,17 @@ def check_source_rebuild(value):
         == gate.canonical(NEW_ADVISORY_PROOF),
         "expat_new_advisory_backport_proof",
     )
+    gate.require(
+        gate.canonical(value.get("utf16_boundary_backport"))
+        == gate.canonical(UTF16_BOUNDARY_PROOF),
+        "expat_utf16_boundary_backport_proof",
+    )
     rows = value.get("packages")
     gate.require(
         type(rows) is list
         and len(rows) == 2
         and {r.get("package") for r in rows} == {"libexpat1", "libexpat1-dev"}
-        and all(r.get("version") == "2.10.0-1+pamolive3" for r in rows),
+        and all(r.get("version") == "2.10.0-1+pamolive4" for r in rows),
         "expat_local_rebuild_packages",
     )
     gate.require(value.get("fixed4_admitted") is False, "expat_local_rebuild_authority")
@@ -278,6 +298,7 @@ def check_embedded_receipts(source_audit, sanitizer, qualification, source_rebui
     gate.require(gate.canonical(source_audit) == gate.canonical({
         "local_backports": LOCAL_BACKPORT_PROOF,
         "new_advisory_backports": NEW_ADVISORY_PROOF,
+        "utf16_boundary_backport": UTF16_BOUNDARY_PROOF,
         "equal_source_hashes": SOURCE_AUDIT_HASHES,
         "overflow_checks": "source only; no huge trigger executed",
         "crypto_or_runtime_proved": False,
@@ -286,6 +307,7 @@ def check_embedded_receipts(source_audit, sanitizer, qualification, source_rebui
         "schema": "pamolive.expat-sanitizer/3",
         "local_backports": LOCAL_BACKPORT_PROOF,
         "new_advisory_backports": NEW_ADVISORY_PROOF,
+        "utf16_boundary_backport": UTF16_BOUNDARY_PROOF,
         "test_only_source_delta": "two actual-local size_t static assertions",
         "UBSan": True,
         "full_huge_attribute_trigger_executed": False,
@@ -314,6 +336,9 @@ def check_embedded_receipts(source_audit, sanitizer, qualification, source_rebui
                  source_rebuild.get("new_advisory_backports") ==
                  source_audit["new_advisory_backports"] ==
                  sanitizer["new_advisory_backports"] and
+                 source_rebuild.get("utf16_boundary_backport") ==
+                 source_audit["utf16_boundary_backport"] ==
+                 sanitizer["utf16_boundary_backport"] and
                  source_rebuild.get("tests") == ["build/check", "buildw/tests/check"] and
                  source_rebuild.get("full_CXX_suite_claimed") is False and
                  source_rebuild.get("local_build_attestation") is False,
@@ -350,7 +375,7 @@ def check_reviewed_rebuild(active, source_rebuild, status):
     gate.require(
         len(expat_packages) == 1
         and expat_packages[0]["Package"] == "libexpat1"
-        and expat_packages[0].get("Source") in ("expat", "expat (2.10.0-1+pamolive3)"),
+        and expat_packages[0].get("Source") in ("expat", "expat (2.10.0-1+pamolive4)"),
         "expat_reviewed_dpkg_source",
     )
 
@@ -441,7 +466,7 @@ def examine(archive, expected_image_id, *, reviewed_rebuild=False):
         runtime = data[PATHS[5]]
         gate.require(
             runtime.get("schema") == "pamolive.expat-runtime/2"
-            and runtime["package_version"] == "2.10.0-1+pamolive3"
+            and runtime["package_version"] == "2.10.0-1+pamolive4"
             and runtime["fixed4_admitted"] is False,
             "expat_runtime_receipt",
         )

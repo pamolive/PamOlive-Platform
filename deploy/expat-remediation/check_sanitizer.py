@@ -12,6 +12,7 @@ from common import ENV, HERE, command, material, need, read, record, sha, write_
 from negative_guard_tests import json_value, lifecycle
 from new_advisory_candidate import apply_backports as apply_new_backports
 from source_audit import apply_backports
+from utf16_boundary_candidate import apply_backport as apply_utf16_backport
 
 
 def build_step(args, source, log, *, stage, **options):
@@ -217,6 +218,9 @@ def main(materials, output):
     new_backports = apply_new_backports(
         source, output / "NEW-ADVISORY-BACKPORTS.json", debian=False
     )
+    utf16_backport = apply_utf16_backport(
+        source, output / "UTF16-BOUNDARY-BACKPORT.json", debian=False
+    )
     patched = read(xmlparse, 1024**2)
     xmlparse.write_bytes(instrument(patched))
     build_step(
@@ -256,6 +260,7 @@ def main(materials, output):
             "schema": "pamolive.expat-sanitizer/3",
             "local_backports": backports,
             "new_advisory_backports": new_backports,
+            "utf16_boundary_backport": utf16_backport,
             "test_only_source_delta": "two actual-local size_t static assertions",
             "UBSan": True,
             "full_huge_attribute_trigger_executed": False,

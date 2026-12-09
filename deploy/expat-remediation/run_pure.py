@@ -51,6 +51,7 @@ import test_os_release  # noqa: E402 -- same audit protects the two fake-IO guar
 import test_package_export  # noqa: E402 -- canonical public package DATA only
 import test_python_pgo  # noqa: E402 -- same audit covers pure optimization-policy models
 import test_sanitizer_release  # noqa: E402 -- pinned release DATA and fake build commands
+import test_utf16_boundary_candidate  # noqa: E402 -- pinned source-only UTF-16 backport
 import test_wide_test_port  # noqa: E402 -- test-only ushort port boundaries
 
 if len(sys.argv) == 3:
@@ -68,6 +69,7 @@ suite = unittest.TestSuite(
         unittest.defaultTestLoader.loadTestsFromModule(test_package_export),
         unittest.defaultTestLoader.loadTestsFromModule(test_python_pgo),
         unittest.defaultTestLoader.loadTestsFromModule(test_sanitizer_release),
+        unittest.defaultTestLoader.loadTestsFromModule(test_utf16_boundary_candidate),
         unittest.defaultTestLoader.loadTestsFromModule(test_wide_test_port),
     ]
 )

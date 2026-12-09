@@ -20,7 +20,10 @@ class PackageExportTests(unittest.TestCase):
     def setUp(self):
         self.bodies = {
             name: (b"runtime" if name.startswith("libexpat1_") else b"sdk") * 113
-            for name in verifier.PINS
+            for name in (
+                f"libexpat1_{producer.LOCAL_VERSION}_amd64.deb",
+                f"libexpat1-dev_{producer.LOCAL_VERSION}_amd64.deb",
+            )
         }
         self.pins = {
             name: (len(body), hashlib.sha256(body).hexdigest())

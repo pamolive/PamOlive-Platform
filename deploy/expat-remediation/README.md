@@ -76,3 +76,20 @@ test-port manifest has been re-pinned to the resulting 452-case source tree.
 See `docs/audit/expat-three-backports-pr111.md` for the precise scope and
 remaining Linux/image qualification. No CVE or image is admitted by this
 local source integration.
+
+## UTF-16 conversion boundary backport
+
+The next local package version is `2.10.0-1+pamolive4`. It preserves the five
+earlier backports and adds the upstream `xmltok.c` correction from libexpat PR
+#1519 for CVE-2026-134703. The patch is applied only to the pinned postimage
+of the older `xmltok.c` backport. The wide exported ABI regression uses
+opposite-endian UTF-16 and places a surrogate pair at the output boundary.
+
+The unpatched package failed this regression in Linux run `48194486630`; its
+public build log records the `UTF16_NON_NATIVE_BOUNDARY` stderr marker as
+base64 in the bounded failure receipt. The patched build passed in
+run `48197086244`. Run `48198204628` built the two Debian packages twice in
+independent jobs and found their bytes equal. These observations do not prove
+source-to-binary causality, qualify a product image, close the image scan, or
+authorize a vulnerability exception. Exact product-image validation remains
+required before this package can be admitted to a release.

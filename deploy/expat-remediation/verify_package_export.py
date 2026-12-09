@@ -15,19 +15,19 @@ import sys
 import tarfile
 from pathlib import Path, PurePosixPath
 
-VERSION = "2.10.0-1+pamolive3"
+VERSION = "2.10.0-1+pamolive4"
 ARCH = "amd64"
-# External review target: PR #111 image report from run 48055423294,
-# config sha256:508bfc1be745f6fb462fbd8e82e3e60e094f0f65feec4089d47a0309df694058.
+# Candidate bytes observed in the first isolated build, run 48197086244.
+# Independent rebuild and exact-image qualification remain mandatory.
 # These pins are code/CI inputs, not values learned from SOURCE-REBUILD/3.
 PINS = {
     f"libexpat1_{VERSION}_{ARCH}.deb": (
-        131908,
-        "831a9558bbb11aac550a0e7c9489d2ffda60326c05d26dcf38aa1d0a97d93474",
+        131972,
+        "12cc153f2bc8430bccfb0d5228e7336e18582826d2de069cae61852cccc70be1",
     ),
     f"libexpat1-dev_{VERSION}_{ARCH}.deb": (
-        190428,
-        "b6ba798ac7574a80f812e85e26eeeadef6ff0f903f1de08ed807e8cce0d7b7cb",
+        190208,
+        "e110d2f9c944968cb8dfd9983b49e4ef7767980828ed59ff1da99f9b54cc7d6e",
     ),
 }
 INNER_PATH = "build/packages.tar"
