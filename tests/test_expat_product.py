@@ -274,7 +274,7 @@ class ExpatProductTests(unittest.TestCase):
         self.assertNotIn("id-token: write", compare)
         self.assertIn("github.event_name == 'workflow_dispatch'", attestation)
         self.assertIn("github.ref == 'refs/heads/main'", attestation)
-        self.assertIn("needs: [expat4-compare]", attestation)
+        self.assertIn("needs: [expat4-linux, expat4-independent, expat4-compare]", attestation)
         self.assertIn("id-token: write", attestation)
         self.assertIn("attestations: write", attestation)
         self.assertIn("artifact-metadata: write", attestation)
@@ -283,6 +283,10 @@ class ExpatProductTests(unittest.TestCase):
         self.assertIn("sha256sum \"$ZIP_PATH\"", attestation)
         self.assertIn("actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6", attestation)
         self.assertIn("subject-path: ${{ runner.temp }}/expat4-byte-compare-", attestation)
+        self.assertIn("attest_package_subjects.py", attestation)
+        self.assertIn("verify_package_attestation.py", attestation)
+        self.assertIn("expat-package-byte-observation/v1", attestation)
+        self.assertIn("subject-path: ${{ runner.temp }}/expat4-package-attest-", attestation)
         for key in ("product_qualified=true", "fixed4_admitted=true",
                     "publication_authorized=true", "VEX"):
             self.assertNotIn(key, attestation)
@@ -298,7 +302,7 @@ class ExpatProductTests(unittest.TestCase):
         self.assertIn("verify_package_export.py", workflow)
         self.assertIn('"$EVIDENCE/native-evidence.tar" "$EVIDENCE/package-export.json"', workflow)
         self.assertIn("${{ env.EVIDENCE }}/package-export.json", workflow)
-        self.assertEqual(workflow.count(f"SOURCE_LIST_SHA256: {digest(checksums)}"), 3)
+        self.assertEqual(workflow.count(f"SOURCE_LIST_SHA256: {digest(checksums)}"), 4)
         for marker in (
             "expat4-independent:", "expat4-compare:",
             "needs: [expat4-linux, expat4-independent]",
@@ -321,6 +325,8 @@ class ExpatProductTests(unittest.TestCase):
         for name in (
             "build_debian.py", "run_pure.py", "test_os_release.py",
             "compare_independent.py", "test_compare_independent.py",
+            "attest_package_subjects.py", "verify_package_attestation.py",
+            "test_attest_package_subjects.py",
             "freeze_container_outputs.py", "test_freeze_container_outputs.py",
             "common.py", "wide_test_port.py", "test_wide_test_port.py",
             "test_common_local_tool.py",

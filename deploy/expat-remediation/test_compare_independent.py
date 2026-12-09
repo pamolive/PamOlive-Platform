@@ -240,6 +240,7 @@ class IndependentComparisonTests(unittest.TestCase):
         for ref in (
             "refs/heads/agent/expat-139881-backport",
             "refs/heads/agent/expat-sealed-context",
+            "refs/heads/agent/expat-deb-attestation",
         ):
             with self.subTest(ref=ref):
                 first, second = dict(a), dict(b)

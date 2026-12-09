@@ -279,6 +279,7 @@ def run_identity(body, *, sha, run_id, attempt, job, repository, expected_ref,
             "refs/heads/agent/expat4-linux-qualification",
             "refs/heads/agent/expat-139881-backport",
             "refs/heads/agent/expat-sealed-context",
+            "refs/heads/agent/expat-deb-attestation",
         }
          and expected_event in {"push", "workflow_dispatch"})
         or (expected_ref == "refs/heads/main"

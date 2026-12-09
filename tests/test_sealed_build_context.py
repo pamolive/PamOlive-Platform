@@ -508,22 +508,26 @@ class SealedContextTests(TestCase):
         self.add_expat_dockerfile()
         with self.fs.install(), patch.object(expat_gate, "Path", MemoryPath):
             self.seal()
-            with patch.dict(os.environ, self.expat_ci_env("independent")):
-                with patch.object(
-                    expat_gate.subprocess, "run", return_value=SimpleNamespace(returncode=0)
-                ) as run:
-                    self.assertEqual(
-                        expat_gate.consume(
-                            "/sealed/context.tar",
-                            "/sealed/receipt.json",
-                            "/sealed/manifest.json",
-                            "/sealed/probe.json",
-                            "a" * 40,
-                            "expat-prepared",
-                            "independent",
-                        ),
-                        0,
-                    )
+            for ref in ("refs/heads/agent/expat-sealed-context",
+                        "refs/heads/agent/expat-deb-attestation"):
+                with self.subTest(ref=ref), patch.dict(
+                    os.environ, {**self.expat_ci_env("independent"), "GITHUB_REF": ref}
+                ):
+                    with patch.object(
+                        expat_gate.subprocess, "run", return_value=SimpleNamespace(returncode=0)
+                    ) as run:
+                        self.assertEqual(
+                            expat_gate.consume(
+                                "/sealed/context.tar",
+                                "/sealed/receipt.json",
+                                "/sealed/manifest.json",
+                                "/sealed/probe.json",
+                                "a" * 40,
+                                "expat-prepared",
+                                "independent",
+                            ),
+                            0,
+                        )
             argv = run.call_args.args[0]
             self.assertEqual(
                 argv[argv.index("--tag") + 1],
