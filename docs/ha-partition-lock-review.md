@@ -53,7 +53,20 @@ acquisition is refused by `lock_timeout`; with server expiry, it succeeds
 inside the HTTP deadline. This test and a repeat of the full two-node
 database-partition qualification **still require an isolated PostgreSQL
 runner**. Local Docker Desktop had no Linux-engine socket, so they were not
-executed locally. On local SQLite, the targeted suite ran **35 tests, 0
-failures, 2 expected PostgreSQL skips**. Pure configuration tests ran 4/4;
-`compileall` and `git diff --check` passed. No NAS, production database,
+executed locally. On local SQLite, the targeted suite ran **41 tests, 0
+failures, 3 expected PostgreSQL skips**. Pure configuration tests ran 4/4;
+Ruff and `git diff --check` passed. No NAS, production database,
 real identity, secret, push, or deployment was used.
+
+The first PR #152 CI reached the P0 trust ceremony unit gate before the
+two-node partition step. It failed in `require_test_database`, before any
+ceremony, because that P0 test uses the synthetic database qualification flag
+without enabling partition mode. The effective GUC check now applies only
+when `PAMOLIVE_HA_MODE=1`; the two-node Compose validator still requires that
+mode and verifies 3000 ms. A separate local regression exercises the P0
+trust fixture without the GUC. The security job found a test-only URL with
+synthetic Basic Auth credentials; its URL now contains no credentials, and
+the unchanged secret scanner reports no finding for that file. The later
+public Engine metadata collector exited 42; its log does not distinguish an
+incomplete prerequisite from the collector's bounded error path. This patch
+does not change that independent gate.

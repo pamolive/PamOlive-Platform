@@ -15,7 +15,9 @@ def idle_transaction_timeout_ms(environment):
     raw = environment.get("PAMOLIVE_HA_DB_IDLE_TIMEOUT_MS")
     if mode not in (None, "0", "1") or qualification not in (None, "0", "1"):
         raise ValueError("Invalid HA mode or qualification flag.")
-    enabled = mode == "1" or qualification == "1"
+    # The qualification flag also covers P0 trust ceremonies that do not test
+    # a database partition. The explicit HA mode selects this connection GUC.
+    enabled = mode == "1"
     if not enabled:
         if raw is not None:
             raise ValueError("HA database timeout requires HA mode.")

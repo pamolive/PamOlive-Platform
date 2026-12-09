@@ -407,7 +407,7 @@ class ActiveActiveGuardTests(TestCase):
                 validate_configuration(config)
 
     def test_fixture_refuses_sqlite_and_every_nonqualification_database(self):
-        with patch.dict("os.environ", {"PAMOLIVE_HA_QUALIFICATION": "1"}):
+        with patch.dict("os.environ", {"PAMOLIVE_HA_QUALIFICATION": "1", "PAMOLIVE_HA_MODE": "1"}):
             with patch("django.db.connection.vendor", "sqlite"), self.assertRaises(RuntimeError):
                 require_test_database()
             with patch("django.db.connection.vendor", "postgresql"):
@@ -435,6 +435,21 @@ class ActiveActiveGuardTests(TestCase):
         with patch.dict("os.environ", {"PAMOLIVE_HA_QUALIFICATION": "0"}):
             with self.assertRaises(RuntimeError):
                 require_test_database()
+
+    def test_p0_trust_fixture_uses_synthetic_database_without_partition_mode(self):
+        with (
+            patch.dict("os.environ", {"PAMOLIVE_HA_QUALIFICATION": "1", "PAMOLIVE_HA_MODE": "0"}),
+            patch("django.db.connection.vendor", "postgresql"),
+            patch.dict("django.db.connection.settings_dict", {"NAME": "test_pamolive_ha_trust"}),
+            patch("django.db.connection.cursor") as cursor,
+        ):
+            cursor.return_value.__enter__.return_value.fetchone.side_effect = [
+                ("test_pamolive_ha_trust",),
+            ]
+            require_test_database()
+            cursor.return_value.__enter__.return_value.execute.assert_called_once_with(
+                "SELECT current_database()"
+            )
 
     def test_environment_derives_only_the_dedicated_database_and_does_not_expand_credentials(self):
         result = environment(
