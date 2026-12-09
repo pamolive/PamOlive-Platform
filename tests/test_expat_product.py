@@ -257,6 +257,33 @@ class ExpatProductTests(unittest.TestCase):
                 rows = [(member.name, archive.extractfile(member).read()) for member in archive]
             self.assertEqual(rows, [value for value in packages.values()])
 
+    def test_compare_attestation_is_scoped_to_main_and_cannot_release(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/expat4-linux-qualification.yml").read_text(
+            encoding="utf-8"
+        )
+        compare = workflow.split("  expat4-compare:\n", 1)[1].split(
+            "  expat4-attest-compare:\n", 1
+        )[0]
+        attestation = workflow.split("  expat4-attest-compare:\n", 1)[1]
+        self.assertIn("artifact_id: ${{ steps.upload.outputs.artifact-id }}", compare)
+        self.assertIn("artifact_digest: ${{ steps.upload.outputs.artifact-digest }}", compare)
+        self.assertNotIn("id-token: write", compare)
+        self.assertIn("github.event_name == 'workflow_dispatch'", attestation)
+        self.assertIn("github.ref == 'refs/heads/main'", attestation)
+        self.assertIn("needs: [expat4-compare]", attestation)
+        self.assertIn("id-token: write", attestation)
+        self.assertIn("attestations: write", attestation)
+        self.assertIn("artifact-metadata: write", attestation)
+        self.assertIn("run.get('id') == int(os.environ['GITHUB_RUN_ID'])", attestation)
+        self.assertIn("row.get('digest') == os.environ['COMPARE_DIGEST']", attestation)
+        self.assertIn("sha256sum \"$ZIP_PATH\"", attestation)
+        self.assertIn("actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6", attestation)
+        self.assertIn("subject-path: ${{ runner.temp }}/expat4-byte-compare-", attestation)
+        for key in ("product_qualified=true", "fixed4_admitted=true",
+                    "publication_authorized=true", "VEX"):
+            self.assertNotIn(key, attestation)
+
     def test_package_export_workflow_contract_on_host(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github/workflows/expat4-linux-qualification.yml").read_text(

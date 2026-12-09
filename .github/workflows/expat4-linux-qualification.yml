@@ -449,6 +449,9 @@ jobs:
     if: needs['expat4-linux'].result == 'success' && needs['expat4-independent'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && (github.ref == 'refs/heads/agent/expat4-linux-qualification' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     permissions:
       contents: read
       actions: read
@@ -539,9 +542,72 @@ jobs:
             "$CHECK/context.json" deploy/expat-remediation/source-checksums.sha256 \
             "$CHECK/compare.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
         timeout-minutes: 2
         with:
           name: expat4-byte-compare-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.CHECK }}/compare.json
           if-no-files-found: error
           retention-days: 7
+  expat4-attest-compare:
+    needs: [expat4-compare]
+    if: needs['expat4-compare'].result == 'success' && github.repository == 'pamolive/PamOlive-Platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      COMPARE_ID: ${{ needs['expat4-compare'].outputs.artifact_id }}
+      COMPARE_DIGEST: ${{ needs['expat4-compare'].outputs.artifact_digest }}
+      COMPARE_NAME: expat4-byte-compare-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Re-fetch and verify the exact comparison ZIP before signing
+        shell: bash
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP_PATH: ${{ runner.temp }}/expat4-byte-compare-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}.zip
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$COMPARE_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          if [[ "$COMPARE_DIGEST" =~ ^[a-f0-9]{64}$ ]]; then COMPARE_DIGEST="sha256:$COMPARE_DIGEST"; fi
+          [[ "$COMPARE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$COMPARE_ID"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-time 30 --max-filesize 262144 --retry 0 \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$api" -o "$RUNNER_TEMP/expat4-compare-meta.json"
+          python3 -I -S -B - "$RUNNER_TEMP/expat4-compare-meta.json" <<'PY'
+          import json, os, sys
+          with open(sys.argv[1], encoding='utf-8') as stream:
+              row = json.load(stream)
+          run = row.get('workflow_run') if type(row) is dict else None
+          assert type(run) is dict
+          assert row.get('id') == int(os.environ['COMPARE_ID'])
+          assert row.get('name') == os.environ['COMPARE_NAME']
+          assert row.get('digest') == os.environ['COMPARE_DIGEST']
+          assert row.get('expired') is False
+          assert type(row.get('size_in_bytes')) is int
+          assert 0 < row['size_in_bytes'] <= 16 * 1024 * 1024
+          assert run.get('id') == int(os.environ['GITHUB_RUN_ID'])
+          assert run.get('head_sha') == os.environ['GITHUB_SHA']
+          assert run.get('head_branch') == 'main'
+          PY
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-time 60 --max-filesize 16777216 --retry 0 \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$api/zip" -o "$ZIP_PATH"
+          test "$(wc -c < "$ZIP_PATH")" -le 16777216
+          test "$(sha256sum "$ZIP_PATH" | cut -d' ' -f1)" = "${COMPARE_DIGEST#sha256:}"
+      - name: Sign comparison ZIP digest as diagnostic provenance only
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/expat4-byte-compare-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}.zip

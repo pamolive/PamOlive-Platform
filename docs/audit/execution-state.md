@@ -1,5 +1,17 @@
 # État de reprise — 9 décembre 2026
 
+## Main exact après la PR #137
+
+- `main` est à `97efb9370606ca8abeefff2e2c2c77220808bab0` après les fusions normales des PR #135, #136 et #137, sans force-push. La PR #104 reste un brouillon conflictuel et ne conditionne pas ces fusions.
+- La [CI Platform #48229514965](https://github.com/pamolive/PamOlive-Platform/actions/runs/48229514965) a passé sécurité, contrats source, bibliothèques installées et navigateur ; PostgreSQL : **1 917 tests, zéro échec, 42 ignorés** ; annuaire : **145 tests réussis**. Le job image échoue uniquement à l'étape du scan exact : **29 groupes High bloquants, dont 7 Expat**. Aucune image n'est publiée.
+- Le [run Expat manuel #48229583551](https://github.com/pamolive/PamOlive-Platform/actions/runs/48229583551) a passé ses trois jobs au même SHA. Les deux `.deb` reconstruits restent identiques octet pour octet. La corrélation des métadonnées GitHub, des ZIP exacts et des reçus produit a réussi ; elle reste diagnostique (`source_to_binary_proved=false`, `product_qualified=false`, `publication_authorized=false`).
+- Travail en cours sur `agent/expat-compare-attestation` : signature du ZIP de comparaison uniquement après un déclenchement manuel sur `main`, sous une permission OIDC limitée au job. Cette étape ne modifie aucun gate, aucune exception CVE et aucun seuil de scan. Elle doit être validée par CI puis sur un run exact de `main` avant toute revendication d'attestation effective.
+- Les autres brouillons ne sont pas intégrés en bloc. Aucun NAS, système réel ou secret réel n'est utilisé pour cette validation.
+
+**Prochaine action :** valider la branche d'attestation, la fusionner selon les contrôles du dépôt, puis vérifier sa signature sur le run exact de `main`. Garder la publication Docker suspendue tant que le scan produit n'est pas résolu.
+
+---
+
 ## Main exact après la PR #135
 
 - `main` est à `a6da54ae856a988f613d949f2958a8ba8cbf7ebe`. La [PR #135](https://github.com/pamolive/PamOlive-Platform/pull/135) a ajouté un diagnostic Expat manuel sur `main`, fusionné sans force-push. Elle ne modifie ni l'admission des correctifs, ni le seuil du scan, ni la publication.

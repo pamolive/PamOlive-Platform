@@ -10,6 +10,17 @@ laboratoire CI ».
 
 ## État de mise en œuvre au 9 décembre 2026
 
+Après l'intégration de la PR #137, `main` est à `97efb9370606ca8abeefff2e2c2c77220808bab0`.
+Le run Expat manuel de ce commit et la CI produit exacte ont été corrélés par
+leurs identités GitHub et les SHA-256 des ZIP téléchargés. Une étape CI
+supplémentaire est préparée pour attester le ZIP du rapport de comparaison,
+après relecture de ses métadonnées et de son digest. Elle ne s'exécute que
+sur `workflow_dispatch` de `main`, avec l'identité OIDC limitée à ce job.
+L'attestation porte sur ce ZIP et l'identité du workflow : elle n'atteste pas
+la causalité source vers binaire ni les octets de l'archive OCI produit.
+Les champs d'admission CVE, de qualification produit et de publication restent
+à `false`.
+
 Le candidat intégré sur `main` est désormais `2.10.0-1+pamolive4` avec six
 backports locaux épinglés. Le
 [run indépendant du main exact](https://github.com/pamolive/PamOlive-Platform/actions/runs/48214262539)
