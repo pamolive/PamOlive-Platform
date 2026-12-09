@@ -5,6 +5,13 @@
 n'est revendiquée. Le résultat doit être rejoué sur le SHA issu de la
 réconciliation avec `main` avant intégration.
 
+Le workflow accepte un `push` sur sa branche dédiée ou un lancement manuel
+(`workflow_dispatch`) sur `main` uniquement. Ses deux gardes, au niveau du job
+et avant l'import du code, imposent ces couples événement/référence ; le
+manifeste source et celui de l'oracle sont épinglés séparément. Le lancement
+sur `main` reste un témoin diagnostique, sans admission de CVE ni autorisation
+de publication.
+
 La PR #104 au SHA `fb02e9614d6fa9aec0557b234909a69c1e81644e` possède une
 décision `fixed_by_backport` pour cette CVE et un paquet Expat local plus récent.
 Sa décision s'appuie sur le patch, la reconstruction et l'identité de l'image.

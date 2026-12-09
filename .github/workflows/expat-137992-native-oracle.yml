@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   oracle:
-    if: github.repository == 'pamolive/PamOlive-Platform' && github.ref == 'refs/heads/agent/expat137992-native-oracle'
+    if: github.repository == 'pamolive/PamOlive-Platform' && ((github.event_name == 'push' && github.ref == 'refs/heads/agent/expat137992-native-oracle') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     defaults:
@@ -22,8 +22,8 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 02ad1827c5ebcf3214456e5fcd7357e29f6bebfc9968139c6f93ae87cb5d47a6
-      ORACLE_LIST_SHA256: ad1268da3137a00e9374fad2a3b7e3035016792b5ecece429e6dbf461066ae5c
+      SOURCE_LIST_SHA256: 4024d82ca578c14a8b7c7c2cc9f0e5f3ea17a2cdeff88f760ae42dab00667943
+      ORACLE_LIST_SHA256: fc637a5bb940a250259c59b63e9c3884a115e252d9dd729d210e8eda7b200566
       PREPARED_IMAGE: pamolive-expat137992-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -39,7 +39,10 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          test "$GITHUB_REF" = refs/heads/agent/expat137992-native-oracle
+          case "$GITHUB_REF:$GITHUB_EVENT_NAME" in
+            refs/heads/agent/expat137992-native-oracle:push|refs/heads/main:workflow_dispatch) ;;
+            *) exit 1 ;;
+          esac
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test ! -e "$EVIDENCE" && test ! -e "$CONTEXT"
