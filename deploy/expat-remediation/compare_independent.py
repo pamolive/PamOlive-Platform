@@ -15,6 +15,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from causal_probe import (  # noqa: E402 -- isolated script bootstrap
+    ELF_EXPORTS,
+    LIBRARIES,
+    MARKED_EXPORT,
+    PACKAGE,
+    SOURCES,
+    marked_elf_symbols,
+    marker,
+    package_payload_bytes,
+)
 from verify_package_export import (  # noqa: E402 -- isolated script bootstrap
     MAX_OUTER,
     PINS,
@@ -44,7 +54,8 @@ FIRST_FILES = frozenset({
 SECOND_FILES = frozenset({
     "run.json", "inputs.sha256", "committed-context.json", "toolchain.txt",
     "full-packages.txt", "binaries.sha256", "packages.tar", "independent.log",
-    "build-status.json", "cleanup.json", "snapshot.json",
+    "build-status.json", "cleanup.json", "snapshot.json", "causal-probe.json",
+    "causal-libexpat.so", "causal-libexpatw.so", MARKED_EXPORT,
 })
 LIMITS = {
     "native-evidence.tar": MAX_OUTER,
@@ -55,6 +66,9 @@ LIMITS = {
     "authentication.log": 2 * 1024**2,
     "proof-export.log": 2 * 1024**2,
     "independent.log": 8 * 1024**2,
+    "causal-libexpat.so": 2 * 1024**2,
+    "causal-libexpatw.so": 2 * 1024**2,
+    MARKED_EXPORT: 1024**2,
 }
 MAX_FIRST_ZIP = 64 * 1024**2
 MAX_SECOND_ZIP = 12 * 1024**2
@@ -283,6 +297,8 @@ def run_identity(body, *, sha, run_id, attempt, job, repository, expected_ref,
         }
          and expected_event in {"push", "workflow_dispatch"})
         or (expected_ref == "refs/heads/main"
+            and expected_event == "workflow_dispatch")
+        or (expected_ref == "refs/heads/agent/expat-causal-proof-20261209"
             and expected_event == "workflow_dispatch"),
         "controller_event_ref",
     )
@@ -291,6 +307,63 @@ def run_identity(body, *, sha, run_id, attempt, job, repository, expected_ref,
 def package_bodies(raw):
     rows = members(raw, 1024**2, outer=False)
     return {item.name: body for item, body in rows}
+
+
+def causal_receipt(raw, *, sha, run_id, attempt, packages_tar, observed, files):
+    """Bind a disposable build observation without promoting its authority."""
+    row = strict_json(raw)
+    require(type(row) is dict and set(row) == {
+        "schema", "revision", "run_id", "run_attempt", "source_post_sha256",
+        "marker_sha256", "clean_package_sha256", "marked_package_sha256",
+        "clean_elf_sha256", "marked_elf_sha256", "clean_export_sha256",
+        "source_files_compiled_observed", "source_to_binary_proved",
+        "product_qualified", "authorizes_exception", "publication_authorized",
+    } and row["schema"] == "pamolive.expat-causal-differential/1"
+            and row["revision"] == sha and row["run_id"] == run_id
+            and row["run_attempt"] == attempt
+            and row["source_files_compiled_observed"] is True
+            and all(row[name] is False for name in (
+                "source_to_binary_proved", "product_qualified",
+                "authorizes_exception", "publication_authorized")),
+            "causal_receipt_identity_or_authority")
+    require(row["source_post_sha256"] == {
+        name: expected for name, (_, expected) in SOURCES.items()
+    } and row["marker_sha256"] == {
+        name: digest(marker(name, sha, str(run_id), str(attempt)))
+        for name in SOURCES
+    }, "causal_receipt_source_or_marker")
+    clean_package = next(item for item in observed["packages"]
+                         if item["name"].startswith("libexpat1_"))
+    require(row["clean_package_sha256"] == clean_package["sha256"]
+            and row["clean_export_sha256"] == digest(packages_tar)
+            and row["marked_package_sha256"] == digest(files[MARKED_EXPORT])
+            and row["marked_package_sha256"] != row["clean_package_sha256"],
+            "causal_receipt_package_binding")
+    for field in ("clean_elf_sha256", "marked_elf_sha256"):
+        value = row[field]
+        require(type(value) is dict and set(value) == set(LIBRARIES)
+                and all(type(item) is str and re.fullmatch(r"[a-f0-9]{64}", item)
+                        for item in value.values()), "causal_receipt_elf_schema")
+    require(all(row["clean_elf_sha256"][name] != row["marked_elf_sha256"][name]
+                for name in LIBRARIES), "causal_receipt_elf_unchanged")
+    clean = package_payload_bytes(package_bodies(packages_tar)[PACKAGE])
+    require(row["clean_elf_sha256"] == {
+        name: digest(body) for name, body in clean.items()
+    }, "causal_receipt_clean_elf_package_binding")
+    tokens = {name: marker(name, sha, str(run_id), str(attempt))
+              for name in SOURCES}
+    marked = {lib: files[filename] for lib, filename in ELF_EXPORTS.items()}
+    marked_package_payload = package_payload_bytes(files[MARKED_EXPORT])
+    require(marked_package_payload == marked,
+            "causal_receipt_marked_package_elf_binding")
+    require(row["marked_elf_sha256"] == {
+        name: digest(body) for name, body in marked.items()
+    }, "causal_receipt_marked_elf_bytes")
+    for lib in LIBRARIES:
+        require(all(token not in clean[lib] for token in tokens.values()),
+                "causal_receipt_marker_in_clean_elf")
+        marked_elf_symbols(marked[lib], tokens)
+    return row
 
 
 def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
@@ -317,6 +390,8 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
     })
     snapshot_receipt(b, "snapshot.json", "independent", {
         "toolchain.txt", "full-packages.txt", "binaries.sha256", "packages.tar",
+        "causal-probe.json", "causal-libexpat.so", "causal-libexpatw.so",
+        MARKED_EXPORT,
     })
     require(strict_json(a["authentication-status.json"]) == {
         "frontend_exit": 0, "product_qualified": False,
@@ -371,8 +446,11 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
     right = package_bodies(b["packages.tar"])
     require(set(left) == set(right) == set(PINS), "package_pair_closure")
     require(all(left[name] == right[name] for name in PINS), "package_byte_difference")
+    probe = causal_receipt(b["causal-probe.json"], sha=sha, run_id=run_id,
+                           attempt=attempt, packages_tar=b["packages.tar"],
+                           observed=observed, files=b)
     return {
-        "schema": "pamolive.expat-independent-byte-compare/1",
+        "schema": "pamolive.expat-independent-byte-compare/2",
         "revision": sha, "run_id": run_id, "run_attempt": attempt,
         "jobs": ["expat4-linux", "expat4-independent"],
         "artifact_ids": [first_id, second_id],
@@ -388,6 +466,10 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
         "package_archive_sha256": [observed["archive_sha256"],
                                    second_observed["archive_sha256"]],
         "packages": observed["packages"],
+        "causal_probe_receipt_sha256": digest(b["causal-probe.json"]),
+        "causal_probe_elf_bytes_reverified": True,
+        "marked_package_payload_reverified": True,
+        "source_files_compiled_observed": probe["source_files_compiled_observed"],
         "byte_equal": True,
         "reproducible_under_recorded_tcb": False,
         "source_to_binary_proved": False,

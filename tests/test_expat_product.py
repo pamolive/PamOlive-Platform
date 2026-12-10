@@ -87,7 +87,7 @@ SYNTHETIC_PACKAGES = {
 }
 
 
-def fixture(extra_layers=(), mutate=None, mutate_files=None):
+def fixture(extra_layers=(), mutate=None, mutate_files=None, revision=None):
     active, before, files = {}, {}, {}
     for key in expat.KEYS:
         alias = expat.MODULES.get(key, "/usr/lib/x86_64-linux-gnu/" + key)
@@ -225,11 +225,18 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
         },
         "rootfs": {"type": "layers", "diff_ids": ["sha256:" + digest(raw) for raw in layers]},
     }
+    if revision is not None:
+        config["config"]["Labels"] = {
+            "org.opencontainers.image.source": image.SOURCE,
+            "org.opencontainers.image.revision": revision,
+            "io.pamolive.source.license": "AGPL-3.0-or-later",
+        }
     config_raw = json.dumps(config).encode()
     outer = {"config.json": config_raw}
     outer.update({f"{i}/layer.tar": raw for i, raw in enumerate(layers)})
     outer["manifest.json"] = json.dumps(
-        [{"Config": "config.json", "Layers": [f"{i}/layer.tar" for i in range(len(layers))]}]
+        [{"Config": "config.json", "RepoTags": ["pamolive-platform:ci"],
+          "Layers": [f"{i}/layer.tar" for i in range(len(layers))]}]
     ).encode()
     return tar_bytes(outer), "sha256:" + digest(config_raw)
 
@@ -325,11 +332,13 @@ class ExpatProductTests(unittest.TestCase):
         for name in (
             "build_debian.py", "run_pure.py", "test_os_release.py",
             "compare_independent.py", "test_compare_independent.py",
+            "causal_probe.py", "test_causal_probe.py",
             "attest_package_subjects.py", "verify_package_attestation.py",
             "test_attest_package_subjects.py",
             "freeze_container_outputs.py", "test_freeze_container_outputs.py",
             "common.py", "wide_test_port.py", "test_wide_test_port.py",
-            "test_common_local_tool.py",
+            "test_common_local_tool.py", "expat_141596_oracle.c",
+            "test_oracle_141596.py",
         ):
             path = root / "deploy/expat-remediation" / name
             self.assertEqual(by_name[f"deploy/expat-remediation/{name}"],

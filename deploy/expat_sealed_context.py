@@ -25,6 +25,10 @@ BRANCH_REFS = (
     "refs/heads/agent/expat-sealed-context",
     "refs/heads/agent/expat-deb-attestation",
 )
+DISPATCH_ONLY_REFS = (
+    "refs/heads/main",
+    "refs/heads/agent/expat-causal-proof-20261209",
+)
 DOCKERFILE = "deploy/expat-remediation/Dockerfile.lab"
 
 
@@ -39,7 +43,7 @@ def build_command(target, role, revision):
         and os.environ.get("GITHUB_SHA") == revision
         and (
             (
-                os.environ.get("GITHUB_REF") == "refs/heads/main"
+                os.environ.get("GITHUB_REF") in DISPATCH_ONLY_REFS
                 and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             )
             or (

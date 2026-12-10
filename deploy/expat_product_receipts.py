@@ -83,10 +83,19 @@ def check(compare_raw, image_raw, policy_raw, *, revision):
     image = strict_json(image_raw, 2 * 1024 * 1024)
     policy = strict_json(policy_raw, 2 * 1024 * 1024)
     require(type(compare) is dict and
-            compare.get("schema") == "pamolive.expat-independent-byte-compare/1"
+            compare.get("schema") in {
+                "pamolive.expat-independent-byte-compare/1",
+                "pamolive.expat-independent-byte-compare/2",
+            }
             and compare.get("revision") == revision
             and compare.get("byte_equal") is True,
             "independent_comparison")
+    if compare["schema"].endswith("/2"):
+        require(compare.get("marked_package_payload_reverified") is True,
+                "marked_package_payload_not_reverified")
+    else:
+        require("marked_package_payload_reverified" not in compare,
+                "historical_comparison_schema")
     for field in ("source_to_binary_proved", "product_qualified",
                   "fixed4_admitted", "authorizes_exception",
                   "publication_authorized"):
@@ -156,8 +165,10 @@ def check(compare_raw, image_raw, policy_raw, *, revision):
         and binding["report_sha256"] == sha256(image_raw)
         and binding["authorizes_exception"] is False,
         "scan_expat_binding")
-    return {
-        "schema": "pamolive.expat-product-receipt-consistency/1",
+    result = {
+        "schema": ("pamolive.expat-product-receipt-consistency/2"
+                   if compare["schema"].endswith("/2") else
+                   "pamolive.expat-product-receipt-consistency/1"),
         "revision_claimed_by_comparison": revision,
         "comparison_report_sha256": sha256(compare_raw),
         "product_report_sha256": sha256(image_raw),
@@ -173,6 +184,9 @@ def check(compare_raw, image_raw, policy_raw, *, revision):
         "product_qualified": False,
         "publication_authorized": False,
     }
+    if compare["schema"].endswith("/2"):
+        result["marked_package_payload_reverified"] = True
+    return result
 
 
 def main(argv=None):

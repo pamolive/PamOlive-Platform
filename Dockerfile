@@ -186,10 +186,13 @@ COPY --from=snapshot-check /usr/share/pamolive/expat4/snapshot.json /usr/share/p
 FROM guacd-builder AS native-test-builder
 COPY tests/fixtures/rdp_fixture.c /tmp/rdp_fixture.c
 COPY tests/fixtures/winpr_jansson_regression.c /tmp/winpr_jansson_regression.c
+COPY deploy/expat-remediation/expat_141596_oracle.c /tmp/expat_141596_oracle.c
 COPY deploy/jansson_oracle_identity.py /tmp/jansson_oracle_identity.py
 RUN mkdir -p /opt/pamolive-test && cc -O2 -Wall -Wextra -Werror -Wno-error=deprecated-declarations -pthread /tmp/rdp_fixture.c -o /opt/pamolive-test/rdp-fixture -Wl,-rpath,/opt/pamolive-freerdp/lib $(pkg-config --cflags --libs freerdp3 winpr3)
 
 RUN cc -O2 -Wall -Wextra -Werror /tmp/winpr_jansson_regression.c -o /opt/pamolive-test/winpr-jansson-regression -Wl,-rpath,/opt/pamolive-freerdp/lib $(pkg-config --cflags --libs freerdp3 winpr3) -lm
+RUN cc -std=c11 -O1 -Wall -Wextra -Werror -I/usr/include/x86_64-linux-gnu /tmp/expat_141596_oracle.c -o /opt/pamolive-test/expat-141596-narrow -lexpat -ldl && \
+    cc -std=c11 -O1 -Wall -Wextra -Werror -DXML_UNICODE -I/usr/include/x86_64-linux-gnu /tmp/expat_141596_oracle.c -o /opt/pamolive-test/expat-141596-wide -lexpatw -ldl
 RUN --network=none /opt/pamolive-test/winpr-jansson-regression > /opt/pamolive-test/winpr-jansson-regression.json && python /tmp/jansson_oracle_identity.py build /opt/pamolive-test/build-identity.json
 
 # Isolated differential reference only. The old vulnerable library and executable

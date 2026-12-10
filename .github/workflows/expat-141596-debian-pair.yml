@@ -1,0 +1,178 @@
+name: Expat 141596 private Debian pair
+
+on:
+  push:
+    branches: [agent/expat-causal-proof-20261209]
+    paths:
+      - .github/workflows/expat-141596-debian-pair.yml
+      - .github/workflows/ci.yml
+      - .secrets.baseline
+      - deploy/expat-141596-counter/**
+      - deploy/expat_three_run_evidence.py
+      - deploy/expat_archive_target_reader.py
+      - deploy/expat_external_tar_crosscheck.py
+      - deploy/expat-remediation/build_debian.py
+      - deploy/expat-remediation/source-checksums.sha256
+      - tests/test_expat_external_tar_crosscheck.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expat-141596-debian-pair-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pair:
+    if: github.repository == 'pamolive/PamOlive-Platform'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOCKER_BUILDKIT: '1'
+      SOURCE_LIST_SHA256: a4cfb1f47e2457277a8ab1aff698543fa07ee2374548c054e222a7c8824f81e5
+      PAIR_LIST_SHA256: 0d013773b69583d5b44e7d5a5cdc48c0f9ee534a568b6fafa3ea7af24bdd148b
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Pin committed private witness and authenticated build context
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REF" = 'refs/heads/agent/expat-causal-proof-20261209'
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          printf '%s  deploy/expat-remediation/source-checksums.sha256\n' \
+            "$SOURCE_LIST_SHA256" | sha256sum --check --strict
+          printf '%s  deploy/expat-141596-counter/debian-pair-source-checksums.sha256\n' \
+            "$PAIR_LIST_SHA256" | sha256sum --check --strict
+          sha256sum --check --strict deploy/expat-remediation/source-checksums.sha256 \
+            > "$RUNNER_TEMP/expat-141596-debian-source-checks.txt"
+          sha256sum --check --strict \
+            deploy/expat-141596-counter/debian-pair-source-checksums.sha256 \
+            > "$RUNNER_TEMP/expat-141596-debian-pair-checks.txt"
+          python3 -I -B -S deploy/expat-141596-counter/test_debian_pair_141596.py
+          evidence=$(mktemp -d "$RUNNER_TEMP/expat-141596-debian-pair.XXXXXXXX")
+          context=$(mktemp -d "$RUNNER_TEMP/expat-141596-debian-context.XXXXXXXX")
+          printf 'EVIDENCE=%s\nCONTEXT=%s\n' "$evidence" "$context" >> "$GITHUB_ENV"
+          mkdir -m 700 "$evidence/counter-input"
+          for name in debian_pair_141596.py verify_debian_pair_141596.py \
+                      test_debian_pair_141596.py oracle_counter_141596.py; do
+            git show "$GITHUB_SHA:deploy/expat-141596-counter/$name" > \
+              "$evidence/counter-input/$name"
+          done
+          mkdir -p -m 700 "$evidence/committed-counter/deploy/expat-141596-counter"
+          cp "$evidence/counter-input/"*.py \
+            "$evidence/committed-counter/deploy/expat-141596-counter/"
+          (cd "$evidence/committed-counter" && sha256sum --check --strict \
+            "$GITHUB_WORKSPACE/deploy/expat-141596-counter/debian-pair-source-checksums.sha256")
+          python3 -I -B -S deploy/build_context.py --revision "$GITHUB_SHA" \
+            --destination "$context/committed" --output "$evidence/context.json"
+          test "$(sha256sum "$context/committed/deploy/expat-remediation/source-checksums.sha256" | cut -d' ' -f1)" = "$SOURCE_LIST_SHA256"
+          (cd "$context/committed" && sha256sum --check --strict \
+            deploy/expat-remediation/source-checksums.sha256)
+      - name: Prepare the same pinned trixie Debian toolchain as the product
+        timeout-minutes: 9
+        run: |
+          set -euo pipefail
+          umask 077
+          tag="pamolive-expat-141596-debian-pair:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          printf 'PAIR_TAG=%s\n' "$tag" >> "$GITHUB_ENV"
+          status=0
+          timeout --signal=TERM --kill-after=20s 480s docker buildx build \
+            --builder default --load --platform linux/amd64 --target expat-prepared \
+            --provenance=false --sbom=false --progress=plain \
+            --file "$CONTEXT/committed/deploy/expat-remediation/Dockerfile.lab" \
+            --tag "$tag" "$CONTEXT/committed" 2>&1 | \
+            python3 -I -B -S deploy/expat-remediation/cap_host_log_137992.py \
+              "$EVIDENCE/build.log" "$EVIDENCE/build-log-status.json" 8388608 || status=$?
+          test "$status" -eq 0
+          image_id=$(docker image inspect "$tag" --format '{{.Id}}')
+          [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "$image_id" > "$EVIDENCE/image-id.txt"
+          printf 'PAIR_IMAGE_ID=%s\n' "$image_id" >> "$GITHUB_ENV"
+      - name: Build red then green Debian packages in separate private containers
+        timeout-minutes: 75
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(docker image inspect "$PAIR_TAG" --format '{{.Id}}')" = "$PAIR_IMAGE_ID"
+          test "$(cat "$EVIDENCE/image-id.txt")" = "$PAIR_IMAGE_ID"
+          runner_uid=$(id -u)
+          runner_gid=$(id -g)
+          [[ "$runner_uid" =~ ^[1-9][0-9]*$ ]]
+          [[ "$runner_gid" =~ ^[1-9][0-9]*$ ]]
+          label="io.pamolive.expat-141596-debian-pair.run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test -z "$(docker container ls -a --no-trunc --quiet --filter "label=$label")"
+          cleanup() {
+            result=$?
+            trap - EXIT
+            matching=$(timeout --signal=TERM --kill-after=5s 20s docker container ls -a \
+              --no-trunc --quiet --filter "label=$label") || result=1
+            if test -n "${matching:-}"; then
+              while IFS= read -r cid; do
+                [[ "$cid" =~ ^[a-f0-9]{64}$ ]] || { result=1; continue; }
+                owner=$(timeout --signal=TERM --kill-after=5s 20s docker container inspect \
+                  "$cid" --format '{{.Image}}|{{index .Config.Labels "io.pamolive.expat-141596-debian-pair.run"}}') || { result=1; continue; }
+                if test "$owner" = "$PAIR_IMAGE_ID|$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; then
+                  timeout --signal=TERM --kill-after=5s 20s docker container rm -f "$cid" >/dev/null || result=1
+                else
+                  result=1
+                fi
+              done <<< "$matching"
+            fi
+            exit "$result"
+          }
+          trap cleanup EXIT
+          for role in red green; do
+            mkdir -m 700 "$EVIDENCE/$role"
+            status=0
+            timeout --signal=TERM --kill-after=20s 2100s docker run --rm --pull never \
+              --platform linux/amd64 --cidfile "$EVIDENCE/$role.cid" \
+              --label "$label" --user "$runner_uid:$runner_gid" --network none \
+              --cap-drop ALL --security-opt no-new-privileges --read-only \
+              --cpus 2 --memory 4g --memory-swap 4g --pids-limit 128 \
+              --ulimit core=0:0 --ulimit nofile=256:256 --ulimit fsize=67108864:67108864 \
+              --tmpfs /tmp:rw,exec,nosuid,nodev,size=64m,mode=1777 \
+              --tmpfs "/expat-packages:rw,exec,nosuid,nodev,size=2048m,mode=0700,uid=$runner_uid,gid=$runner_gid" \
+              --mount "type=bind,src=$EVIDENCE/counter-input,dst=/counter,readonly" \
+              --mount "type=bind,src=$EVIDENCE/$role,dst=/counter-output" \
+              --entrypoint python "$PAIR_IMAGE_ID" -I -B -S \
+              /counter/debian_pair_141596.py /expat-materials /counter-output "$role" \
+              2>&1 | python3 -I -B -S deploy/expat-remediation/cap_host_log_137992.py \
+                "$EVIDENCE/$role.log" "$EVIDENCE/$role-log-status.json" 65536 || status=$?
+            if test "$status" -ne 0; then
+              # Only public build inputs are used. Expose a short bounded failure
+              # tail, never the red packages, ELF files or private build tree.
+              tail -n 8 "$EVIDENCE/$role.log" | cut -c 1-240 >&2
+              exit "$status"
+            fi
+            test -f "$EVIDENCE/$role/$role.json"
+          done
+          test "$(find "$EVIDENCE/red" -mindepth 1 -maxdepth 1 -type f | wc -l)" -eq 1
+          test "$(find "$EVIDENCE/green" -mindepth 1 -maxdepth 1 -type f | wc -l)" -eq 3
+          python3 -I -B -S \
+            "$CONTEXT/committed/deploy/expat-141596-counter/verify_debian_pair_141596.py" \
+            "$EVIDENCE/red/red.json" "$EVIDENCE/green/green.json" \
+            "$EVIDENCE/green" "$EVIDENCE/pair.json"
+          test -f "$EVIDENCE/pair.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: expat-141596-debian-pair-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.EVIDENCE }}/context.json
+            ${{ env.EVIDENCE }}/image-id.txt
+            ${{ env.EVIDENCE }}/red/red.json
+            ${{ env.EVIDENCE }}/green/green.json
+            ${{ env.EVIDENCE }}/green/libexpat1_2.10.0-1+pamolive5_amd64.deb
+            ${{ env.EVIDENCE }}/green/libexpat1-dev_2.10.0-1+pamolive5_amd64.deb
+            ${{ env.EVIDENCE }}/pair.json
+          if-no-files-found: error
+          retention-days: 7

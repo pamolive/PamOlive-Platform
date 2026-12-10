@@ -11,6 +11,7 @@ from unittest import mock
 
 import compare_independent as cmp
 import verify_package_export as pkg
+from test_causal_probe import synthetic_deb, synthetic_elf
 
 
 def make_tar(rows):
@@ -65,8 +66,17 @@ class IndependentComparisonTests(unittest.TestCase):
     ATTEMPT = 2
 
     def setUp(self):
+        self.tokens = {name: cmp.marker(name, self.SHA, str(self.RUN),
+                                        str(self.ATTEMPT)) for name in cmp.SOURCES}
+        self.clean_elf = {name: synthetic_elf() for name in cmp.LIBRARIES}
+        self.marked_elf = {name: synthetic_elf(self.tokens) for name in cmp.LIBRARIES}
+        self.marked_package = synthetic_deb([
+            (name, body) for name, body in self.marked_elf.items()
+        ])
         self.bodies = {
-            "libexpat1_2.10.0-1+pamolive5_amd64.deb": b"runtime-synthetic",
+            "libexpat1_2.10.0-1+pamolive5_amd64.deb": synthetic_deb([
+                (name, body) for name, body in self.clean_elf.items()
+            ]),
             "libexpat1-dev_2.10.0-1+pamolive5_amd64.deb": b"sdk-synthetic",
         }
         self.pin_patch = mock.patch.object(pkg, "PINS", {
@@ -135,6 +145,33 @@ class IndependentComparisonTests(unittest.TestCase):
             "full-packages.txt": b"synthetic-package\t1.0\n",
             "binaries.sha256": binaries,
             "packages.tar": packages,
+            "causal-probe.json": json.dumps({
+                "schema": "pamolive.expat-causal-differential/1",
+                "revision": self.SHA, "run_id": self.RUN,
+                "run_attempt": self.ATTEMPT,
+                "source_post_sha256": {
+                    name: expected for name, (_, expected) in cmp.SOURCES.items()
+                },
+                "marker_sha256": {
+                    name: pkg.digest(cmp.marker(name, self.SHA,
+                                                str(self.RUN), str(self.ATTEMPT)))
+                    for name in cmp.SOURCES
+                },
+                "clean_package_sha256": pkg.digest(self.bodies[
+                    "libexpat1_2.10.0-1+pamolive5_amd64.deb"]),
+                "marked_package_sha256": pkg.digest(self.marked_package),
+                "clean_elf_sha256": {name: pkg.digest(body)
+                                     for name, body in self.clean_elf.items()},
+                "marked_elf_sha256": {name: pkg.digest(body)
+                                      for name, body in self.marked_elf.items()},
+                "clean_export_sha256": pkg.digest(packages),
+                "source_files_compiled_observed": True,
+                "source_to_binary_proved": False, "product_qualified": False,
+                "authorizes_exception": False, "publication_authorized": False,
+            }).encode(),
+            "causal-libexpat.so": self.marked_elf["libexpat.so.1.13.1"],
+            "causal-libexpatw.so": self.marked_elf["libexpatw.so.1.13.1"],
+            cmp.MARKED_EXPORT: self.marked_package,
             "independent.log": log,
             "build-status.json": json.dumps({
                 "schema": "pamolive.expat-independent-build-status/1",
@@ -154,7 +191,9 @@ class IndependentComparisonTests(unittest.TestCase):
              ("toolchain.txt", "full-packages.txt", "binaries.sha256",
               "authentication-journals.tar")),
             (b, "snapshot.json", "independent",
-             ("toolchain.txt", "full-packages.txt", "binaries.sha256", "packages.tar")),
+             ("toolchain.txt", "full-packages.txt", "binaries.sha256",
+              "packages.tar", "causal-probe.json", "causal-libexpat.so",
+              "causal-libexpatw.so", cmp.MARKED_EXPORT)),
         ):
             rows[receipt] = json.dumps({
                 "schema": "pamolive.expat-container-snapshot/1", "mode": mode,
@@ -163,6 +202,81 @@ class IndependentComparisonTests(unittest.TestCase):
                           for name in names}, "product_qualified": False,
             }).encode()
         return a, b
+
+    @staticmethod
+    def update_snapshot(rows, name):
+        snapshot = json.loads(rows["snapshot.json"])
+        snapshot["files"][name] = {
+            "bytes": len(rows[name]), "sha256": pkg.digest(rows[name]),
+        }
+        rows["snapshot.json"] = json.dumps(snapshot).encode()
+
+    def test_marked_package_and_exported_elf_must_agree(self):
+        a, b = self.fixture()
+        marked = synthetic_deb([
+            (cmp.LIBRARIES[0], self.clean_elf[cmp.LIBRARIES[0]]),
+            (cmp.LIBRARIES[1], self.marked_elf[cmp.LIBRARIES[1]]),
+        ])
+        changed = dict(b)
+        changed[cmp.MARKED_EXPORT] = marked
+        row = json.loads(changed["causal-probe.json"])
+        row["marked_package_sha256"] = pkg.digest(marked)
+        changed["causal-probe.json"] = json.dumps(row).encode()
+        self.update_snapshot(changed, cmp.MARKED_EXPORT)
+        self.update_snapshot(changed, "causal-probe.json")
+        with self.assertRaisesRegex(ValueError,
+                                    "causal_receipt_marked_package_elf_binding"):
+            self.compare_rows(a, changed)
+
+        changed = dict(b)
+        altered_elf = bytearray(self.marked_elf[cmp.LIBRARIES[0]])
+        altered_elf[704] ^= 1
+        changed["causal-libexpat.so"] = bytes(altered_elf)
+        row = json.loads(changed["causal-probe.json"])
+        row["marked_elf_sha256"][cmp.LIBRARIES[0]] = pkg.digest(
+            changed["causal-libexpat.so"])
+        changed["causal-probe.json"] = json.dumps(row).encode()
+        self.update_snapshot(changed, "causal-libexpat.so")
+        self.update_snapshot(changed, "causal-probe.json")
+        with self.assertRaisesRegex(ValueError,
+                                    "causal_receipt_marked_package_elf_binding"):
+            self.compare_rows(a, changed)
+
+    def test_marked_package_missing_malformed_duplicate_or_oversize_refused(self):
+        a, b = self.fixture()
+        changed = dict(b)
+        del changed[cmp.MARKED_EXPORT]
+        with self.assertRaises(ValueError):
+            self.compare_rows(a, changed)
+        for marked in (
+            b"not-a-package",
+            synthetic_deb([
+                (cmp.LIBRARIES[0], self.marked_elf[cmp.LIBRARIES[0]]),
+                (cmp.LIBRARIES[0], self.marked_elf[cmp.LIBRARIES[0]]),
+                (cmp.LIBRARIES[1], self.marked_elf[cmp.LIBRARIES[1]]),
+            ]),
+            b"!<arch>\n" + b"x" * (1024**2),
+        ):
+            with self.subTest(length=len(marked)):
+                changed = dict(b)
+                changed[cmp.MARKED_EXPORT] = marked
+                row = json.loads(changed["causal-probe.json"])
+                row["marked_package_sha256"] = pkg.digest(marked)
+                changed["causal-probe.json"] = json.dumps(row).encode()
+                self.update_snapshot(changed, cmp.MARKED_EXPORT)
+                self.update_snapshot(changed, "causal-probe.json")
+                with self.assertRaises(ValueError):
+                    self.compare_rows(a, changed)
+
+    def test_marked_diagnostic_cannot_enter_clean_packages_tar(self):
+        a, b = self.fixture()
+        changed = dict(b)
+        changed["packages.tar"] = make_tar({
+            **self.bodies, cmp.MARKED_EXPORT: self.marked_package,
+        })
+        self.update_snapshot(changed, "packages.tar")
+        with self.assertRaises(ValueError):
+            self.compare_rows(a, changed)
 
     def test_snapshot_receipt_substitution_and_missing_refused(self):
         a, b = self.fixture()
@@ -178,6 +292,36 @@ class IndependentComparisonTests(unittest.TestCase):
         changed["packages.tar"] = b"substituted"
         with self.assertRaises(ValueError):
             self.compare_rows(a, changed)
+
+    def test_forged_causal_receipt_cannot_promote_or_swap_clean_package(self):
+        a, b = self.fixture()
+        receipt = self.compare_rows(a, b)
+        self.assertTrue(receipt["source_files_compiled_observed"])
+        self.assertTrue(receipt["marked_package_payload_reverified"])
+        self.assertEqual(receipt["schema"],
+                         "pamolive.expat-independent-byte-compare/2")
+        self.assertFalse(receipt["source_to_binary_proved"])
+        for field, value in (
+            ("source_to_binary_proved", True),
+            ("publication_authorized", True),
+            ("clean_package_sha256", "0" * 64),
+            ("clean_export_sha256", "0" * 64),
+            ("run_attempt", 3),
+            ("source_files_compiled_observed", False),
+        ):
+            with self.subTest(field=field):
+                changed = dict(b)
+                row = json.loads(changed["causal-probe.json"])
+                row[field] = value
+                changed["causal-probe.json"] = json.dumps(row).encode()
+                snapshot = json.loads(changed["snapshot.json"])
+                snapshot["files"]["causal-probe.json"] = {
+                    "bytes": len(changed["causal-probe.json"]),
+                    "sha256": pkg.digest(changed["causal-probe.json"]),
+                }
+                changed["snapshot.json"] = json.dumps(snapshot).encode()
+                with self.assertRaisesRegex(ValueError, "causal_receipt_"):
+                    self.compare_rows(a, changed)
 
     def test_authentication_cleanup_and_journal_closure_refused(self):
         a, b = self.fixture()
@@ -285,6 +429,35 @@ class IndependentComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "controller_event_ref"):
             self.compare_rows(pushed, main_b, expected_ref="refs/heads/main",
                               expected_event="push")
+
+    def test_candidate_dispatch_is_diagnostic_and_push_is_refused(self):
+        branch = "refs/heads/agent/expat-causal-proof-20261209"
+        a, b = self.fixture()
+
+        def candidate(rows, event):
+            changed = dict(rows)
+            receipt = json.loads(changed["run.json"])
+            receipt["GITHUB_REF"] = branch
+            receipt["GITHUB_EVENT_NAME"] = event
+            changed["run.json"] = json.dumps(receipt).encode()
+            return changed
+
+        manual_a = candidate(a, "workflow_dispatch")
+        manual_b = candidate(b, "workflow_dispatch")
+        result = self.compare_rows(manual_a, manual_b,
+                                   expected_ref=branch,
+                                   expected_event="workflow_dispatch")
+        self.assertTrue(result["byte_equal"])
+        for key in ("source_to_binary_proved", "product_qualified",
+                    "fixed4_admitted", "publication_authorized"):
+            self.assertFalse(result[key])
+
+        with self.assertRaisesRegex(ValueError, "controller_event_ref"):
+            self.compare_rows(candidate(a, "push"), candidate(b, "push"),
+                              expected_ref=branch, expected_event="push")
+        with self.assertRaisesRegex(ValueError, "artifact_run_receipt"):
+            self.compare_rows(manual_a, manual_b, expected_ref="refs/heads/main",
+                              expected_event="workflow_dispatch")
 
     def test_pair_substitution_or_missing_package_refused(self):
         a, b = self.fixture()

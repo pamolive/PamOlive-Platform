@@ -8,6 +8,54 @@ est intitulé « Two local Expat 2.10.0 security backports » et
 `adr-035-secure-ci-browser-prefix.md` « Préfixe isolé pour le navigateur du
 laboratoire CI ».
 
+## Incrément candidat du 10 décembre 2026 — corrélation sur la même branche
+
+La [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) a passé son
+témoin Docker Engine sur le SHA `d8ef701` dans les runs push et PR ; les deux
+scans exacts ont encore 30 bloqueurs. Les six objets Expat ciblés ont des
+empreintes identiques entre ces runs, mais les archives et IDs d'image diffèrent.
+Il faut donc exécuter la double reconstruction sur le **SHA exact de la
+prochaine image candidate**, puis joindre ses artefacts au run produit de ce
+même SHA, sans transférer de conclusion d'un ancien run de `main`.
+
+Le candidat ouvre uniquement les trois jobs de reconstruction et de comparaison
+au `workflow_dispatch` de `agent/expat-causal-proof-20261209`. Les triggers
+`push` historiques restent inchangés ; le job d'attestation avec droits OIDC
+reste limité à `main`. Le corrélateur exige explicitement cette branche ou
+`main`, le même SHA, les bons événements et workflows, les tentatives et les
+digests ZIP GitHub. Son nouveau reçu `/2` nomme la branche et garde
+`oci_archive_reverified=false`, `source_to_binary_proved=false`,
+`product_qualified=false` et `publication_authorized=false`. Une égalité des
+`.deb` donnera une corroboration supplémentaire, sans admission VEX ni levée du
+gate image : la chaîne d'outils est partagée et la causalité complète reste à
+examiner indépendamment.
+
+La revue contradictoire a aussi vérifié l'allowlist interne du comparateur :
+le candidat accepte exclusivement le dispatch manuel de cette branche et
+refuse son push. Les deux fichiers du comparateur ont été repinnés dans le
+manifeste de 62 entrées, puis le SHA du manifeste dans les quatre jobs. Les
+tests négatifs du comparateur et du corrélateur passent localement ; seul un
+run Linux du SHA final peut vérifier toute la chaîne de bout en bout.
+
+## Incrément local du 9 décembre 2026, 23:30 UTC
+
+Le candidat `deploy/expat_engine_snapshot.py` ajoute, après les deux lectures
+de l'archive OCI, une comparaison des deux `.deb` et quatre ELF copiés depuis
+un conteneur Docker **créé mais jamais démarré** à partir de l'image chargée
+exacte. Le hachage est réalisé sur l'hôte ; le conteneur est identifié par un
+label propre au run et retiré par identifiant vérifié. L'ID immuable transmis à
+`docker create` est celui de la même inspection que le vérificateur de l'archive
+a liée au digest de configuration ou au descripteur OCI ; le label doit être
+absent avant création et le nettoyage refuse un autre identifiant. Les copies
+sont effacées après le contrôle. Ce chemin utilise le Docker Engine, distinct du lecteur TAR
+des deux passages OCI, mais reste sur le même runner et dépend du même daemon.
+Le reçu déclare donc `independent_oci_parser=false` et
+`source_to_binary_proved=false`. Il n'apporte aucune admission VEX ni autorité
+de publication. Les tests locaux synthétiques vérifient les substitutions de
+paquet/ELF, mélanges de reçus, faux drapeaux d'autorité et fermeture des chemins.
+L'exécution réelle du nouveau step CI et l'audit source-vers-build restent à
+faire avant toute promotion de preuve.
+
 ## État de mise en œuvre au 9 décembre 2026
 
 Après l'intégration de la PR #138, `main` est à `04503ed77ea155569f3346fcc8e49bed97603f63`.

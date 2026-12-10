@@ -28,6 +28,7 @@ MAX_ZIP = 16 * 1024 * 1024
 MAX_MEMBERS = 1000
 MAX_EXPANDED = 64 * 1024 * 1024
 SHA = re.compile(r"[0-9a-f]{64}\Z")
+ALLOWED_BRANCHES = frozenset({"main", "agent/expat-causal-proof-20261209"})
 
 
 def require(condition, reason):
@@ -39,12 +40,12 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def run_identity(raw, *, run_id, revision, comparison):
+def run_identity(raw, *, run_id, revision, branch, comparison):
     row = receipts.strict_json(raw, 1024 * 1024)
     repository = row.get("repository") if type(row) is dict else None
     require(type(row) is dict and type(row.get("id")) is int
             and row["id"] == run_id and row.get("head_sha") == revision
-            and row.get("head_branch") == "main"
+            and row.get("head_branch") == branch
             and type(repository) is dict
             and repository.get("full_name") == REPOSITORY
             and type(repository.get("id")) is int
@@ -85,7 +86,7 @@ def artifact_identity(raw, *, run, expected_name):
             and type(origin) is dict
             and origin.get("id") == run["id"]
             and origin.get("head_sha") == run["head_sha"]
-            and origin.get("head_branch") == "main"
+            and origin.get("head_branch") == run["head_branch"]
             and origin.get("repository_id") == run["repository"]["id"]
             and origin.get("head_repository_id") == run["repository"]["id"],
             "artifact_run_identity")
@@ -137,16 +138,18 @@ def zip_members(raw, *, artifact, wanted):
 
 def correlate(compare_run_raw, product_run_raw, compare_list_raw,
               product_list_raw, compare_zip, product_zip, *, comparison_id,
-              product_id, revision):
+              product_id, revision, branch="main"):
     """Return a bounded GitHub-metadata observation, never admission authority."""
     require(type(revision) is str and receipts.REVISION.fullmatch(revision)
             and type(comparison_id) is int and comparison_id > 0
             and type(product_id) is int and product_id > 0
             and comparison_id != product_id, "expected_run_ids")
+    require(type(branch) is str and branch in ALLOWED_BRANCHES,
+            "expected_branch")
     comparison = run_identity(compare_run_raw, run_id=comparison_id,
-                              revision=revision, comparison=True)
+                              revision=revision, branch=branch, comparison=True)
     product = run_identity(product_run_raw, run_id=product_id,
-                           revision=revision, comparison=False)
+                           revision=revision, branch=branch, comparison=False)
     compare_artifact = artifact_identity(
         compare_list_raw, run=comparison,
         expected_name=(f"expat4-byte-compare-{revision}-{comparison_id}-"
@@ -170,10 +173,13 @@ def correlate(compare_run_raw, product_run_raw, compare_list_raw,
         left[COMPARE_MEMBER], right[PRODUCT_MEMBERS[0]],
         right[PRODUCT_MEMBERS[1]], revision=revision,
     )
-    return {
-        "schema": "pamolive.expat-github-artifact-correlation/1",
+    result = {
+        "schema": ("pamolive.expat-github-artifact-correlation/3"
+                   if consistency["schema"].endswith("/2") else
+                   "pamolive.expat-github-artifact-correlation/2"),
         "repository": REPOSITORY,
         "revision": revision,
+        "branch": branch,
         "comparison_run_id": comparison_id,
         "product_run_id": product_id,
         "comparison_artifact_id": compare_artifact["id"],
@@ -190,6 +196,9 @@ def correlate(compare_run_raw, product_run_raw, compare_list_raw,
         "product_qualified": False,
         "publication_authorized": False,
     }
+    if consistency["schema"].endswith("/2"):
+        result["marked_package_payload_reverified"] = True
+    return result
 
 
 def api(endpoint):
@@ -208,15 +217,19 @@ def main(argv=None):
     parser.add_argument("--comparison-run-id", type=int, required=True)
     parser.add_argument("--product-run-id", type=int, required=True)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--branch", choices=sorted(ALLOWED_BRANCHES),
+                        default="main")
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     prefix = f"repos/{REPOSITORY}/actions"
     compare_run = api(f"{prefix}/runs/{args.comparison_run_id}")
     product_run = api(f"{prefix}/runs/{args.product_run_id}")
     comparison = run_identity(compare_run, run_id=args.comparison_run_id,
-                              revision=args.revision, comparison=True)
+                              revision=args.revision, branch=args.branch,
+                              comparison=True)
     product = run_identity(product_run, run_id=args.product_run_id,
-                           revision=args.revision, comparison=False)
+                           revision=args.revision, branch=args.branch,
+                           comparison=False)
     compare_list = api(f"{prefix}/runs/{args.comparison_run_id}/artifacts?per_page=100")
     product_list = api(f"{prefix}/runs/{args.product_run_id}/artifacts?per_page=100")
     compare_meta = artifact_identity(
@@ -235,7 +248,8 @@ def main(argv=None):
     report = correlate(compare_run, product_run, compare_list, product_list,
                        compare_zip, product_zip,
                        comparison_id=args.comparison_run_id,
-                       product_id=args.product_run_id, revision=args.revision)
+                       product_id=args.product_run_id, revision=args.revision,
+                       branch=args.branch)
     with open(args.output, "x", encoding="utf-8") as stream:
         json.dump(report, stream, sort_keys=True)
         stream.write("\n")
