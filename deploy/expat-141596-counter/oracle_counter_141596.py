@@ -4,8 +4,10 @@ This never builds a package, changes a product image, or admits an advisory.
 Only a specific parser-status or callback-text mismatch counts as divergence.
 """
 
+import json
 import os
 import re
+import shutil
 import stat
 import sys
 from pathlib import Path
@@ -36,6 +38,13 @@ SOURCE_PINS = {
     "xmlwf/xmltchar.h": source_audit.FILE_PINS["expat/xmlwf/xmltchar.h"]["post_sha256"],
     "xmlwf/xmlwf.c": source_audit.FILE_PINS["expat/xmlwf/xmlwf.c"]["post_sha256"],
 }
+GREEN_STEP = recent.PATCH_STEPS[2]
+GREEN_TARGETS = {
+    name.removeprefix("expat/"): pins for name, pins in GREEN_STEP["files"].items()
+}
+GREEN_PINS = SOURCE_PINS | {
+    name: pins["post_sha256"] for name, pins in GREEN_TARGETS.items()
+}
 ORACLE = HERE / "expat_141596_oracle.c"
 ENV_BUILD = ENV | {"CC": "/usr/bin/gcc", "CFLAGS": "-O1 -g -std=c11"}
 SEMANTIC = re.compile(
@@ -46,9 +55,10 @@ LOADER = Path("/lib64/ld-linux-x86-64.so.2")
 AS_LIMIT = 1024**3
 
 
-def require_source_pins(source):
+def require_source_pins(source, pins=None):
+    pins = SOURCE_PINS if pins is None else pins
     facts = {}
-    for name, expected in SOURCE_PINS.items():
+    for name, expected in pins.items():
         observed = sha(read(source / name, 1024**2))
         need(observed == expected, "counter_source_pin_" + name.replace("/", "_"))
         facts[name] = observed
@@ -88,6 +98,42 @@ def prepare_source(materials, work, output):
         source, output / "short-read-backport.json", debian=False
     )
     return source, require_source_pins(source)
+
+
+def closed_pair(red, green):
+    left, right = oracle_137992.tree_digest(red), oracle_137992.tree_digest(green)
+    need(set(left) == set(right), "counter_pair_tree_closure")
+    changed = {name for name in left if left[name] != right[name]}
+    need(changed == set(GREEN_TARGETS), "counter_pair_only_1545")
+    for name, pins in GREEN_TARGETS.items():
+        need(left[name] == "file:" + pins["pre_sha256"]
+             and right[name] == "file:" + pins["post_sha256"],
+             "counter_pair_source_pin")
+    return {"files": len(left), "changed": sorted(changed),
+            "red_tree_sha256": sha(json.dumps(left, sort_keys=True).encode()),
+            "green_tree_sha256": sha(json.dumps(right, sort_keys=True).encode())}
+
+
+def make_green_source(red, green):
+    need(not green.exists() and not green.is_symlink(), "counter_green_destination")
+    shutil.copytree(red, green)
+    need(oracle_137992.tree_digest(red) == oracle_137992.tree_digest(green),
+         "counter_green_clone")
+    need(set(GREEN_TARGETS) == {"lib/entities.h", "lib/xmlparse.c",
+                                "tests/misc_tests.c"}, "counter_green_target_closure")
+    before = {"expat/" + name: read(green / name, 1024**2)
+              for name in GREEN_TARGETS}
+    patch = read(HERE / GREEN_STEP["name"], 16384)
+    made = source_audit.transform_pinned_sequence(
+        before, {GREEN_STEP["name"]: patch}, (GREEN_STEP,)
+    )
+    for name, body in made.items():
+        target = green / name.removeprefix("expat/")
+        need(read(target, 1024**2) == before[name], "counter_green_source_changed")
+        need(target.write_bytes(body) == len(body), "counter_green_short_write")
+        need(read(target, 1024**2) == body, "counter_green_readback")
+    require_source_pins(green, GREEN_PINS)
+    return closed_pair(red, green)
 
 
 def capped_command(args, cwd, log, *, seconds, cap, env=ENV_BUILD):
@@ -172,7 +218,7 @@ def semantic_divergence(result):
             "difference": match.group(2).decode("ascii")}
 
 
-def run_variant(row, work, output):
+def execute_variant(row, work, output):
     variant = row["variant"]
     listing = capped_command(
         [str(LOADER), "--list", str(row["binary"])], work,
@@ -187,17 +233,65 @@ def run_variant(row, work, output):
         cwd=str(work), env=ENV, timeout=10, work_timeout=5,
         stdout_cap=4096, stderr_cap=4096, total_cap=8192, owned_session=True,
     )
-    difference = semantic_divergence(result)
     need(sha(read(row["library"], 8 * 1024**2)) == row["library_sha256"]
          and sha(read(row["binary"], 2 * 1024**2)) == row["binary_sha256"],
          "counter_artifact_changed")
-    return {"variant": variant, "case": difference["case"],
+    return result
+
+
+def run_variant(row, work, output):
+    result = execute_variant(row, work, output)
+    difference = semantic_divergence(result)
+    return {"variant": row["variant"], "case": difference["case"],
             "difference": difference["difference"],
             "oracle_stderr": result.stderr.decode("ascii").rstrip("\n"),
             "binary_sha256": row["binary_sha256"],
             "library_path": str(row["library"]),
             "library_sha256": row["library_sha256"],
             "process": result.facts()}
+
+
+GREEN_EXPECTED = {
+    "wellformed": {"status": "ok", "error": "none", "text": "abZcdefZg"},
+    "malformed": {"status": "error", "error": "unclosed_cdata_section",
+                  "text": "abZ"},
+}
+
+
+def green_success(result):
+    need(result.reason is None and result.returncode == 0
+         and result.owned_child_reaped and result.drains_complete,
+         "counter_green_process_incomplete")
+    need(result.stderr == b"" and len(result.stdout) <= 4096
+         and result.stdout.endswith(b"\n")
+         and result.stdout.count(b"\n") == 1,
+         "counter_green_output_shape")
+
+    def unique_object(pairs):
+        need(len(pairs) == len({key for key, _ in pairs}),
+             "counter_green_duplicate_key")
+        return dict(pairs)
+
+    facts = json.loads(result.stdout, object_pairs_hook=unique_object)
+    need(type(facts) is dict and set(facts) == {"wellformed", "malformed", "library"}
+         and all(facts[name] == expected for name, expected in GREEN_EXPECTED.items())
+         and type(facts["library"]) is str
+         and re.fullmatch(r"/[A-Za-z0-9._/-]{1,383}", facts["library"]),
+         "counter_green_semantics")
+    return facts
+
+
+def run_green_variant(row, work, output):
+    result = execute_variant(row, work, output)
+    facts = green_success(result)
+    selected = Path(facts["library"]).resolve(strict=True)
+    need(selected == row["library"].resolve(strict=True),
+         "counter_green_loaded_library")
+    return {"variant": row["variant"], "cases": GREEN_EXPECTED,
+            "binary_sha256": row["binary_sha256"],
+            "library_path": str(row["library"]),
+            "library_sha256": row["library_sha256"],
+            "oracle_library_path": facts["library"], "process": result.facts()}
 
 
 def private_directory(path):
@@ -227,18 +321,44 @@ def main(materials, output, workspace):
     scratch = work / "diagnostics"
     scratch.mkdir(mode=0o700)
     oracle_hash = sha(read(ORACLE, 65536))
-    source, source_hashes = prepare_source(materials, work, scratch)
-    need(require_source_pins(source) == source_hashes, "counter_source_changed")
-    narrow = build_variant(source, work, scratch, "narrow")
-    wide = build_variant(source, work, scratch, "wide")
-    need(narrow["library_sha256"] != wide["library_sha256"],
-         "counter_library_variants_equal")
-    need(require_source_pins(source) == source_hashes, "counter_source_changed")
-    rows = [run_variant(row, work, scratch) for row in (narrow, wide)]
-    need(require_source_pins(source) == source_hashes, "counter_source_changed")
+    red_source, red_pins = prepare_source(materials, work, scratch)
+    green_source = work / "green-source"
+    pair = make_green_source(red_source, green_source)
+    green_pins = require_source_pins(green_source, GREEN_PINS)
+    need(require_source_pins(red_source) == red_pins, "counter_red_source_changed")
+    builds = {}
+    for phase, source in (("red", red_source), ("green", green_source)):
+        build_work, logs = work / (phase + "-build"), scratch / phase
+        build_work.mkdir(mode=0o700)
+        logs.mkdir(mode=0o700)
+        builds[phase] = {
+            variant: build_variant(source, build_work, logs, variant)
+            for variant in ("narrow", "wide")
+        }
+        need(builds[phase]["narrow"]["library_sha256"]
+             != builds[phase]["wide"]["library_sha256"],
+             "counter_library_variants_equal")
+    for variant in ("narrow", "wide"):
+        need(builds["red"][variant]["library_sha256"]
+             != builds["green"][variant]["library_sha256"],
+             "counter_red_green_library_equal")
+    need(closed_pair(red_source, green_source) == pair,
+         "counter_pair_changed_after_build")
+    rows = [run_variant(builds["red"][variant], work / "red-build", scratch / "red")
+            for variant in ("narrow", "wide")]
+    green_rows = [run_green_variant(builds["green"][variant],
+                                    work / "green-build", scratch / "green")
+                  for variant in ("narrow", "wide")]
+    need(require_source_pins(red_source) == red_pins
+         and require_source_pins(green_source, GREEN_PINS) == green_pins
+         and closed_pair(red_source, green_source) == pair,
+         "counter_pair_changed_after_run")
     need(sha(read(ORACLE, 65536)) == oracle_hash, "counter_oracle_changed")
-    receipt = {"schema": SCHEMA, "source_sha256": source_hashes,
+    receipt = {"schema": SCHEMA, "source_sha256": red_pins,
+               "green_source_sha256": green_pins, "source_pair": pair,
                "omitted_patch": recent.PATCH_STEPS[2]["name"],
+               "red_omitted_patch": recent.PATCH_STEPS[2]["name"],
+               "green_applied_patch_sha256": GREEN_STEP["sha256"],
                "applied_patch_sha256": {
                    **source_audit.PATCHES,
                    **{step["name"]: step["sha256"] for step in recent.PATCH_STEPS[:2]},
@@ -247,7 +367,8 @@ def main(materials, output, workspace):
                },
                "authenticated_materials": True,
                "oracle_sha256": oracle_hash,
-               "observations": rows, "diagnostic_only": True,
+               "observations": rows, "green_observations": green_rows,
+               "diagnostic_only": True,
                "product_qualified": False, "advisory_admitted": False}
     record(output / "COUNTER-141596.json", receipt)
     return receipt

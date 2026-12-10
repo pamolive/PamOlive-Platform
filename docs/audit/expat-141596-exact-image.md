@@ -63,7 +63,7 @@ avec l'image push valide les digests ZIP, les métadonnées et les reçus ; il
 conserve toutes les autorités de publication à `false`. Aucun résultat de
 cette campagne ne permet de fusionner la PR #157.
 
-## Contre-témoin privé préparé
+## Contre-témoin privé exécuté
 
 Le lanceur `deploy/expat-141596-counter/oracle_counter_141596.py` reconstruit
 en espace privé l'archive source authentifiée avec les deux anciens correctifs,
@@ -80,8 +80,35 @@ diagnostic, à une image préparatoire et à un conteneur sans réseau, borné e
 ressources. La revue indépendante a détecté puis fait corriger cinq défauts
 de préparation : la classification des codes de sortie, la cohérence des UID
 du volume monté, l'import sous Python isolé, le budget de temps et le pinning
-du code monté. Huit tests
-purs passent localement ; le test de processus réel POSIX est ignoré sous
-Windows. **Aucune exécution Linux du contre-témoin
-n'est encore validée à ce stade.** Même si elle réussit, le reçu ne pourra pas
-à lui seul autoriser une VEX, une fusion ou une publication.
+du code monté. Huit tests purs passent localement ; le test de processus réel
+POSIX est ignoré sous Windows.
+
+Le [run Linux `48551691793`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48551691793)
+réussit au commit `f150789d6ae5ac0b7b29a5c3422e5c6d96b13356`. Son
+artefact ID `16406954656` a un ZIP SHA-256
+`57928df3e30d087d1111afa45531c5b173d21931d5d0e2600454cba279b51ca7` ;
+les sept membres téléchargés correspondent octet pour octet. Les six patches
+appliqués et les préimages de #1545 concordent aux pins. Le même oracle C
+produit, sur les deux bibliothèques privées narrow et wide, une divergence
+contrôlée du cas CDATA valide : `parser status or error mismatch`, code 1,
+processus récolté et flux complets. La revue indépendante confirme le reçu et
+ses limites. Le cas mal formé n'est pas atteint dans le contre-témoin car le
+programme s'arrête au premier écart ; les bibliothèques privées sont compilées
+par une recette différente de celle de l'image produit. Un vert privé apparié
+avec la même recette et le seul patch #1545 ajouté restait à construire pour
+réduire ce confondant. Ce reçu ne peut pas autoriser une VEX, une fusion ou
+une publication.
+
+## Vert privé apparié en attente de Linux
+
+Le lanceur prépare désormais une seconde copie de la même source authentifiée
+après les six patches, puis applique **uniquement #1545** à cette copie. Un
+digest de l'arbre complet et les empreintes pré/post exigent que seuls
+`lib/entities.h`, `lib/xmlparse.c` et `tests/misc_tests.c` changent. Les quatre
+constructions rouge/vert × narrow/wide utilisent la même fonction, les mêmes
+options et les mêmes limites. Le vert doit terminer sans erreur avec les deux
+résultats JSON attendus et la bibliothèque privée effectivement chargée. Le
+reçu conserve les observations rouges et ajoute les deux vertes, toujours sans
+autorité de VEX, produit ou publication. Les 12 tests ciblés passent en local,
+dont un test de processus POSIX ignoré sous Windows. **Le vert apparié n'a pas
+encore été exécuté sur Linux.**

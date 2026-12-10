@@ -15,14 +15,14 @@ jobs:
   counter:
     if: github.repository == 'pamolive/PamOlive-Platform'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
       SOURCE_LIST_SHA256: c35ae5a4339a783a9faaaf6e18373e5e315189193c812cfd9c2b32a0edc1463a
-      COUNTER_LIST_SHA256: e90cf6f5c8065fc4078b704eaec0e537baf10752ac0a27df568913101e0fffdd
+      COUNTER_LIST_SHA256: 508aa7e1ad8ed72316d145fb1a830e0de3e17eeb24cc248a656eb243a5af66e7
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
@@ -82,8 +82,8 @@ jobs:
           [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]
           printf '%s\n' "$image_id" > "$EVIDENCE/image-id.txt"
           printf 'COUNTER_IMAGE_ID=%s\n' "$image_id" >> "$GITHUB_ENV"
-      - name: Observe only semantic divergence without patch 1545
-        timeout-minutes: 20
+      - name: Compare private red and green semantics for patch 1545
+        timeout-minutes: 44
         run: |
           set -euo pipefail
           umask 077
@@ -118,7 +118,7 @@ jobs:
           }
           trap cleanup EXIT
           status=0
-          timeout --signal=TERM --kill-after=15s 1020s docker run --rm --pull never \
+          timeout --signal=TERM --kill-after=15s 2400s docker run --rm --pull never \
             --platform linux/amd64 --cidfile "$EVIDENCE/container.cid" \
             --label "$label" --user "$runner_uid:$runner_gid" --network none \
             --cap-drop ALL --security-opt no-new-privileges --read-only \
@@ -146,6 +146,21 @@ jobs:
           assert all(row['difference'] in {'parser status or error mismatch',
                                             'callback text mismatch'}
                      for row in result['observations'])
+          assert result['source_pair']['changed'] == [
+              'lib/entities.h', 'lib/xmlparse.c', 'tests/misc_tests.c']
+          assert result['source_pair']['red_tree_sha256'] != result['source_pair']['green_tree_sha256']
+          assert set(result['green_source_sha256']) == set(result['source_sha256'])
+          assert len(result['green_observations']) == 2
+          assert {row['variant'] for row in result['green_observations']} == {'narrow', 'wide'}
+          expected = {
+              'wellformed': {'status': 'ok', 'error': 'none', 'text': 'abZcdefZg'},
+              'malformed': {'status': 'error', 'error': 'unclosed_cdata_section', 'text': 'abZ'},
+          }
+          for row in result['green_observations']:
+              assert row['cases'] == expected
+              assert row['process']['returncode'] == 0
+              assert row['process']['reason'] is None
+              assert row['process']['owned_child_reaped'] and row['process']['drains_complete']
           assert result['diagnostic_only'] is True
           assert result['product_qualified'] is False
           assert result['advisory_admitted'] is False

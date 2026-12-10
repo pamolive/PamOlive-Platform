@@ -1,5 +1,6 @@
 """Pure guards for the private CVE-2026-141596 counter-witness workflow."""
 
+import json
 import os
 import sys
 import tempfile
@@ -75,6 +76,85 @@ class Counter141596Tests(unittest.TestCase):
         self.assertEqual(counter.semantic_divergence(observed),
                          {"case": "wellformed", "difference": "callback text mismatch"})
 
+    def test_green_requires_both_exact_cases_and_one_clean_json_line(self):
+        facts = counter.GREEN_EXPECTED | {"library": "/private/green/lib/.libs/libexpat.so.1"}
+        good = (json.dumps(facts, sort_keys=True) + "\n").encode()
+        self.assertEqual(counter.green_success(result(returncode=0, reason=None,
+                                                      stdout=good)), facts)
+        altered = [
+            result(returncode=1, stdout=good),
+            result(returncode=0, reason="nonzero_exit", stdout=good),
+            result(returncode=0, reason=None, stdout=good, stderr=b"warning\n"),
+            result(returncode=0, reason=None, stdout=good[:-1]),
+            result(returncode=0, reason=None, stdout=good + good),
+            result(returncode=0, reason=None,
+                   stdout=(b'{"wellformed":' + json.dumps(facts["wellformed"]).encode()
+                           + b',' + good[1:])),
+            result(returncode=0, reason=None, stdout=b"{}\n"),
+            result(returncode=0, reason=None,
+                   stdout=(json.dumps(facts | {"wellformed": {"status": "ok"}})
+                           + "\n").encode()),
+            result(returncode=0, reason=None,
+                   stdout=(json.dumps(facts | {"library": "relative/libexpat.so"})
+                           + "\n").encode()),
+        ]
+        for index, observed in enumerate(altered):
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                counter.green_success(observed)
+
+    def test_green_clone_applies_only_pinned_1545_and_closes_full_diff(self):
+        names = ("lib/entities.h", "lib/xmlparse.c", "tests/misc_tests.c")
+        with tempfile.TemporaryDirectory() as temporary:
+            red, green = Path(temporary) / "red", Path(temporary) / "green"
+            red.mkdir()
+            targets, made = {}, {}
+            for name in names:
+                path = red / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                before, after = ("old:" + name).encode(), ("new:" + name).encode()
+                path.write_bytes(before)
+                targets[name] = {"pre_sha256": sha(before),
+                                 "post_sha256": sha(after)}
+                made["expat/" + name] = after
+            (red / "unchanged").write_bytes(b"same")
+
+            def digest(root):
+                return {path.relative_to(root).as_posix(): "file:" + sha(path.read_bytes())
+                        for path in root.rglob("*") if path.is_file()}
+
+            with (mock.patch.object(counter, "GREEN_TARGETS", targets),
+                  mock.patch.object(counter, "GREEN_PINS", {}),
+                  mock.patch.object(counter.oracle_137992, "tree_digest",
+                                    side_effect=digest),
+                  mock.patch.object(counter.source_audit, "transform_pinned_sequence",
+                                    return_value=made) as transform,
+                  mock.patch.object(counter, "require_source_pins", return_value={})):
+                pair = counter.make_green_source(red, green)
+            files, patches, steps = transform.call_args.args
+            self.assertEqual(set(files), {"expat/" + name for name in names})
+            self.assertEqual(set(patches), {recent.PATCH_STEPS[2]["name"]})
+            self.assertEqual(steps, (recent.PATCH_STEPS[2],))
+            self.assertEqual(pair["changed"], sorted(names))
+            self.assertEqual((green / "unchanged").read_bytes(), b"same")
+            for name in names:
+                self.assertEqual((red / name).read_bytes(), ("old:" + name).encode())
+                self.assertEqual((green / name).read_bytes(), ("new:" + name).encode())
+
+    def test_closed_pair_rejects_unrelated_or_missing_delta(self):
+        left = {name: "file:" + pins["pre_sha256"]
+                for name, pins in counter.GREEN_TARGETS.items()}
+        left["unchanged"] = "file:" + sha(b"same")
+        right = left | {name: "file:" + pins["post_sha256"]
+                        for name, pins in counter.GREEN_TARGETS.items()}
+        for altered in (right | {"unchanged": "file:" + sha(b"changed")},
+                        {name: value for name, value in right.items()
+                         if name != "lib/entities.h"},
+                        right | {"lib/entities.h": left["lib/entities.h"]}):
+            with self.subTest(altered=altered), mock.patch.object(
+                counter.oracle_137992, "tree_digest", side_effect=[left, altered]
+            ), self.assertRaises(ValueError):
+                counter.closed_pair(Path("/red"), Path("/green"))
+
     def test_loader_listing_must_have_one_absolute_private_candidate(self):
         listing = (b"linux-vdso.so.1 (0x1234)\n"
                    b"libexpat.so.1 => /private/wide/lib/.libs/libexpat.so.1 (0x5678)\n"
@@ -138,6 +218,12 @@ class Counter141596Tests(unittest.TestCase):
                          recent.PATCH_STEPS[2]["files"]["expat/lib/entities.h"]["pre_sha256"])
         self.assertEqual(counter.SOURCE_PINS["tests/misc_tests.c"],
                          recent.PATCH_STEPS[2]["files"]["expat/tests/misc_tests.c"]["pre_sha256"])
+        self.assertEqual({name for name in counter.SOURCE_PINS
+                          if counter.SOURCE_PINS[name] != counter.GREEN_PINS[name]},
+                         set(counter.GREEN_TARGETS))
+        for name, pins in counter.GREEN_TARGETS.items():
+            self.assertEqual(counter.SOURCE_PINS[name], pins["pre_sha256"])
+            self.assertEqual(counter.GREEN_PINS[name], pins["post_sha256"])
 
     def test_build_commands_have_cpu_memory_and_output_limits(self):
         with mock.patch.object(counter, "command", return_value=b"") as invoked:
