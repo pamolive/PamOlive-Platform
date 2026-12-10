@@ -1,5 +1,10 @@
 # État de reprise — 10 décembre 2026
 
+## Relevé du 10 décembre — déclenchement de la paire au SHA final
+
+- La correction du filtre de chemins et le relevé précédent ont été poussés sur `83bc394ce385e05b96fd7b7ff68cf4a5a27c037b`. La [paire privée `48620411174`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48620411174), la [reconstruction R3 `48620430186`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48620430186) et la [CI Platform push `48620411270`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48620411270) ont démarré sur le même SHA exact ; leurs reçus ne sont pas encore qualifiés.
+- Le job sécurité du nouveau run Platform a échoué au contrôle `detect-secrets` : son journal dit que la baseline a été mise à jour pour conserver les numéros de ligne. L'insertion de trois chemins dans le workflow a déplacé les deux empreintes publiques déjà revues de 32/33 à 35/36. Un correctif local modifie uniquement ces deux métadonnées ; les deux valeurs aux nouvelles lignes ont toujours les SHA-1 déjà consignés, le contrôle de baseline portable conserve 3 370 décisions et `git diff --check` passe. Le scan complet de secrets et les autres jobs du nouveau SHA restent à valider après push. Aucune décision de revue n'a été modifiée.
+
 ## Relevé du 10 décembre — candidat `efac122`, validation en cours
 
 - La [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) reste en brouillon sur `efac122276d839a386a1d27d627bc8bdb3a8b833`. Le correctif de couche TAR vide a été poussé normalement ; 116 tests Expat locaux passent, un est ignoré, et les contrôles Ruff et de secrets des fichiers changés passent. Le répertoire de travail était propre après ce push.
