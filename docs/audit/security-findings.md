@@ -1,5 +1,9 @@
 # Constats de sécurité — état et relevés historiques
 
+## Relevé du 10 décembre 2026, 07:26 UTC
+
+La [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) a passé son contrôle Docker Engine Expat sur le SHA `20901a4` dans les runs [push #48437842825](https://github.com/pamolive/PamOlive-Platform/actions/runs/48437842825) et [PR #48437848156](https://github.com/pamolive/PamOlive-Platform/actions/runs/48437848156). Le reçu conservé hache les six objets Expat ciblés depuis un conteneur non démarré ; il déclare toujours `source_to_binary_proved=false` et `publication_authorized=false`. Le scan final du run push reste `passed=false` avec **30 bloqueurs**. La PR est donc diagnostique, sans admission VEX ni levée du gate image.
+
 ## Relevé du 9 décembre 2026, 23:30 UTC
 
 Sur le `main` exact `9513f420`, le [scan #48419717546](https://github.com/pamolive/PamOlive-Platform/actions/runs/48419717546) demeure `passed=false` avec **30 groupes High/30 bloqueurs**. La revue Expat indépendante refuse l'admission VEX des avis examinés, faute de preuve causale source vers ELF de cette image. Un candidat local ajoute un hachage hôte de six fichiers extraits par le Docker Engine depuis un conteneur non démarré ; il reste un contrôle diagnostique sur le même runner, sans exception, qualification produit ou publication. Les autres groupes High ne sont pas requalifiés par ce travail.

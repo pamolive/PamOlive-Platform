@@ -1,4 +1,12 @@
-# État de reprise — 9 décembre 2026
+# État de reprise — 10 décembre 2026
+
+## Relevé du 10 décembre, 07:26 UTC — témoin Docker Expat exécuté sur Linux
+
+- `main` distant est toujours `9513f420e6c30362963828662eea57ca84f12e56`. La [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) reste en brouillon. Sur le SHA `20901a42f0558e00b34e414c67e9e614c896490f`, les runs [push #48437842825](https://github.com/pamolive/PamOlive-Platform/actions/runs/48437842825) et [PR #48437848156](https://github.com/pamolive/PamOlive-Platform/actions/runs/48437848156) ont tous deux passé le nouveau contrôle Docker Engine Expat. Le reçu conservé dans l'artefact du run push est `pamolive.expat-engine-snapshot/1` ; il hache sur l'hôte deux `.deb` et quatre ELF du conteneur créé sans démarrage et lie l'image `sha256:ad822068f05c167d7bd87d73087cd6f611514f80b47fd197ddb6bf7a104bec3d` aux deux rapports OCI.
+- Ce reçu reste diagnostique : `independent_oci_parser=false`, `same_runner=true`, `source_to_binary_proved=false`, `product_qualified=false`, `publication_authorized=false`. Les deux runs ont ensuite échoué au scan final, avec `passed=false` et **30 bloqueurs** dans le résultat du run push. Le job `security` a échoué séparément à cause de trois numéros de lignes périmés dans `.secrets.baseline` ; seul ce déplacement de métadonnées revues a été corrigé dans le commit local `fe523f3`. Les 46 tests ciblés passent avec un skip Windows et les cinq tests de métadonnées de baseline passent.
+- La revue indépendante du témoin a conduit à lier l'ID utilisé pour `docker create` à la même inspection que celle vérifiée contre l'archive, et à empêcher le nettoyage d'un conteneur préexistant portant le label de ce run. Elle ne revendique aucune preuve causale source vers ELF ni admission VEX.
+
+**Prochaine action :** pousser la correction de baseline et ce relevé, vérifier la CI du nouveau SHA exact, puis traiter les bloqueurs du scan sans affaiblir la politique. Aucune fusion, publication d'image ou écriture NAS à ce stade.
 
 ## Relevé du 10 décembre, 00:12 UTC — liaison de l'ID Docker renforcée localement
 
