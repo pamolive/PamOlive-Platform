@@ -193,15 +193,25 @@ def build_variant(source, work, output, variant):
             "libdir": libdir}
 
 
-def parse_loader_path(raw):
+def parse_loader_path(raw, soname="libexpat.so.1"):
     need(type(raw) is bytes and len(raw) <= 8192, "counter_loader_output")
-    matches = re.findall(rb"(?m)^\s*libexpat\.so\.1 => (/[^\s]+) \(", raw)
-    need(len(matches) == 1, "counter_loader_library_count")
-    return matches[0].decode("ascii")
+    need(soname in {"libexpat.so.1", "libexpatw.so.1"},
+         "counter_loader_expected_soname")
+    matches = re.findall(rb"(?m)^[ \t]*(libexpatw?\.so\.1) => ([^\r\n]+)$", raw)
+    need(len(matches) == 1 and matches[0][0] == soname.encode(),
+         "counter_loader_library_count")
+    selected = re.fullmatch(rb"(/[A-Za-z0-9._/-]+) \(0x[0-9a-fA-F]+\)",
+                            matches[0][1].strip())
+    need(selected is not None, "counter_loader_library_path")
+    return selected[1].decode("ascii")
 
 
 def require_loader_path(raw, expected):
-    selected = Path(parse_loader_path(raw)).resolve(strict=True)
+    basename = Path(expected).name
+    sonames = {"libexpat.so.1.13.1": "libexpat.so.1",
+               "libexpatw.so.1.13.1": "libexpatw.so.1"}
+    need(basename in sonames, "counter_loader_expected_library")
+    selected = Path(parse_loader_path(raw, sonames[basename])).resolve(strict=True)
     need(selected == expected.resolve(strict=True), "counter_loader_wrong_library")
     return selected
 

@@ -167,6 +167,31 @@ class Counter141596Tests(unittest.TestCase):
             with self.subTest(bad=bad[:40]), self.assertRaises(ValueError):
                 counter.parse_loader_path(bad)
 
+    def test_loader_binds_narrow_and_wide_sonames_to_exact_library(self):
+        narrow = Path("/private/libexpat.so.1.13.1")
+        wide = Path("/private/libexpatw.so.1.13.1")
+        narrow_listing = b"libexpat.so.1 => /private/libexpat.so.1.13.1 (0x1234)\n"
+        wide_listing = b"libexpatw.so.1 => /private/libexpatw.so.1.13.1 (0x5678)\n"
+        self.assertEqual(counter.parse_loader_path(narrow_listing),
+                         "/private/libexpat.so.1.13.1")
+        self.assertEqual(counter.parse_loader_path(wide_listing, "libexpatw.so.1"),
+                         "/private/libexpatw.so.1.13.1")
+        with mock.patch.object(Path, "resolve", lambda self, strict=False: self):
+            self.assertEqual(counter.require_loader_path(narrow_listing, narrow), narrow)
+            self.assertEqual(counter.require_loader_path(wide_listing, wide), wide)
+            for listing, expected in (
+                (narrow_listing, wide), (wide_listing, narrow),
+                (narrow_listing + wide_listing, narrow),
+                (narrow_listing + wide_listing, wide),
+            ):
+                with self.subTest(listing=listing, expected=expected), \
+                     self.assertRaises(ValueError):
+                    counter.require_loader_path(listing, expected)
+            substituted = (b"libexpatw.so.1 => "
+                           b"/attacker/libexpatw.so.1.13.1 (0x9999)\n")
+            with self.assertRaisesRegex(ValueError, "counter_loader_wrong_library"):
+                counter.require_loader_path(substituted, wide)
+
     def test_first_two_recent_patches_only_touch_their_declared_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary)

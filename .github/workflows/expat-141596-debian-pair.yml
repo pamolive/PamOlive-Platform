@@ -27,7 +27,7 @@ jobs:
     env:
       DOCKER_BUILDKIT: '1'
       SOURCE_LIST_SHA256: a4cfb1f47e2457277a8ab1aff698543fa07ee2374548c054e222a7c8824f81e5
-      PAIR_LIST_SHA256: e42870b2a03f91707b8827bcf4e4b5d588fd9da27d15f1fcd4550c27bca6520e
+      PAIR_LIST_SHA256: 0ea3e2acdc4b3cea047defdc0404c1d877b8498161e85459e5ff1430819224e1
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
