@@ -73,6 +73,42 @@ def role(role):
 
 
 class DebianPairContracts(unittest.TestCase):
+    def test_debian_source_tree_accepts_regular_file_larger_than_oracle_budget(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for index in range(100):
+                (root / f"file-{index:03d}").write_bytes(b"x")
+            large = root / "large.xml"
+            with large.open("wb") as stream:
+                stream.truncate(8 * 1024**2 + 1)
+            tree = pair.debian_tree_digest(root)
+            self.assertEqual(len(tree), 101)
+            self.assertEqual(tree["large.xml"], "file:" + verifier.digest(large.read_bytes()))
+
+    def test_debian_source_tree_fails_closed_at_file_and_total_bounds(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for index in range(100):
+                (root / f"file-{index:03d}").write_bytes(b"x")
+            huge = root / "large.xml"
+            with huge.open("wb") as stream:
+                stream.truncate(pair.MAX_SOURCE_FILE_BYTES + 1)
+            with self.assertRaisesRegex(ValueError, "debian_pair_tree_file_budget"):
+                pair.debian_tree_digest(root)
+            huge.write_bytes(b"x" * 1025)
+            with mock.patch.object(pair, "MAX_SOURCE_TOTAL_BYTES", 1024):
+                with self.assertRaisesRegex(ValueError, "debian_pair_tree_total_budget"):
+                    pair.debian_tree_digest(root)
+
+    def test_debian_source_tree_refuses_more_than_bounded_entries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for index in range(101):
+                (root / f"file-{index:03d}").write_bytes(b"x")
+            with mock.patch.object(pair, "MAX_SOURCE_NODES", 100):
+                with self.assertRaisesRegex(ValueError, "debian_pair_tree_count"):
+                    pair.debian_tree_digest(root)
+
     def test_shared_changelog_keeps_production_bytes_and_call_order(self):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder) / "debian"

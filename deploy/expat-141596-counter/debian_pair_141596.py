@@ -5,6 +5,8 @@ and package build paths.  Only the green role exports public Debian packages;
 the red role exports a bounded diagnostic receipt and no installable bytes.
 """
 
+import hashlib
+import itertools
 import os
 import re
 import stat
@@ -20,7 +22,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import build_debian
 import new_advisory_candidate as recent
-import oracle_137992
 import oracle_counter_141596 as counter
 import short_read_candidate
 import source_audit
@@ -39,6 +40,76 @@ DEBIAN_TARGETS = {
     "expat/lib/xmlparse.c": recent.PATCH_STEPS[2]["files"]["expat/lib/xmlparse.c"],
     "expat/tests/misc_tests.c": recent.PATCH_STEPS[2]["files"]["expat/tests/misc_tests.c"],
 }
+MAX_SOURCE_FILE_BYTES = 128 * 1024**2
+MAX_SOURCE_TOTAL_BYTES = 512 * 1024**2
+MAX_SOURCE_NODES = 5000
+
+
+def debian_tree_digest(root):
+    """Close the full Debian source tree with explicit size, type and link bounds."""
+    root = Path(root)
+    need(not root.is_symlink() and stat.S_ISDIR(root.lstat().st_mode),
+         "debian_pair_tree_root")
+    root = root.resolve(strict=True)
+    rows = {}
+    stack = [root]
+    total = 0
+    nodes = 0
+    while stack:
+        directory = stack.pop()
+        with os.scandir(directory) as entries:
+            children = [Path(entry.path) for entry in
+                        itertools.islice(entries, MAX_SOURCE_NODES + 1)]
+        need(len(children) <= MAX_SOURCE_NODES,
+             "debian_pair_tree_count")
+        for path in sorted(children):
+            nodes += 1
+            name = path.relative_to(root).as_posix()
+            need(name not in rows and len(name) <= 1024
+                 and nodes <= MAX_SOURCE_NODES,
+                 "debian_pair_tree_count")
+            info = path.lstat()
+            if stat.S_ISLNK(info.st_mode):
+                target = os.readlink(path)
+                need(len(target) <= 4096
+                     and path.resolve(strict=True).is_relative_to(root),
+                     "debian_pair_tree_link_escape")
+                rows[name] = "link:" + target
+            elif stat.S_ISDIR(info.st_mode):
+                stack.append(path)
+            elif stat.S_ISREG(info.st_mode):
+                need(info.st_size <= MAX_SOURCE_FILE_BYTES,
+                     "debian_pair_tree_file_budget")
+                total += info.st_size
+                need(total <= MAX_SOURCE_TOTAL_BYTES,
+                     "debian_pair_tree_total_budget")
+                digest = hashlib.sha256()
+                # The actual build is POSIX; fallback flags keep pure tests portable.
+                flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+                fd = os.open(path, flags)
+                with os.fdopen(fd, "rb") as stream:
+                    opened = os.fstat(stream.fileno())
+                    need((opened.st_dev, opened.st_ino, opened.st_size) ==
+                         (info.st_dev, info.st_ino, info.st_size),
+                         "debian_pair_tree_file_changed")
+                    read_bytes = 0
+                    while chunk := stream.read(1024**2):
+                        read_bytes += len(chunk)
+                        need(read_bytes <= info.st_size,
+                             "debian_pair_tree_file_changed")
+                        digest.update(chunk)
+                    closed = os.fstat(stream.fileno())
+                    need(read_bytes == info.st_size and
+                         (closed.st_dev, closed.st_ino, closed.st_size,
+                          closed.st_mtime_ns) ==
+                         (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns),
+                         "debian_pair_tree_file_changed")
+                rows[name] = "file:" + digest.hexdigest()
+            else:
+                need(False, "debian_pair_tree_type")
+    need(100 <= len(rows) <= MAX_SOURCE_NODES,
+         "debian_pair_tree_count")
+    return dict(sorted(rows.items()))
 
 
 def private_output(path):
@@ -182,7 +253,7 @@ def build_role(materials, output, role):
     output = private_output(output)
     oracle_hash = sha(read(counter.ORACLE, 65536))
     source, work, pins = prepare_source(materials, root, role)
-    tree = oracle_137992.tree_digest(source)
+    tree = debian_tree_digest(source)
     package_build_log = root / "build"
     build_debian.build_package(source, package_build_log)
     need(source_pins(source, role) == pins, "debian_pair_source_changed_in_build")

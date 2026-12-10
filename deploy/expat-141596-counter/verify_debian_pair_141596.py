@@ -131,7 +131,7 @@ def verify_role(row, role):
 
 def compare_trees(red_tree, green_tree):
     need(type(red_tree) is dict and type(green_tree) is dict
-         and 100 <= len(red_tree) <= 3000 and set(red_tree) == set(green_tree),
+         and 100 <= len(red_tree) <= 5000 and set(red_tree) == set(green_tree),
          "pair_source_tree_closure")
     changed = {name for name in red_tree if red_tree[name] != green_tree[name]}
     need(changed == DIFFERENCES, "pair_source_only_1545")
