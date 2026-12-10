@@ -1,5 +1,13 @@
 # État de reprise — 10 décembre 2026
 
+## Relevé du 10 décembre, 08:29 UTC — premier dispatch candidat refusé avant build
+
+- Sur le SHA `54b672b81f4a7c58fc1e53c559974316fbe1210e`, le [run Expat manuel #48504112111](https://github.com/pamolive/PamOlive-Platform/actions/runs/48504112111) a refusé le constructeur de contexte scellé avant la compilation (`expat_sealed_context_refused`). L'allowlist interne de `deploy/expat_sealed_context.py` n'incluait pas encore le dispatch de la branche candidate ; elle inclut maintenant cette paire branche/événement, tout en refusant son push. Le test négatif couvre les deux rôles de build.
+- Le [run produit #48504075800](https://github.com/pamolive/PamOlive-Platform/actions/runs/48504075800) a refusé le job de sécurité dans sa suite d'outils natifs : `test_reviewed_public_expat_manifest_pins_match_baseline` exigeait aussi le pin du workflow d'oracle Expat. Ce cinquième pin et les deux métadonnées publiques de baseline ont été mis en cohérence avec le nouveau manifeste. Les 49 tests locaux ciblés de cette zone passent ; le résultat final du run produit reste à observer.
+- Le manifeste contient 62 empreintes concordantes. Son SHA-256 est présent quatre fois dans le workflow de reconstruction et une fois dans l'oracle. La revue de l'ensemble reste diagnostique : aucune attestation, exception, fusion ou publication n'a été accordée.
+
+**Prochaine action :** terminer le contrôle complet des secrets, pousser les correctifs sur un SHA stable, puis relancer le dispatch Expat et vérifier la CI produit du même SHA. Ne pas réutiliser les runs échoués pour une corrélation.
+
 ## Relevé du 10 décembre, 08:14 UTC — préparation de la double reconstruction du SHA candidat
 
 - Les [runs push #48496029687](https://github.com/pamolive/PamOlive-Platform/actions/runs/48496029687) et [PR #48496037343](https://github.com/pamolive/PamOlive-Platform/actions/runs/48496037343) du SHA `d8ef701` ont passé sécurité, 1 974 tests PostgreSQL (42 ignorés), 145 tests d'annuaire, construction et témoin Docker Engine Expat. Leurs scans exacts gardent chacun `passed=false` avec **30 bloqueurs**. Les six empreintes Expat du témoin concordent entre les deux runs ; leurs archives OCI et IDs d'image diffèrent. Aucune exception ni publication.
