@@ -1,6 +1,8 @@
 """Pure contracts for the private Debian pair, without package builds."""
 
+import contextlib
 import inspect
+import io
 import sys
 import tempfile
 import unittest
@@ -73,6 +75,35 @@ def role(role):
 
 
 class DebianPairContracts(unittest.TestCase):
+    def test_compiler_failure_emits_only_bounded_sanitized_tail(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            log = root / "narrow-compile"
+            self.assertEqual(pair.compiler_failure_diagnostic(log), "unavailable")
+            log.mkdir()
+            (log / "stderr").write_bytes(b"A" * 2000 + b"\x00\x1b public GCC error\n")
+            diagnostic = pair.compiler_failure_diagnostic(log)
+            self.assertLessEqual(len(diagnostic), 1024)
+            self.assertIn("public GCC error", diagnostic)
+            self.assertNotIn("\x00", diagnostic)
+            self.assertNotIn("\x1b", diagnostic)
+            with (
+                mock.patch.object(pair, "library_row", return_value=(root, root / "fake.so")),
+                mock.patch.object(pair, "command",
+                                  side_effect=ValueError("child_failed_or_unknown")),
+            ):
+                emitted = io.StringIO()
+                with contextlib.redirect_stderr(emitted):
+                    with self.assertRaises(SystemExit) as stopped:
+                        pair.build_oracle(root, root, "narrow")
+            self.assertEqual(stopped.exception.code, 1)
+            self.assertIn("debian_pair_gcc_failure variant=narrow", emitted.getvalue())
+            self.assertIn("public GCC error", emitted.getvalue())
+            self.assertLessEqual(len(emitted.getvalue()), 1200)
+            self.assertTrue(emitted.getvalue().splitlines()[-1].startswith(
+                "debian_pair_gcc_failure variant=narrow diagnostic="))
+            self.assertNotIn("Traceback", emitted.getvalue())
+
     def test_debian_source_tree_accepts_regular_file_larger_than_oracle_budget(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

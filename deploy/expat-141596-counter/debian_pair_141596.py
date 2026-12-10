@@ -219,6 +219,31 @@ def library_row(installed, variant):
     return directory, library
 
 
+def compiler_failure_diagnostic(log):
+    """Return at most one sanitized KiB of public GCC stderr from private tmpfs."""
+    path = Path(log) / "stderr"
+    try:
+        info = path.lstat()
+        owner = os.getuid() if hasattr(os, "getuid") else info.st_uid
+        need(stat.S_ISREG(info.st_mode) and info.st_uid == owner
+             and info.st_size <= 2 * 1024**2 + 1,
+             "debian_pair_gcc_stderr_budget")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        fd = os.open(path, flags)
+        with os.fdopen(fd, "rb") as stream:
+            opened = os.fstat(stream.fileno())
+            need((opened.st_dev, opened.st_ino, opened.st_size) ==
+                 (info.st_dev, info.st_ino, info.st_size),
+                 "debian_pair_gcc_stderr_changed")
+            stream.seek(max(0, info.st_size - 1024))
+            raw = stream.read(1024)
+        need(len(raw) <= 1024, "debian_pair_gcc_stderr_budget")
+    except (OSError, ValueError):
+        return "unavailable"
+    printable = "".join(chr(byte) if 32 <= byte <= 126 else " " for byte in raw)
+    return " ".join(printable.split()) or "empty"
+
+
 def build_oracle(installed, root, variant):
     directory, library = library_row(installed, variant)
     binary = root / ("debian-oracle-" + variant)
@@ -230,8 +255,16 @@ def build_oracle(installed, root, variant):
              str(counter.ORACLE), "-o", str(binary), "-L" + str(directory),
              "-Wl,--disable-new-dtags", "-Wl,-rpath," + str(directory),
              "-Wl,-z,now", "-l" + VARIANTS[variant], "-ldl"]
-    command(args, root, root / (variant + "-compile"), seconds=60,
-            cap=2 * 1024**2, env=counter.ENV_BUILD)
+    log = root / (variant + "-compile")
+    try:
+        command(args, root, log, seconds=60,
+                cap=2 * 1024**2, env=counter.ENV_BUILD)
+    except Exception:
+        print(f"debian_pair_gcc_failure variant={variant} "
+              f"diagnostic={compiler_failure_diagnostic(log)}",
+              file=sys.stderr, flush=True)
+        # Keep this as the terminal stderr line: the host retains only a tail.
+        raise SystemExit(1) from None
     info = binary.lstat()
     need(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
          and not binary.is_symlink() and info.st_size <= 2 * 1024**2,
