@@ -141,7 +141,12 @@ jobs:
               /counter/debian_pair_141596.py /expat-materials /counter-output "$role" \
               2>&1 | python3 -I -B -S deploy/expat-remediation/cap_host_log_137992.py \
                 "$EVIDENCE/$role.log" "$EVIDENCE/$role-log-status.json" 65536 || status=$?
-            test "$status" -eq 0
+            if test "$status" -ne 0; then
+              # Only public build inputs are used. Expose a short bounded failure
+              # tail, never the red packages, ELF files or private build tree.
+              tail -n 8 "$EVIDENCE/$role.log" | cut -c 1-240 >&2
+              exit "$status"
+            fi
             test -f "$EVIDENCE/$role/$role.json"
           done
           test "$(find "$EVIDENCE/red" -mindepth 1 -maxdepth 1 -type f | wc -l)" -eq 1
