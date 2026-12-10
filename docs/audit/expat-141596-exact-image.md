@@ -1,5 +1,13 @@
 # CVE-2026-141596 : témoin CDATA sur l'image exacte
 
+## Liaison locale du reçu TAR au rapprochement des trois runs
+
+Sur `0a758dc`, les images push et PR ont chacune passé le lecteur TAR système sur une couche vide valide, puis ont été refusées par le scan exact avec 30 groupes High. Le rapprochement des trois runs vérifiait les paquets et les quatre corps exportés, mais acceptait un artefact produit privé du reçu TAR. Un test adversaire a reproduit cette acceptation avant correction.
+
+Le candidat local exige désormais le reçu TAR dans le ZIP produit authentifié par métadonnées et digest GitHub. Il vérifie son schéma, la révision, l'ID d'image, l'empreinte d'archive, les quatre chemins et les tailles/empreintes des corps exportés, ainsi que ses drapeaux de portée non promotionnelle. Les tests adverses rejettent la substitution de corps ou d'identité et une déclaration d'autorité indue. Le rejeu du corrélateur modifié sur les artefacts exacts de `0a758dc` réussit ; **213 tests Expat locaux passent, un est ignoré**. Ruff et le scan local de secrets des fichiers changés passent.
+
+Le nouveau champ `external_tar_receipt_correlated=true` signifie seulement que le reçu et les octets exportés sont cohérents. Le reçu de l'image PR `0a758dc` a aussi été lié à ses propres quatre corps, image et archive lors d'un contrôle local. La revue indépendante ne trouve pas de contournement bloquant pour cette corrélation diagnostique ; elle relève que `tar_implementation` et `empty_layers` restent des métadonnées déclarées. Le corrélateur ne rejoue pas GNU tar et ne possède toujours pas l'archive OCI brute sur un autre runner ; `independent_oci_reextraction=false`, `source_to_binary_proved=false`, `product_qualified=false` et `publication_authorized=false` demeurent inchangés. Cette amélioration n'autorise ni VEX, ni fusion, ni publication. Elle est locale et attend une CI sur son propre SHA.
+
 ## Échec du premier essai TAR système et correction locale
 
 Sur `189a1b6`, les deux jobs Platform ont réussi leurs tests PostgreSQL, annuaire, builds et contrôles précédant la lecture TAR système, puis ce nouveau contrôle a refusé une liste de couche avec `external_tar_listing`. Le scan exact n'a donc pas été exécuté sur ces images. Un fixture montre qu'une couche TAR valide sans membre produit une sortie vide avec code 0 sous GNU tar et bsdtar ; l'ancienne condition la rejetait. La correction locale accepte ce cas, compte les couches vides et conserve le refus explicite de NUL, CR ou ligne non terminée. La confirmation sur les images Linux exactes nécessite une nouvelle CI liée au prochain SHA. Aucune VEX ou publication n'en résulte.

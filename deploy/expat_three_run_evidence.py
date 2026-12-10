@@ -20,6 +20,7 @@ from pathlib import Path
 
 from deploy import expat_github_artifacts as github
 from deploy import expat_product_bytes_compare as bodies
+from deploy.expat_archive_target_reader import TARGETS
 
 PAIR_WORKFLOW = ".github/workflows/expat-141596-debian-pair.yml"
 BRANCH = "agent/expat-causal-proof-20261209"
@@ -37,6 +38,9 @@ PRODUCT_NAMES = tuple(PRODUCT_PREFIX + name for name in (
     *bodies.NAMES, "manifest.json", "second-pass.json",
 ))
 PRODUCT_CONTEXT = "pamolive-committed-context.json"
+PRODUCT_TAR_RECEIPT = (
+    "pamolive-image-security/expat-external-tar-crosscheck.json"
+)
 R3_CONTEXT = "committed-context.json"
 R3_PACKAGES = "packages.tar"
 R3_RUN = "run.json"
@@ -211,13 +215,57 @@ def read_pair(raw, artifact):
 
 
 def read_product(raw, artifact):
-    wanted = (*PRODUCT_NAMES, PRODUCT_CONTEXT)
+    wanted = (*PRODUCT_NAMES, PRODUCT_CONTEXT, PRODUCT_TAR_RECEIPT)
     result = {}
     for offset in range(0, len(wanted), 3):
         result.update(github.zip_members(
             raw, artifact=artifact, wanted=wanted[offset:offset + 3],
         ))
     return result
+
+
+def bind_external_tar_receipt(raw, product_files, comparison, *, revision):
+    """Check the product TAR receipt against four exported bodies, without promotion."""
+    row = strict_json(raw, 64 * 1024)
+    require(type(row) is dict and set(row) == {
+        "schema", "revision", "image_id", "archive_sha256",
+        "tar_implementation", "objects", "empty_layers",
+        "independent_tar_implementation", "independent_runner_or_transport",
+        "source_to_binary_proved", "product_qualified",
+        "publication_authorized", "four_exported_bodies_equal",
+    }, "three_run_tar_shape")
+    require(row["schema"] == "pamolive.expat-external-tar-crosscheck/1"
+            and row["revision"] == revision
+            and row["image_id"] == comparison["image_id"]
+            and row["archive_sha256"]
+            == comparison["archive_sha256_claimed_by_product_receipt"]
+            and type(row["tar_implementation"]) is str
+            and 0 < len(row["tar_implementation"]) <= 128
+            and type(row["empty_layers"]) is int
+            and 0 <= row["empty_layers"] <= 128,
+            "three_run_tar_identity")
+    require(row["independent_tar_implementation"] is True
+            and row["independent_runner_or_transport"] is False
+            and row["four_exported_bodies_equal"] is True
+            and all(row[name] is False for name in (
+                "source_to_binary_proved", "product_qualified",
+                "publication_authorized",
+            )), "three_run_tar_authority")
+    objects = row["objects"]
+    require(type(objects) is dict and set(objects) == set(TARGETS),
+            "three_run_tar_objects")
+    for name, path in TARGETS.items():
+        item = objects[name]
+        body = product_files[PRODUCT_PREFIX + name]
+        require(type(item) is dict
+                and set(item) == {"path", "bytes", "sha256"}
+                and item["path"] == path
+                and type(item["bytes"]) is int
+                and item["bytes"] == len(body)
+                and 0 < len(body) <= bodies.MAX_MEMBER
+                and item["sha256"] == github.digest(body),
+                "three_run_tar_objects")
+    return github.digest(raw)
 
 
 def replay_pair(members, directory, source_root):
@@ -329,6 +377,10 @@ def correlate(pair_run_raw, r3_run_raw, product_run_raw, pair_list_raw,
         compare_zip, product_zip, comparison_id=r3_id, product_id=product_id,
         revision=revision, branch=BRANCH,
     )
+    tar_receipt_sha256 = bind_external_tar_receipt(
+        product_files[PRODUCT_TAR_RECEIPT], product_files, comparison,
+        revision=revision,
+    )
     require(pair_files["context.json"] == independent_files[R3_CONTEXT]
             == product_files[PRODUCT_CONTEXT], "three_run_context_mismatch")
     context = strict_json(pair_files["context.json"], 512 * 1024)
@@ -407,6 +459,8 @@ def correlate(pair_run_raw, r3_run_raw, product_run_raw, pair_list_raw,
         "pair_green_to_r3_packages_byte_equal": True,
         "pair_green_to_product_elf_byte_equal": True,
         "r3_to_product_four_bodies_equal": True,
+        "external_tar_receipt_correlated": True,
+        "external_tar_receipt_sha256": tar_receipt_sha256,
         "independent_oci_reextraction": False,
         "source_to_binary_proved": False,
         "advisory_admitted": False,

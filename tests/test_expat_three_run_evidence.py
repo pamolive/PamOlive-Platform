@@ -111,6 +111,90 @@ class ThreeRunEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "three_run_pair_prepared_image"):
             target.read_pair(raw, artifact(raw))
 
+    def test_product_artifact_requires_external_tar_receipt(self):
+        members = [(name, b"synthetic") for name in (
+            *target.PRODUCT_NAMES, target.PRODUCT_CONTEXT,
+        )]
+        raw = zip_bytes(members)
+        with self.assertRaisesRegex(ValueError, "zip_receipts_missing"):
+            target.read_product(raw, artifact(raw))
+
+    def test_external_tar_receipt_rejects_rebinding_and_false_authority(self):
+        bodies = {
+            target.PRODUCT_PREFIX + name: (name + "-body").encode()
+            for name in target.TARGETS
+        }
+        comparison = {
+            "image_id": "sha256:" + "b" * 64,
+            "archive_sha256_claimed_by_product_receipt": "c" * 64,
+        }
+        receipt = {
+            "schema": "pamolive.expat-external-tar-crosscheck/1",
+            "revision": REVISION,
+            "image_id": comparison["image_id"],
+            "archive_sha256": comparison[
+                "archive_sha256_claimed_by_product_receipt"
+            ],
+            "tar_implementation": "tar (GNU tar) synthetic",
+            "objects": {
+                name: {
+                    "path": path,
+                    "bytes": len(bodies[target.PRODUCT_PREFIX + name]),
+                    "sha256": target.github.digest(
+                        bodies[target.PRODUCT_PREFIX + name]
+                    ),
+                }
+                for name, path in target.TARGETS.items()
+            },
+            "empty_layers": 1,
+            "independent_tar_implementation": True,
+            "independent_runner_or_transport": False,
+            "source_to_binary_proved": False,
+            "product_qualified": False,
+            "publication_authorized": False,
+            "four_exported_bodies_equal": True,
+        }
+        raw = source_json(receipt)
+        self.assertEqual(target.bind_external_tar_receipt(
+            raw, bodies, comparison, revision=REVISION,
+        ), target.github.digest(raw))
+        changed = dict(bodies)
+        changed[target.PRODUCT_PREFIX + "runtime.deb"] = b"X" * len(
+            bodies[target.PRODUCT_PREFIX + "runtime.deb"]
+        )
+        with self.assertRaisesRegex(ValueError, "three_run_tar_objects"):
+            target.bind_external_tar_receipt(
+                raw, changed, comparison, revision=REVISION,
+            )
+        for key, value, reason in (
+            ("archive_sha256", "d" * 64, "three_run_tar_identity"),
+            ("image_id", "sha256:" + "d" * 64, "three_run_tar_identity"),
+            ("independent_runner_or_transport", True,
+             "three_run_tar_authority"),
+            ("publication_authorized", True, "three_run_tar_authority"),
+            ("four_exported_bodies_equal", False, "three_run_tar_authority"),
+        ):
+            forged = copy.deepcopy(receipt)
+            forged[key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(
+                ValueError, reason,
+            ):
+                target.bind_external_tar_receipt(
+                    source_json(forged), bodies, comparison, revision=REVISION,
+                )
+        forged = copy.deepcopy(receipt)
+        forged["objects"].pop("runtime.deb")
+        with self.assertRaisesRegex(ValueError, "three_run_tar_objects"):
+            target.bind_external_tar_receipt(
+                source_json(forged), bodies, comparison, revision=REVISION,
+            )
+        forged = copy.deepcopy(receipt)
+        forged["objects"]["runtime.deb"]["path"] = "/attacker/runtime.deb"
+        with self.assertRaisesRegex(ValueError, "three_run_tar_objects"):
+            target.bind_external_tar_receipt(
+                source_json(forged), bodies, comparison, revision=REVISION,
+            )
+
     def test_green_package_and_elf_binding_rejects_substitution(self):
         names = target.bodies.PACKAGE_NAMES
         pair = {"green/" + names[0]: b"runtime",
