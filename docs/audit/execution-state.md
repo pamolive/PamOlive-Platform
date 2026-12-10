@@ -1,5 +1,13 @@
 # État de reprise — 10 décembre 2026
 
+## Relevé du 10 décembre, 18:10 UTC — couche TAR vide légitime
+
+- Sur la tête `189a1b6217fdfd67d5a16280cd68ff3b4a8086f9`, les [runs Platform push `48605068846`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48605068846) et [PR `48605090566`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48605090566) réussissent chacun 2 019 tests PostgreSQL (42 ignorés), 145 tests d'annuaire, le build et les contrôles d'image avant le lecteur TAR système. Ce lecteur échoue sur les deux archives à `external_tar_listing` dans l'énumération d'une couche ; les scans exacts sont **ignorés** sur ce SHA. Aucune conclusion de scan n'est transférée du SHA antérieur.
+- Reproduction synthétique : l'ancien lecteur rejette avec la même erreur une couche TAR valide ne contenant aucun membre ; GNU tar et bsdtar renvoient tous deux une sortie vide avec code 0. Le correctif local accepte uniquement cette sortie vide, conserve les refus de NUL, CR et ligne non terminée, et ajoute `empty_layers` au reçu. Le même fixture réussit avec le nouveau lecteur. La CI réelle doit encore vérifier que ce cas explique les deux échecs observés.
+- La [paire privée `48605068849`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48605068849) et la [R3 `48605179862`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48605179862) ont réussi sur `189a1b6` : contexte commun vérifié et deux paquets verts égaux octet pour octet aux paquets reconstruits indépendamment. Ces résultats ne qualifient pas les images produit. La PR #157 reste en brouillon ; aucune VEX, fusion, publication ou écriture NAS.
+
+La correction de la couche vide est locale et non poussée à cette heure. Prochaine action : tests et scan de secrets, commit/push normal, puis contrôle TAR et scan exact sur le nouveau SHA.
+
 ## Préparation locale après `0efcfda` — lecture TAR système distincte
 
 - Nouveau `deploy.expat_external_tar_crosscheck` : l'outil `tar` du système relit le manifeste, la configuration, chaque couche et les quatre corps Expat depuis l'archive Docker-save exacte. Le contrôle lie l'empreinte de l'archive, l'ID de configuration, les `diff_ids` décompressés, les masquages et l'export réel. Il est ajouté à la CI avant le scan inchangé, avec un reçu distinct et sans droit de promotion.

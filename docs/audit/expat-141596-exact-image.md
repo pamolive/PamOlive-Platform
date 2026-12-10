@@ -1,5 +1,9 @@
 # CVE-2026-141596 : témoin CDATA sur l'image exacte
 
+## Échec du premier essai TAR système et correction locale
+
+Sur `189a1b6`, les deux jobs Platform ont réussi leurs tests PostgreSQL, annuaire, builds et contrôles précédant la lecture TAR système, puis ce nouveau contrôle a refusé une liste de couche avec `external_tar_listing`. Le scan exact n'a donc pas été exécuté sur ces images. Un fixture montre qu'une couche TAR valide sans membre produit une sortie vide avec code 0 sous GNU tar et bsdtar ; l'ancienne condition la rejetait. La correction locale accepte ce cas, compte les couches vides et conserve le refus explicite de NUL, CR ou ligne non terminée. La confirmation sur les images Linux exactes nécessite une nouvelle CI liée au prochain SHA. Aucune VEX ou publication n'en résulte.
+
 ## Lecture avec un autre parseur TAR — préparation locale
 
 Le candidat local `deploy.expat_external_tar_crosscheck` utilise l'exécutable `tar` du système, sans `tarfile`, pour relire les quatre cibles dans la même archive Docker-save. Il vérifie l'empreinte complète, la configuration, les `diff_ids` de chaque couche, les whiteouts qui masquent une cible et les quatre corps réellement exportés. La CI le placera avant le scan exact, sans modifier ce scan. Six tests synthétiques du nouveau lecteur passent ; la suite Expat ciblée compte **115 réussites et 1 test ignoré**. Le contrôle Linux sur l'image réelle et une revue indépendante de ce nouveau code restent à réaliser.

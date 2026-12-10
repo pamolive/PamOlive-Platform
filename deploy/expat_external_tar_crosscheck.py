@@ -129,9 +129,11 @@ def names(tar, archive, cap=32 * 1024**2):
     raw = command(tar, ["-tf", str(archive)], cap)
     # Windows bsdtar writes CRLF; require that every CR belongs to that pair.
     raw = raw.replace(b"\r\n", b"\n")
-    require(raw and raw.endswith(b"\n") and b"\0" not in raw
-            and b"\r" not in raw,
-            "external_tar_listing")
+    # A valid TAR layer may contain no members; GNU tar then prints nothing.
+    require(b"\0" not in raw, "external_tar_listing_nul")
+    require(b"\r" not in raw, "external_tar_listing_cr")
+    require(not raw or raw.endswith(b"\n"),
+            "external_tar_listing_terminator")
     try:
         return raw.decode("utf-8").split("\n")[:-1]
     except UnicodeDecodeError as error:
@@ -257,6 +259,7 @@ def inspect(archive, qualified, revision, tar="tar"):
     require(type(diff_ids) is list and len(diff_ids) == len(item["Layers"]),
             "external_tar_diff_ids")
     state = {name: None for name in TARGETS}
+    empty_layers = 0
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         for offset, (layer, diff_id) in enumerate(zip(item["Layers"], diff_ids)):
@@ -270,6 +273,8 @@ def inspect(archive, qualified, revision, tar="tar"):
             require(layer_hash(raw_path, plain_path) == diff_id,
                     "external_tar_diff_id")
             members = index(tar, plain_path)
+            if not members:
+                empty_layers += 1
             for name, target in TARGETS.items():
                 path = canonical(target.lstrip("/"))
                 if any(whiteout_masks(member, path) for member in members):
@@ -289,6 +294,7 @@ def inspect(archive, qualified, revision, tar="tar"):
             "revision": revision, "image_id": qualified["image_id"],
             "archive_sha256": archive_hash,
             "tar_implementation": version.splitlines()[0], "objects": state,
+            "empty_layers": empty_layers,
             "independent_tar_implementation": True,
             "independent_runner_or_transport": False,
             "source_to_binary_proved": False, "product_qualified": False,

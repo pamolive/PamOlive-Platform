@@ -78,6 +78,13 @@ class ExternalTarCrosscheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "external_tar_member_identity"):
             self.inspect(raw, image)
 
+    def test_empty_layer_is_valid_and_does_not_change_targets(self):
+        reference = self.inspect()["objects"]
+        raw, image = append_layer(self.raw, tar_bytes({}))
+        result = self.inspect(raw, image)
+        self.assertEqual(result["objects"], reference)
+        self.assertEqual(result["empty_layers"], 1)
+
     def test_target_link_and_missing_target_are_refused(self):
         raw, image = fixture(revision=REVISION, mutate_files=lambda files:
                              files.__setitem__(TARGET, ("symlink", "attacker")))
