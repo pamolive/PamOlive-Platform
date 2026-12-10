@@ -26,7 +26,10 @@ from verify_package_export import (  # noqa: E402 -- isolated script bootstrap
 SMALL = 256 * 1024
 AUTH_FILES = {"toolchain.txt": SMALL, "full-packages.txt": SMALL,
               "binaries.sha256": 4096}
-INDEPENDENT_FILES = {**AUTH_FILES, "packages.tar": MAX_INNER}
+INDEPENDENT_FILES = {**AUTH_FILES, "packages.tar": MAX_INNER,
+                     "causal-probe.json": SMALL,
+                     "causal-libexpat.so": 2 * 1024**2,
+                     "causal-libexpatw.so": 2 * 1024**2}
 JOURNAL_DIRS = tuple(f"{name}-{action}" for name in ("debian", "expat", "python")
                      for action in ("import", "keys", "verify"))
 JOURNAL_FILES = frozenset({"intent.json", "pid.json", "stdout", "stderr", "result.json"})

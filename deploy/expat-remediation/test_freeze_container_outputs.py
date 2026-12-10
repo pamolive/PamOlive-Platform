@@ -54,6 +54,9 @@ class FreezeContainerOutputsTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         (self.scratch / "packages.tar").write_bytes(pkg.canonical_package_tar(bodies))
+        (self.scratch / "causal-probe.json").write_bytes(b'{"synthetic":true}')
+        (self.scratch / "causal-libexpat.so").write_bytes(b"synthetic-elf-narrow")
+        (self.scratch / "causal-libexpatw.so").write_bytes(b"synthetic-elf-wide")
         self.receipts("independent")
 
     def test_independent_freezes_exact_bytes_after_cleanup(self):

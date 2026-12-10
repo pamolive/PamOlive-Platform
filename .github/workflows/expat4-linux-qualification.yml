@@ -25,7 +25,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 7103b979a95064dc3a03ccbb60acb3b97a31343a685f3e18e627f275231513bf
+      SOURCE_LIST_SHA256: b7c283c79aeebf00d4731a1f24384f42d59d4cc126de343d8c648c9c81933741
       PREPARED_IMAGE: pamolive-expat4-prepared:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       LAB_BASE_IMAGE: pamolive-expat4-lab:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -284,7 +284,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: 7103b979a95064dc3a03ccbb60acb3b97a31343a685f3e18e627f275231513bf
+      SOURCE_LIST_SHA256: b7c283c79aeebf00d4731a1f24384f42d59d4cc126de343d8c648c9c81933741
       PREPARED_IMAGE: pamolive-expat4-independent:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
@@ -395,6 +395,9 @@ jobs:
           timeout --signal=TERM --kill-after=20s 1500s docker run --pull never \
             --cidfile "$EVIDENCE/independent.cid" \
             --user "$(id -u):$(id -g)" \
+            --env GITHUB_SHA --env GITHUB_REF --env GITHUB_REPOSITORY \
+            --env GITHUB_EVENT_NAME --env GITHUB_RUN_ID \
+            --env GITHUB_RUN_ATTEMPT --env GITHUB_JOB \
             --label "io.pamolive.expat4.run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --label "io.pamolive.expat4.revision=$GITHUB_SHA" \
             --network none --dns 127.0.0.1 --cap-drop ALL --security-opt no-new-privileges \
@@ -409,7 +412,8 @@ jobs:
             printf "%s  %s\n" 4f607f4c6f525cfaced66cf2cfa0ee774376218607c62e2f29d2d07fa35e4f59 /independent/toolchain.txt | sha256sum --check --strict;
             python -I -B -S /opt/expat4/run_pure.py /independent/pure.json /expat-materials;
             python -I -B -S /opt/expat4/build_debian.py /expat-materials /expat-packages --pre-mounted-private-tmpfs;
-            python -I -B -S /opt/expat4/export_package_data.py /expat-packages /independent/packages.tar' \
+            python -I -B -S /opt/expat4/export_package_data.py /expat-packages /independent/packages.tar;
+            python -I -B -S /opt/expat4/causal_probe.py /expat-packages /independent/causal-probe.json' \
             > "$EVIDENCE/independent.log" 2>&1 || status=$?
           log_bytes="$(wc -c < "$EVIDENCE/independent.log")"
           log_over_budget=false
@@ -473,6 +477,9 @@ jobs:
             ${{ env.EVIDENCE }}/full-packages.txt
             ${{ env.EVIDENCE }}/binaries.sha256
             ${{ env.EVIDENCE }}/packages.tar
+            ${{ env.EVIDENCE }}/causal-probe.json
+            ${{ env.EVIDENCE }}/causal-libexpat.so
+            ${{ env.EVIDENCE }}/causal-libexpatw.so
             ${{ env.EVIDENCE }}/independent.log
             ${{ env.EVIDENCE }}/build-status.json
             ${{ env.EVIDENCE }}/cleanup.json
@@ -513,7 +520,7 @@ jobs:
       run:
         shell: bash
     env:
-      SOURCE_LIST_SHA256: 7103b979a95064dc3a03ccbb60acb3b97a31343a685f3e18e627f275231513bf
+      SOURCE_LIST_SHA256: b7c283c79aeebf00d4731a1f24384f42d59d4cc126de343d8c648c9c81933741
       FIRST_ID: ${{ needs['expat4-linux'].outputs.artifact_id }}
       FIRST_DIGEST: ${{ needs['expat4-linux'].outputs.artifact_digest }}
       FIRST_REVISION: ${{ needs['expat4-linux'].outputs.revision }}
@@ -615,7 +622,7 @@ jobs:
       attestations: write
       artifact-metadata: write
     env:
-      SOURCE_LIST_SHA256: 7103b979a95064dc3a03ccbb60acb3b97a31343a685f3e18e627f275231513bf
+      SOURCE_LIST_SHA256: b7c283c79aeebf00d4731a1f24384f42d59d4cc126de343d8c648c9c81933741
       FIRST_ID: ${{ needs['expat4-linux'].outputs.artifact_id }}
       FIRST_DIGEST: ${{ needs['expat4-linux'].outputs.artifact_digest }}
       FIRST_REVISION: ${{ needs['expat4-linux'].outputs.revision }}

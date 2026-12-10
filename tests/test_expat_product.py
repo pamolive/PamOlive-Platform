@@ -325,6 +325,7 @@ class ExpatProductTests(unittest.TestCase):
         for name in (
             "build_debian.py", "run_pure.py", "test_os_release.py",
             "compare_independent.py", "test_compare_independent.py",
+            "causal_probe.py", "test_causal_probe.py",
             "attest_package_subjects.py", "verify_package_attestation.py",
             "test_attest_package_subjects.py",
             "freeze_container_outputs.py", "test_freeze_container_outputs.py",
