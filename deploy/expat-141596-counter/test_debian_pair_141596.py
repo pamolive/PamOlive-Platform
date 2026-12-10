@@ -214,6 +214,22 @@ class DebianPairContracts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pair_observation_library"):
             verifier.verify_role(row, "green")
 
+    def test_green_oracle_accepts_only_canonical_or_matching_soname_alias(self):
+        row = role("green")
+        aliases = {
+            "narrow": "/expat-packages/installed/usr/lib/x86_64-linux-gnu/libexpat.so.1",
+            "wide": "/expat-packages/installed/usr/lib/x86_64-linux-gnu/libexpatw.so.1",
+        }
+        for observation in row["observations"]:
+            observation["oracle_library_path"] = aliases[observation["variant"]]
+        verifier.verify_role(row, "green")
+        row["observations"][0]["oracle_library_path"] = aliases["wide"]
+        with self.assertRaisesRegex(ValueError, "pair_green_semantics"):
+            verifier.verify_role(row, "green")
+        row["observations"][0]["oracle_library_path"] = "/attacker/libexpat.so.1"
+        with self.assertRaisesRegex(ValueError, "pair_green_semantics"):
+            verifier.verify_role(row, "green")
+
     def test_red_stderr_must_match_case_difference_and_process_bytes(self):
         row = role("red")
         verifier.verify_role(row, "red")

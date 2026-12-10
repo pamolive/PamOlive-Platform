@@ -119,12 +119,15 @@ def verify_role(row, role):
                  and process.get("stderr_bytes") == len(expected_stderr) + 1,
                  "pair_red_semantics")
         else:
+            base = "libexpat" if variant == "narrow" else "libexpatw"
+            alias = "/expat-packages/installed" + ELF_DIR + base + ".so.1"
             need(item.get("cases") == EXPECTED and process.get("returncode") == 0
                  and process.get("reason") is None
                  and type(process.get("stdout_bytes")) is int
                  and 1 <= process["stdout_bytes"] <= 4096
                  and process.get("stderr_bytes") == 0
-                 and item.get("oracle_library_path") == libraries[variant]["path"],
+                 and item.get("oracle_library_path") in
+                 {libraries[variant]["path"], alias},
                  "pair_green_semantics")
     return packages, libraries
 
