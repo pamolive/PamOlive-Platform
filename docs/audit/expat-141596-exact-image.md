@@ -99,7 +99,7 @@ avec la même recette et le seul patch #1545 ajouté restait à construire pour
 réduire ce confondant. Ce reçu ne peut pas autoriser une VEX, une fusion ou
 une publication.
 
-## Vert privé apparié en attente de Linux
+## Paire privée rouge/vert vérifiée sur Linux
 
 Le lanceur prépare désormais une seconde copie de la même source authentifiée
 après les six patches, puis applique **uniquement #1545** à cette copie. Un
@@ -110,5 +110,65 @@ options et les mêmes limites. Le vert doit terminer sans erreur avec les deux
 résultats JSON attendus et la bibliothèque privée effectivement chargée. Le
 reçu conserve les observations rouges et ajoute les deux vertes, toujours sans
 autorité de VEX, produit ou publication. Les 12 tests ciblés passent en local,
-dont un test de processus POSIX ignoré sous Windows. **Le vert apparié n'a pas
-encore été exécuté sur Linux.**
+dont un test de processus POSIX ignoré sous Windows.
+
+Le [run Linux apparié #48554299220](https://github.com/pamolive/PamOlive-Platform/actions/runs/48554299220)
+réussit sur le commit `666000df9ab95c66d02407d2fd9f227790aa4699`.
+L'artefact GitHub ID `16408952585` a un ZIP SHA-256
+`fa3eda05f5a868350a2fbeb9293ddbc376685a0c8645162268bb027fd974bff5` ;
+ses sept membres téléchargés correspondent octet pour octet aux fichiers
+extraits. Le contrôle de fermeture de l'arbre source ne trouve que les trois
+fichiers du patch #1545 différents entre rouge et vert. Les deux rouges narrow
+et wide échouent de façon contrôlée sur le statut ou code d'erreur du cas
+CDATA valide ; les deux verts réussissent ce cas et le cas mal formé avec les
+sorties attendues. La revue indépendante confirme les pins, les octets du
+patch, les résultats et les limites du reçu.
+
+La causalité de #1545 est fortement étayée **dans cette construction privée**.
+Le rouge s'arrête avant le cas mal formé et n'en conserve donc pas les valeurs ;
+ses bibliothèques sont vérifiées par le chargeur et leur empreinte, mais le
+processus rouge n'imprime pas lui-même son chemin `dladdr`. Les arbres privés
+ne sont pas exportés et leurs digests ne sont pas recalculables depuis le seul
+ZIP. La comparaison avec l'image produit `f16cbd0` traverse deux SHA et deux
+recettes de build : elle ne démontre pas à elle seule la provenance du patch
+vers les ELF du produit. Le reçu garde `advisory_admitted=false`,
+`product_qualified=false` et `publication_authorized=false`. Aucune VEX,
+exception de scan, fusion ou publication n'est justifiée par cette paire.
+
+La [reconstruction indépendante #48554467506](https://github.com/pamolive/PamOlive-Platform/actions/runs/48554467506)
+réussit sur le même SHA `666000d`. Son artefact de comparaison ID
+`16410557372` relie les artefacts des deux builds indépendants ID
+`16409079985` et `16410596962` à leurs digests GitHub. Le comparateur constate
+deux paquets `.deb` égaux octet pour octet et revérifie le payload marqué du
+témoin causal. Son reçu conserve `source_to_binary_proved=false`,
+`product_qualified=false` et `publication_authorized=false`. Il ne compare pas
+à lui seul ces paquets aux ELF de l'image produit exacte.
+
+La [CI Platform push #48554299275](https://github.com/pamolive/PamOlive-Platform/actions/runs/48554299275)
+a été relancée après un défaut APT du runner de sa première tentative. Sa
+tentative 2 sur le même SHA a réussi 1 986 tests PostgreSQL (42 ignorés), 145
+tests d'annuaire, le témoin Expat sur l'image chargée, HA, restauration,
+migrations et Compose, puis son scan exact a refusé **30 groupes High et 30
+bloqueurs**. L'image est
+`sha256:4cf7b09952adc9da11bf875dfebb00462e1cf9d83fcbd195b15e5ca1cfe55d28`.
+Le rapprochement V3 des artefacts du run indépendant `48554467506` et de ce
+run produit vérifie les digests ZIP, les métadonnées et les reçus du même SHA ;
+il garde `oci_archive_reverified=false`, `source_to_binary_proved=false`,
+`product_qualified=false` et `publication_authorized=false`. La [CI Platform
+PR #48554311130](https://github.com/pamolive/PamOlive-Platform/actions/runs/48554311130)
+a ensuite réussi ses suites fonctionnelles et 1 986 tests PostgreSQL (42
+ignorés), ainsi que 145 tests d'annuaire, mais son image distincte
+`sha256:7a19d6b7506be53d55d3a0c612b1cbd33ff760e226083b273e6b1f4fa3d3a048`
+est également refusée par le scan : **30 groupes High et 30 bloqueurs**.
+Ces deux scans n'autorisent ni fusion ni publication.
+
+La revue indépendante recommande comme prochaine preuve une **paire Debian
+rouge/verte** utilisant la recette de production et les mêmes matériaux,
+outils et options, avec #1545 seule différence de source. Le paquet vert et
+ses ELF narrow/wide devraient être comparés octet pour octet au paquet et aux
+ELF actifs de l'archive OCI exacte, puis le même oracle devrait consigner les
+statuts détaillés et les bibliothèques chargées pour les deux variantes. Tout
+écart de paquet, de liaison, de sortie ou de contrôle du build rendrait cette
+preuve inconclusive. Même en cas de succès, la couverture de deux fixtures et
+la confiance dans le compilateur, le linker et le runner resteraient à évaluer
+avant toute décision VEX ou de publication.
