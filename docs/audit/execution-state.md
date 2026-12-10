@@ -1,5 +1,14 @@
 # État de reprise — 10 décembre 2026
 
+## Relevé du 10 décembre, 16:18 UTC — lecteur séparé de l'archive en préparation
+
+- `main` distant est à `9513f420e6c30362963828662eea57ca84f12e56` ; la [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) reste en brouillon au HEAD `88fa9d2e65a25a6c6ce92a89a084eaad1b239244`. Aucun merge, image publiée ou accès NAS.
+- Sur ce HEAD, la [paire Debian privée #48587822996](https://github.com/pamolive/PamOlive-Platform/actions/runs/48587822996), le [contre-témoin #48587822806](https://github.com/pamolive/PamOlive-Platform/actions/runs/48587822806) et la [reconstruction R3 #48587854106](https://github.com/pamolive/PamOlive-Platform/actions/runs/48587854106) ont réussi. Les [contrôles produit push #48587822859](https://github.com/pamolive/PamOlive-Platform/actions/runs/48587822859) et [PR #48587843026](https://github.com/pamolive/PamOlive-Platform/actions/runs/48587843026) sont encore en cours ; aucun résultat d'image ni scan de ces deux runs n'est revendiqué ici.
+- Le candidat local ajoute `deploy.expat_archive_target_reader` : un second parcours applicatif de l'archive Docker-save exacte qui vérifie manifeste, configuration, diff IDs, couches, whiteouts et quatre corps Expat, puis relit les quatre corps de l'export. Dix tests synthétiques du lecteur passent, dont substitution du corps exporté et suffixes TAR ambigus ; 72 tests Expat ciblés passent dans l'environnement de vérification avec CycloneDX, Ruff et `git diff --check` passent. La revue indépendante a d'abord trouvé l'absence de lecture des corps et le suffixe TAR ambigu ; ces deux défauts sont corrigés et elle ne relève plus de blocage pour ce diagnostic. Le code est encore local à cette heure et sa CI Linux n'a pas commencé.
+- Ce nouveau parcours partage toujours `tarfile`, le runner et l'archive avec les autres contrôles ; il ne valide pas lui-même `second-pass.json` et l'archive brute n'est pas publiée sur la branche. `source_to_binary_proved=false`, `product_qualified=false`, `publication_authorized=false` ; aucune VEX n'est justifiée. Les scans produit du HEAD antérieur `fad698a` ont refusé 30 groupes High sur chacune des deux images.
+
+**Prochaine action :** terminer les contrôles du candidat local, pousser sans force sur #157, vérifier les nouveaux runs Linux du SHA exact et rapprocher la paire, R3 et l'image produit du même SHA. Garder la PR en brouillon et le scan inchangé.
+
 ## Relevé du 10 décembre, 14:00 UTC — paire Expat privée vérifiée ; deux scans produit refusés
 
 - `main` distant est à `9513f420e6c30362963828662eea57ca84f12e56` ; la [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157), HEAD `666000df9ab95c66d02407d2fd9f227790aa4699`, reste ouverte en brouillon. Aucune fusion, image publiée ou écriture NAS.

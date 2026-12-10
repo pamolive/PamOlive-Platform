@@ -235,7 +235,8 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None, revision=None):
     outer = {"config.json": config_raw}
     outer.update({f"{i}/layer.tar": raw for i, raw in enumerate(layers)})
     outer["manifest.json"] = json.dumps(
-        [{"Config": "config.json", "Layers": [f"{i}/layer.tar" for i in range(len(layers))]}]
+        [{"Config": "config.json", "RepoTags": ["pamolive-platform:ci"],
+          "Layers": [f"{i}/layer.tar" for i in range(len(layers))]}]
     ).encode()
     return tar_bytes(outer), "sha256:" + digest(config_raw)
 

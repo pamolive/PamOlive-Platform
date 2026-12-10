@@ -1,5 +1,11 @@
 # CVE-2026-141596 : témoin CDATA sur l'image exacte
 
+## Lecteur séparé de l'archive — candidat local du 10 décembre
+
+Le candidat ajoute `deploy.expat_archive_target_reader`, qui relit les deux paquets Debian et les deux ELF Expat ciblés depuis l'archive Docker-save, avec un parcours de couches distinct du contrôle OCI existant. Il vérifie l'empreinte complète de l'archive, le digest de configuration, les `diff_ids` décompressés, les masquages, les chemins ambigus et les quatre fichiers réellement exportés. Les tests adverses rejettent notamment la substitution d'un corps malgré un manifeste intact et des octets cachés après la fin TAR. La revue indépendante a confirmé ces corrections ; dix tests du lecteur et 72 tests Expat ciblés passent localement. Le contrôle Linux sur l'image de ce nouveau commit reste à exécuter.
+
+Il s'agit d'une seconde interprétation **applicative**, avec le même `tarfile`, le même runner et la même archive ; le module ne vérifie pas lui-même `second-pass.json`. Le reçu garde explicitement `source_to_binary_proved=false`, `product_qualified=false` et `publication_authorized=false`. Aucune VEX ni publication n'est déduite de ce contrôle.
+
 ## État
 
 Le témoin **diagnostique** est exécuté sur le commit `f16cbd0f6ef9aab6b2ba78c7b619c7336dd6cfe2`.
