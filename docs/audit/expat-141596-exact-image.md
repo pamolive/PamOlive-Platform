@@ -182,3 +182,13 @@ pas une réextraction indépendante de l'OCI. Même après égalité, la couvert
 des deux fixtures et la confiance dans le compilateur, le linker et le runner
 resteraient à évaluer avant toute décision VEX ou de publication. Les drapeaux
 de qualification et publication restent faux.
+
+## Résultat exact du candidat `fad698a` — 10 décembre 2026
+
+Le [témoin Debian `48576659094`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48576659094), la [reconstruction R3 `48576753450`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48576753450) et les [CI Platform push `48576659086`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48576659086) et [PR `48576678444`](https://github.com/pamolive/PamOlive-Platform/actions/runs/48576678444) ont terminé sur le candidat `fad698adf009b9f9732f82e92ae182d6f558c5c7` et son merge PR temporaire. Une revue indépendante a rejoué le validateur de la paire. Les deux `.deb` verts de la paire et les deux paquets R3 sont égaux octet pour octet ; les deux `.deb` et les deux ELF Expat exportés de l'image push sont identiques aux corps R3. Les quatre corps sont aussi identiques dans l'image PR. Le rapprochement V3 authentifie les métadonnées et digests des artefacts R3 et produit, mais ne relit pas l'OCI et ne lie pas la paire.
+
+Les deux CI réussissent chacune 1 997 tests PostgreSQL (42 ignorés) et 145 tests d'annuaire. L'image push est `sha256:2dc4e6ee045ca5dc892f9f32c3589d465bf8630ffb58a97ab999ffa8d42f56d0` ; l'image PR distincte est `sha256:6fd6770defb5d7bb9762f4d7754213854f7ed1836d1c622574121386d6e8b7ac`. Chaque scan refuse **30 groupes High et 30 bloqueurs**. La revue indépendante refuse une VEX pour CVE-2026-141596 : il faut encore lier les trois runs et réextraire indépendamment de l'OCI les paquets et ELF actifs. `source_to_binary_proved=false`, `product_qualified=false`, `publication_authorized=false`. Aucune fusion ou publication.
+
+## Corrélation locale des trois runs, sans promotion
+
+Un nouveau vérificateur local lie les runs paire Debian, R3 et produit de `fad698a` par métadonnées GitHub, digests ZIP et contexte commun. Il rejoue `pair.json` depuis un snapshot de 57 fichiers Python épinglés, puis recoupe les paquets verts et les deux ELF avec R3 et l'export de l'image. Le résultat réel et 23 tests ciblés passent. La revue indépendante accepte cette preuve comme diagnostic ; elle maintient `independent_oci_reextraction=false`, `source_to_binary_proved=false`, `advisory_admitted=false`, `product_qualified=false` et `publication_authorized=false`. Le code est encore local ; sa propre CI et une réextraction applicative indépendante de l'OCI restent nécessaires.

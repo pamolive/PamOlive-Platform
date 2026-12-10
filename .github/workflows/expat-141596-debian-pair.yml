@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/expat-141596-debian-pair.yml
       - deploy/expat-141596-counter/**
+      - deploy/expat_three_run_evidence.py
       - deploy/expat-remediation/build_debian.py
       - deploy/expat-remediation/source-checksums.sha256
 
