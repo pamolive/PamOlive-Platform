@@ -286,6 +286,35 @@ class IndependentComparisonTests(unittest.TestCase):
             self.compare_rows(pushed, main_b, expected_ref="refs/heads/main",
                               expected_event="push")
 
+    def test_candidate_dispatch_is_diagnostic_and_push_is_refused(self):
+        branch = "refs/heads/agent/expat-causal-proof-20261209"
+        a, b = self.fixture()
+
+        def candidate(rows, event):
+            changed = dict(rows)
+            receipt = json.loads(changed["run.json"])
+            receipt["GITHUB_REF"] = branch
+            receipt["GITHUB_EVENT_NAME"] = event
+            changed["run.json"] = json.dumps(receipt).encode()
+            return changed
+
+        manual_a = candidate(a, "workflow_dispatch")
+        manual_b = candidate(b, "workflow_dispatch")
+        result = self.compare_rows(manual_a, manual_b,
+                                   expected_ref=branch,
+                                   expected_event="workflow_dispatch")
+        self.assertTrue(result["byte_equal"])
+        for key in ("source_to_binary_proved", "product_qualified",
+                    "fixed4_admitted", "publication_authorized"):
+            self.assertFalse(result[key])
+
+        with self.assertRaisesRegex(ValueError, "controller_event_ref"):
+            self.compare_rows(candidate(a, "push"), candidate(b, "push"),
+                              expected_ref=branch, expected_event="push")
+        with self.assertRaisesRegex(ValueError, "artifact_run_receipt"):
+            self.compare_rows(manual_a, manual_b, expected_ref="refs/heads/main",
+                              expected_event="workflow_dispatch")
+
     def test_pair_substitution_or_missing_package_refused(self):
         a, b = self.fixture()
         for replacement in (

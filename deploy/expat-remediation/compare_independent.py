@@ -283,6 +283,8 @@ def run_identity(body, *, sha, run_id, attempt, job, repository, expected_ref,
         }
          and expected_event in {"push", "workflow_dispatch"})
         or (expected_ref == "refs/heads/main"
+            and expected_event == "workflow_dispatch")
+        or (expected_ref == "refs/heads/agent/expat-causal-proof-20261209"
             and expected_event == "workflow_dispatch"),
         "controller_event_ref",
     )
