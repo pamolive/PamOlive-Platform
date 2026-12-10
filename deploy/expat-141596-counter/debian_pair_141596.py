@@ -244,17 +244,22 @@ def compiler_failure_diagnostic(log):
     return " ".join(printable.split()) or "empty"
 
 
-def build_oracle(installed, root, variant):
-    directory, library = library_row(installed, variant)
-    binary = root / ("debian-oracle-" + variant)
+def oracle_compile_args(installed, directory, binary, variant):
+    need(variant in VARIANTS, "debian_pair_variant")
     args = ["/usr/bin/gcc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror"]
     if variant == "wide":
         args.append("-DXML_UNICODE")
-    args += ["-I" + str(installed / "usr/include"),
-             "-I" + str(installed / "usr/include/x86_64-linux-gnu"),
-             str(counter.ORACLE), "-o", str(binary), "-L" + str(directory),
-             "-Wl,--disable-new-dtags", "-Wl,-rpath," + str(directory),
-             "-Wl,-z,now", "-l" + VARIANTS[variant], "-ldl"]
+    return args + ["-I" + str(installed / "usr/include"),
+                   "-I" + str(installed / "usr/include/x86_64-linux-gnu"),
+                   str(counter.ORACLE), "-o", str(binary), "-L" + str(directory),
+                   "-Wl,--disable-new-dtags", "-Wl,-rpath," + str(directory),
+                   "-Wl,-z,now", "-l" + VARIANTS[variant].removeprefix("lib"), "-ldl"]
+
+
+def build_oracle(installed, root, variant):
+    directory, library = library_row(installed, variant)
+    binary = root / ("debian-oracle-" + variant)
+    args = oracle_compile_args(installed, directory, binary, variant)
     log = root / (variant + "-compile")
     try:
         command(args, root, log, seconds=60,

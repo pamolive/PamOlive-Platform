@@ -75,6 +75,25 @@ def role(role):
 
 
 class DebianPairContracts(unittest.TestCase):
+    def test_oracle_linker_argv_uses_debian_library_stems(self):
+        root = Path("/synthetic")
+        installed = root / "installed"
+        directory = installed / "usr/lib/x86_64-linux-gnu"
+        for variant, library in (("narrow", "-lexpat"), ("wide", "-lexpatw")):
+            binary = root / ("debian-oracle-" + variant)
+            expected = ["/usr/bin/gcc", "-std=c11", "-O1", "-Wall", "-Wextra",
+                        "-Werror"]
+            if variant == "wide":
+                expected.append("-DXML_UNICODE")
+            expected += ["-I" + str(installed / "usr/include"),
+                         "-I" + str(installed / "usr/include/x86_64-linux-gnu"),
+                         str(pair.counter.ORACLE), "-o", str(binary),
+                         "-L" + str(directory), "-Wl,--disable-new-dtags",
+                         "-Wl,-rpath," + str(directory), "-Wl,-z,now",
+                         library, "-ldl"]
+            self.assertEqual(pair.oracle_compile_args(installed, directory,
+                                                      binary, variant), expected)
+
     def test_compiler_failure_emits_only_bounded_sanitized_tail(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
