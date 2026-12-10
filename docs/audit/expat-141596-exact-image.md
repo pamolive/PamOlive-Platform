@@ -1,6 +1,12 @@
 # CVE-2026-141596 : témoin CDATA sur l'image exacte
 
-## Lecteur séparé de l'archive — candidat local du 10 décembre
+## Lecture avec un autre parseur TAR — préparation locale
+
+Le candidat local `deploy.expat_external_tar_crosscheck` utilise l'exécutable `tar` du système, sans `tarfile`, pour relire les quatre cibles dans la même archive Docker-save. Il vérifie l'empreinte complète, la configuration, les `diff_ids` de chaque couche, les whiteouts qui masquent une cible et les quatre corps réellement exportés. La CI le placera avant le scan exact, sans modifier ce scan. Six tests synthétiques du nouveau lecteur passent ; la suite Expat ciblée compte **115 réussites et 1 test ignoré**. Le contrôle Linux sur l'image réelle et une revue indépendante de ce nouveau code restent à réaliser.
+
+Cette preuve apporte un second parseur TAR, mais conserve le même runner, l'archive et le transport. Le listing texte de `tar` ne prétend pas résoudre toutes les ambiguïtés d'un TAR hostile ; les contrôles `tarfile` et Docker Engine restent également exigés. Le reçu garde `independent_runner_or_transport=false`, `source_to_binary_proved=false`, `product_qualified=false` et `publication_authorized=false`. Les 30 blocages High du scan `0efcfda` restent applicables ; aucune VEX, fusion ou publication n'est justifiée par cette lecture.
+
+## Lecteur séparé de l'archive — historique du 10 décembre
 
 Le candidat ajoute `deploy.expat_archive_target_reader`, qui relit les deux paquets Debian et les deux ELF Expat ciblés depuis l'archive Docker-save, avec un parcours de couches distinct du contrôle OCI existant. Il vérifie l'empreinte complète de l'archive, le digest de configuration, les `diff_ids` décompressés, les masquages, les chemins ambigus et les quatre fichiers réellement exportés. Les tests adverses rejettent notamment la substitution d'un corps malgré un manifeste intact et des octets cachés après la fin TAR. La revue indépendante a confirmé ces corrections ; dix tests du lecteur et 72 tests Expat ciblés passent localement. Le contrôle Linux sur l'image de ce nouveau commit reste à exécuter.
 
