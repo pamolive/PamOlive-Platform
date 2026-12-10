@@ -3,7 +3,7 @@
 La PR #157 ajoute une observation de compilation après l'export des deux paquets
 Expat propres du job `expat4-independent`. Dans une copie jetable des sources
 authentifiées et patchées, la sonde vérifie les empreintes finales de
-`lib/xmlparse.c` et `lib/xmltok.c`, ajoute deux symboles propres au run, puis
+`expat/lib/xmlparse.c` et `expat/lib/xmltok.c`, ajoute deux symboles propres au run, puis
 reconstruit le paquet hors ligne. Elle exige les deux symboles et leurs octets
 dans une section allouée et un segment `PT_LOAD` de chacun des deux ELF du
 paquet marqué. Le parser recoupe aussi `PT_DYNAMIC`, `.dynsym` et `.dynstr`.

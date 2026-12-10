@@ -126,6 +126,29 @@ class BlockedDpkg:
         pass
 
 
+class UnkillablePipeDpkg(BlockedDpkg):
+    def __init__(self):
+        super().__init__()
+        self.killed = False
+        self.closed = False
+
+    def read(self, _maximum):
+        self.released.wait(5)
+        return b""
+
+    def poll(self):
+        return -9 if self.killed else None
+
+    def kill(self):
+        self.killed = True
+
+    def wait(self, timeout):
+        return -9
+
+    def close(self):
+        self.closed = True
+
+
 class CausalProbeTests(unittest.TestCase):
     def test_only_dedicated_independent_job_and_event_are_allowed(self):
         valid = environment()
@@ -143,6 +166,8 @@ class CausalProbeTests(unittest.TestCase):
                     probe.identity(changed)
 
     def test_final_source_postimage_is_required_before_marking(self):
+        self.assertEqual({relative for relative, _ in probe.SOURCES.values()},
+                         {"expat/lib/xmlparse.c", "expat/lib/xmltok.c"})
         raw = b"int example(void) { return 1; }\n"
         token = probe.marker("xmlparse", "a" * 40, "123", "2")
         changed = probe.instrument(raw, name="xmlparse",
@@ -261,6 +286,17 @@ class CausalProbeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "causal_probe_dpkg_timeout"):
                 probe.dpkg_tar(7, seconds=0.01)
         self.assertTrue(child.released.is_set())
+
+    def test_unreaped_pipe_does_not_block_on_close(self):
+        child = UnkillablePipeDpkg()
+        try:
+            with mock.patch.object(probe.subprocess, "Popen", return_value=child):
+                with self.assertRaisesRegex(ValueError, "causal_probe_dpkg_timeout"):
+                    probe.dpkg_tar(7, seconds=0.01, cleanup_seconds=0.01)
+            self.assertTrue(child.killed)
+            self.assertFalse(child.closed)
+        finally:
+            child.released.set()
 
     def test_workflow_runs_probe_after_clean_export_and_uploads_only_receipt(self):
         workflow = (Path(__file__).resolve().parents[2]

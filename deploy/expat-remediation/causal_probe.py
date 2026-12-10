@@ -30,8 +30,8 @@ from short_read_candidate import LOCAL_VERSION  # noqa: E402
 from utf16_boundary_candidate import POST_SHA256  # noqa: E402
 
 SOURCES = {
-    "xmlparse": ("lib/xmlparse.c", FILE_PINS["expat/lib/xmlparse.c"]["post_sha256"]),
-    "xmltok": ("lib/xmltok.c", POST_SHA256),
+    "xmlparse": ("expat/lib/xmlparse.c", FILE_PINS["expat/lib/xmlparse.c"]["post_sha256"]),
+    "xmltok": ("expat/lib/xmltok.c", POST_SHA256),
 }
 LIBRARIES = ("libexpat.so.1.13.1", "libexpatw.so.1.13.1")
 PACKAGE = f"libexpat1_{LOCAL_VERSION}_amd64.deb"
@@ -186,10 +186,12 @@ def sealed_package_fd(body):
         raise
 
 
-def dpkg_tar(descriptor, *, seconds=45):
+def dpkg_tar(descriptor, *, seconds=45, cleanup_seconds=5):
     """Drain at most MAX_TAR+1 bytes with a real wall-clock deadline."""
     need(type(seconds) in (int, float) and 0 < seconds <= 45,
          "causal_probe_dpkg_deadline")
+    need(type(cleanup_seconds) in (int, float)
+         and 0 < cleanup_seconds <= 5, "causal_probe_cleanup_deadline")
     process = subprocess.Popen(
         ["/usr/bin/dpkg-deb", "--fsys-tarfile", f"/proc/self/fd/{descriptor}"],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -212,7 +214,7 @@ def dpkg_tar(descriptor, *, seconds=45):
              "causal_probe_dpkg_read")
         raw = result["raw"]
         need(len(raw) <= MAX_TAR, "causal_probe_tar_budget")
-        need(process.wait(timeout=5) == 0, "causal_probe_dpkg_deb")
+        need(process.wait(timeout=cleanup_seconds) == 0, "causal_probe_dpkg_deb")
         return raw
     finally:
         if process.poll() is None or reader.is_alive():
@@ -224,11 +226,16 @@ def dpkg_tar(descriptor, *, seconds=45):
             else:
                 process.kill()
             try:
-                process.wait(timeout=5)
+                process.wait(timeout=cleanup_seconds)
             except subprocess.TimeoutExpired:
                 pass
-        reader.join(5)
-        process.stdout.close()
+        reader.join(cleanup_seconds)
+        # A descendant outside our process group could still hold the pipe.
+        # Closing a BufferedReader while its daemon reader is in read() may
+        # wait on its internal lock and defeat this deadline.  Failure stays
+        # closed; the enclosing Docker timeout remains the final boundary.
+        if not reader.is_alive():
+            process.stdout.close()
 
 
 def payload(package_path, expected_raw):
