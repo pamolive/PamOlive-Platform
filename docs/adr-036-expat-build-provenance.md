@@ -14,8 +14,11 @@ Le candidat `deploy/expat_engine_snapshot.py` ajoute, après les deux lectures
 de l'archive OCI, une comparaison des deux `.deb` et quatre ELF copiés depuis
 un conteneur Docker **créé mais jamais démarré** à partir de l'image chargée
 exacte. Le hachage est réalisé sur l'hôte ; le conteneur est identifié par un
-label propre au run et retiré par identifiant vérifié. Les copies sont effacées
-après le contrôle. Ce chemin utilise le Docker Engine, distinct du lecteur TAR
+label propre au run et retiré par identifiant vérifié. L'ID immuable transmis à
+`docker create` est celui de la même inspection que le vérificateur de l'archive
+a liée au digest de configuration ou au descripteur OCI ; le label doit être
+absent avant création et le nettoyage refuse un autre identifiant. Les copies
+sont effacées après le contrôle. Ce chemin utilise le Docker Engine, distinct du lecteur TAR
 des deux passages OCI, mais reste sur le même runner et dépend du même daemon.
 Le reçu déclare donc `independent_oci_parser=false` et
 `source_to_binary_proved=false`. Il n'apporte aucune admission VEX ni autorité

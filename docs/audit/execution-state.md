@@ -1,5 +1,20 @@
 # État de reprise — 9 décembre 2026
 
+## Relevé du 10 décembre, 00:12 UTC — liaison de l'ID Docker renforcée localement
+
+- La revue contradictoire du premier correctif de #157 a révélé une course entre deux inspections du tag Docker et un risque de retrait d'un conteneur préexistant portant le même label. Le candidat local introduit `qualified_image verified-loaded-id` : l'ID retourné provient de **la même inspection** que celle vérifiée contre l'archive et ses descripteurs OCI. Le step CI refuse un label déjà présent, crée par cet ID immuable, puis contrôle image et état avant/après les copies ; le nettoyage exige l'ID créé dès qu'il est connu.
+- Un test de véritable archive OCI synthétique vérifie le cas containerd (digest de manifeste), la voie classique (digest de configuration) et le refus d'un descripteur étranger. Localement, **46 tests ciblés passent, un ignoré** sur Windows ; `ruff check .`, `bash -n` du step extrait et `git diff --check` passent. Le Docker Engine réel n'est pas disponible sur ce PC ; seul le prochain run Linux peut confirmer ce chemin. Le scan et les drapeaux d'autorité restent inchangés.
+
+**Prochaine action :** faire revoir puis pousser le correctif et exiger le reçu du run Linux exact avant toute fusion.
+
+## Relevé du 10 décembre, 00:07 UTC — première CI du témoin Docker refusée
+
+- La [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) est ouverte en brouillon sur `agent/expat-causal-proof-20261209`. Le premier run du correctif de style, [push #48432089953](https://github.com/pamolive/PamOlive-Platform/actions/runs/48432089953), a passé sécurité, contrats source, P2, PostgreSQL/P0 et la construction de l'image, puis s'est arrêté au **nouveau** contrôle Docker Engine avant Jansson, Compose et scan. Ce run ne qualifie pas l'image.
+- Le contrôle ajoutait une égalité stricte entre l'ID Docker inspecté et le digest de configuration de l'archive. Or `deploy/qualified_image.py` documente et accepte aussi le cas où containerd expose le digest du manifeste OCI comme ID Docker, sous liaison vérifiée à l'archive. Le correctif local réutilise `qualified_image verify --loaded`, accepte uniquement les deux identités déjà liées à l'archive pour le conteneur et recontrôle son identité après les copies. Le refus initial reste une observation ; la cause exacte sera confirmée par le prochain run Linux.
+- La revue indépendante accepte le contrôle comme **diagnostic seulement** après correction des faux drapeaux et du nettoyage. Les 32 tests locaux ciblés restent verts avec un skip de lien symbolique sous Windows ; `ruff check .` doit être rejoué avant push. `main` reste à `9513f420`, sans publication ni NAS.
+
+**Prochaine action :** pousser le correctif d'identité Docker, observer la CI du SHA exact et inspecter le reçu du nouveau step. Garder les 30 bloqueurs du scan et toutes les autorités d'exception fermés.
+
 ## Relevé du 9 décembre, 23:30 UTC — candidat local de contrôle Docker Engine
 
 - `main` distant reste à `9513f420e6c30362963828662eea57ca84f12e56` ; sa CI exacte et son scan restent inchangés (**30 High/30 bloqueurs**). Aucun nouveau commit, push, merge, artefact image ou contact NAS n'a été effectué pour cet incrément.

@@ -418,22 +418,31 @@ jobs:
           config_id=$(python -c 'import json,os; from pathlib import Path; print(json.loads((Path(os.environ["RUNNER_TEMP"])/"pamolive-qualified-image/qualified-image.json").read_text())["image_id"])')
           [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ]]
           [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
-          image_ref=$(timeout --signal=TERM --kill-after=5s 20s docker image inspect pamolive-platform:ci --format '{{.Id}}')
-          test "$image_ref" = "$config_id"
-          scratch=$(mktemp -d "$RUNNER_TEMP/pamolive-expat-engine.XXXXXXXX")
+          image_ref=$(python -m deploy.qualified_image verified-loaded-id \
+            "$RUNNER_TEMP/pamolive-qualified-image" --revision "$GITHUB_SHA")
+          [[ "$image_ref" =~ ^sha256:[a-f0-9]{64}$ ]]
           label="io.pamolive.expat-engine-run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          existing=$(timeout --signal=TERM --kill-after=5s 20s docker container ls -a \
+            --no-trunc --quiet --filter "label=$label")
+          test -z "$existing"
+          scratch=$(mktemp -d "$RUNNER_TEMP/pamolive-expat-engine.XXXXXXXX")
           cleanup() {
             result=$?
             trap - EXIT
             matching=$(timeout --signal=TERM --kill-after=5s 20s docker container ls -a \
               --no-trunc --quiet --filter "label=$label") || result=1
             if test -n "${matching:-}"; then
+              owner=$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$matching" --format '{{index .Config.Labels "io.pamolive.expat-engine-run"}}|{{.Image}}|{{.State.Status}}') || result=1
               if [[ "$matching" =~ ^[a-f0-9]{64}$ ]] && \
-                 test "$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$matching" --format '{{index .Config.Labels "io.pamolive.expat-engine-run"}}|{{.Image}}|{{.State.Status}}')" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|$config_id|created"; then
+                 { ! [[ "${created:-}" =~ ^[a-f0-9]{64}$ ]] || test "$matching" = "$created"; } && \
+                 { test "$owner" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|$config_id|created" || \
+                   test "$owner" = "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT|$image_ref|created"; }; then
                 timeout --signal=TERM --kill-after=5s 20s docker container rm "$matching" >/dev/null || result=1
               else
                 result=1
               fi
+            elif [[ "${created:-}" =~ ^[a-f0-9]{64}$ ]]; then
+              result=1
             fi
             for name in runtime.deb sdk.deb libexpat.so libexpatw.so pyexpat.so _elementtree.so; do
               if test -e "$scratch/$name" || test -L "$scratch/$name"; then
@@ -448,7 +457,8 @@ jobs:
             --label "$label" \
             --entrypoint /bin/true "$image_ref")
           [[ "$created" =~ ^[a-f0-9]{64}$ ]]
-          test "$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$created" --format '{{.Image}}|{{.State.Status}}')" = "$config_id|created"
+          container_identity=$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$created" --format '{{.Image}}|{{.State.Status}}')
+          case "$container_identity" in "$config_id|created"|"$image_ref|created") ;; *) exit 1 ;; esac
           while IFS='|' read -r name source; do
             timeout --signal=TERM --kill-after=5s 30s docker container cp "$created:$source" "$scratch/$name"
           done <<'EXPAT_OBJECTS'
@@ -459,7 +469,7 @@ jobs:
           pyexpat.so|/usr/local/lib/python3.12/lib-dynload/pyexpat.cpython-312-x86_64-linux-gnu.so
           _elementtree.so|/usr/local/lib/python3.12/lib-dynload/_elementtree.cpython-312-x86_64-linux-gnu.so
           EXPAT_OBJECTS
-          test "$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$created" --format '{{.Image}}|{{.State.Status}}')" = "$config_id|created"
+          test "$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$created" --format '{{.Image}}|{{.State.Status}}')" = "$container_identity"
           python -m deploy.expat_engine_snapshot \
             --directory "$scratch" --first-report "$proof/expat-image.json" \
             --second-report "$proof/expat-oci-second-pass.json" \

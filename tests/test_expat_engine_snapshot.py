@@ -1,14 +1,18 @@
 """Adversarial, synthetic tests for the Docker Engine Expat byte witness."""
 
 import copy
+import hashlib
+import io
 import json
+import tarfile
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 from deploy import expat_engine_snapshot as engine
-from deploy import expat_image
+from deploy import expat_image, qualified_image
 from deploy import expat_oci_second_pass as second
 from tests.test_expat_oci_second_pass import pins
 from tests.test_expat_product import SYNTHETIC_PACKAGES, elf, fixture
@@ -16,6 +20,55 @@ from tests.test_expat_product import SYNTHETIC_PACKAGES, elf, fixture
 
 def encoded(value):
     return (json.dumps(value, sort_keys=True) + "\n").encode()
+
+
+def synthetic_oci_bundle(root, revision):
+    """One tagged Docker archive with a real OCI manifest descriptor."""
+    config = {
+        "architecture": "amd64", "os": "linux",
+        "config": {"Env": ["PATH=/usr/bin"], "Labels": {
+            "org.opencontainers.image.source": qualified_image.SOURCE,
+            "org.opencontainers.image.revision": revision,
+            "io.pamolive.source.license": "AGPL-3.0-or-later",
+        }},
+    }
+    config_raw = json.dumps(config).encode()
+    config_id = "sha256:" + hashlib.sha256(config_raw).hexdigest()
+    manifest = {
+        "schemaVersion": 2,
+        "config": {"digest": config_id, "size": len(config_raw),
+                   "mediaType": "application/vnd.oci.image.config.v1+json"},
+        "layers": [],
+    }
+    manifest_raw = json.dumps(manifest).encode()
+    descriptor_id = "sha256:" + hashlib.sha256(manifest_raw).hexdigest()
+    index = {"schemaVersion": 2, "manifests": [{
+        "digest": descriptor_id, "size": len(manifest_raw),
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+    }]}
+    archive = root / qualified_image.ARCHIVE
+    with tarfile.open(archive, "w") as output:
+        for name, raw in (
+            ("blobs/sha256/" + config_id[7:], config_raw),
+            ("blobs/sha256/" + descriptor_id[7:], manifest_raw),
+            ("index.json", json.dumps(index).encode()),
+            ("manifest.json", json.dumps([{
+                "Config": "blobs/sha256/" + config_id[7:],
+                "RepoTags": [qualified_image.TAG], "Layers": [],
+            }]).encode()),
+        ):
+            member = tarfile.TarInfo(name)
+            member.size = len(raw)
+            output.addfile(member, io.BytesIO(raw))
+    (root / qualified_image.METADATA).write_text(json.dumps({
+        "schema": qualified_image.FORMAT,
+        "source": qualified_image.SOURCE,
+        "revision": revision,
+        "platform": "linux/amd64",
+        "image_id": config_id,
+        "archive_sha256": qualified_image.archive_hash(archive),
+    }))
+    return config, config_id, descriptor_id
 
 
 class ExpatEngineSnapshotTests(unittest.TestCase):
@@ -159,10 +212,87 @@ class ExpatEngineSnapshotTests(unittest.TestCase):
                           in engine.OBJECTS.items()})
         self.assertIn("--entrypoint /bin/true", block)
         self.assertIn("docker container cp", block)
-        self.assertEqual(block.count("= \"$config_id|created\""), 2)
+        self.assertIn("python -m deploy.qualified_image verified-loaded-id", block)
+        self.assertIn(
+            'case "$container_identity" in "$config_id|created"|"$image_ref|created")',
+            block,
+        )
+        self.assertIn('= "$container_identity"', block)
         self.assertIn("--filter \"label=$label\"", block)
+        self.assertLess(block.index("test -z \"$existing\""), block.index("trap cleanup EXIT"))
+        self.assertIn('test "$matching" = "$created"', block)
         self.assertNotIn("docker container start", block)
         self.assertNotIn("if: always()", block)
+
+
+class VerifiedLoadedImageIdTests(unittest.TestCase):
+    def test_real_oci_descriptor_archive_is_verified_before_return(self):
+        revision = "a" * 40
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            config, _config_id, descriptor_id = synthetic_oci_bundle(root, revision)
+            info = {"Os": "linux", "Architecture": "amd64", "Config": config["config"],
+                    "Id": descriptor_id, "Descriptor": {"digest": descriptor_id}}
+            with patch.object(qualified_image, "docker_inspect", return_value=info) as inspect:
+                self.assertEqual(qualified_image.verified_loaded_id(root, revision),
+                                 descriptor_id)
+                inspect.assert_called_once_with(qualified_image.TAG)
+            foreign = dict(info, Id="sha256:" + "d" * 64,
+                           Descriptor={"digest": "sha256:" + "d" * 64})
+            with patch.object(qualified_image, "docker_inspect", return_value=foreign):
+                with self.assertRaises(qualified_image.QualificationError):
+                    qualified_image.verified_loaded_id(root, revision)
+
+    def test_returned_descriptor_is_bound_by_the_same_inspect(self):
+        revision = "a" * 40
+        config_id = "sha256:" + "b" * 64
+        descriptor_id = "sha256:" + "c" * 64
+        archived = qualified_image.ImageIdentity(config_id, frozenset({descriptor_id}))
+        labels = {
+            "org.opencontainers.image.source": qualified_image.SOURCE,
+            "org.opencontainers.image.revision": revision,
+            "io.pamolive.source.license": "AGPL-3.0-or-later",
+        }
+        info = {"Os": "linux", "Architecture": "amd64", "Config": {"Labels": labels},
+                "Id": descriptor_id, "Descriptor": {"digest": descriptor_id}}
+        with (patch.object(qualified_image, "_verified_bundle_identity",
+                           return_value=({"image_id": config_id}, archived)),
+              patch.object(qualified_image, "docker_inspect", return_value=info) as inspect):
+            self.assertEqual(qualified_image.verified_loaded_id(Path("synthetic"), revision),
+                             descriptor_id)
+            inspect.assert_called_once_with(qualified_image.TAG)
+        stdout = io.StringIO()
+        with patch.object(qualified_image, "verified_loaded_id", return_value=descriptor_id):
+            with redirect_stdout(stdout):
+                self.assertEqual(qualified_image.main([
+                    "verified-loaded-id", "synthetic", "--revision", revision,
+                ]), 0)
+        self.assertEqual(stdout.getvalue(), descriptor_id + "\n")
+        foreign = dict(info, Id="sha256:" + "d" * 64,
+                       Descriptor={"digest": "sha256:" + "d" * 64})
+        with (patch.object(qualified_image, "_verified_bundle_identity",
+                           return_value=({"image_id": config_id}, archived)),
+              patch.object(qualified_image, "docker_inspect", return_value=foreign)):
+            with self.assertRaises(qualified_image.QualificationError):
+                qualified_image.verified_loaded_id(Path("synthetic"), revision)
+
+    def test_classic_config_id_is_returned(self):
+        revision = "a" * 40
+        config_id = "sha256:" + "b" * 64
+        archived = qualified_image.ImageIdentity(config_id, frozenset())
+        info = {
+            "Os": "linux", "Architecture": "amd64", "Id": config_id,
+            "Config": {"Labels": {
+                "org.opencontainers.image.source": qualified_image.SOURCE,
+                "org.opencontainers.image.revision": revision,
+                "io.pamolive.source.license": "AGPL-3.0-or-later",
+            }},
+        }
+        with (patch.object(qualified_image, "_verified_bundle_identity",
+                           return_value=({"image_id": config_id}, archived)),
+              patch.object(qualified_image, "docker_inspect", return_value=info)):
+            self.assertEqual(qualified_image.verified_loaded_id(Path("synthetic"), revision),
+                             config_id)
 
 
 if __name__ == "__main__":
