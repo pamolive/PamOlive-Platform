@@ -5,6 +5,7 @@ on:
     branches: [agent/expat-causal-proof-20261209]
     paths:
       - .github/workflows/expat-141596-debian-pair.yml
+      - .secrets.baseline
       - deploy/expat-141596-counter/**
       - deploy/expat_three_run_evidence.py
       - deploy/expat_archive_target_reader.py

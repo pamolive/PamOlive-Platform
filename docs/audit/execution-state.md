@@ -1,5 +1,13 @@
 # État de reprise — 10 décembre 2026
 
+## Relevé du 10 décembre, 16:25 UTC — baseline des secrets réconciliée avant nouveau SHA
+
+- Le lecteur séparé a été poussé sur la [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) au commit `32558e5502945cb29666d7a5fed6aae26dc1f36a`. Sa [CI Platform push #48591339309](https://github.com/pamolive/PamOlive-Platform/actions/runs/48591339309) a réussi les tests du job sécurité puis échoué à l'étape finale de baseline des secrets : trois numéros de ligne revus dans `ci.yml` avaient été déplacés par l'insertion du contrôle. La comparaison locale des résultats normalisés ne révèle aucune nouvelle empreinte ; le correctif local met uniquement ces métadonnées à jour. Le contrôle `detect_secrets.pre_commit_hook` sur une copie de la baseline et les fichiers concernés retourne maintenant 0, sans différence sémantique ; le contrôle portable vérifie toujours 3 370 décisions.
+- Le commit intermédiaire `493c8c8f3fdd777653efb587848edbfba295b530` a élargi le déclencheur du témoin privé afin de pouvoir produire la paire sur le même SHA que le lecteur. La [paire #48591754212](https://github.com/pamolive/PamOlive-Platform/actions/runs/48591754212) et la [reconstruction R3 #48591768235](https://github.com/pamolive/PamOlive-Platform/actions/runs/48591768235) sont lancées ; le prochain commit de baseline nécessitera ses propres contrôles du SHA exact. Les runs déjà réussis d'anciennes têtes ne sont pas transférés.
+- Le lecteur partage encore `tarfile`, le runner et l'archive avec les autres contrôles, et ne vérifie pas lui-même le reçu `second-pass.json`. Le scan exact reste inchangé. Aucune VEX, fusion, publication ou écriture NAS.
+
+**Prochaine action :** pousser la correction ciblée de baseline, relancer R3 sur sa tête exacte, attendre la paire et les CI produit de cette même tête, puis rapprocher leurs artefacts sans lever les portes de sécurité.
+
 ## Relevé du 10 décembre, 16:18 UTC — lecteur séparé de l'archive en préparation
 
 - `main` distant est à `9513f420e6c30362963828662eea57ca84f12e56` ; la [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) reste en brouillon au HEAD `88fa9d2e65a25a6c6ce92a89a084eaad1b239244`. Aucun merge, image publiée ou accès NAS.
