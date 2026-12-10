@@ -106,6 +106,24 @@ class ArtifactCorrelationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected_branch"):
             check(rows, branch="agent/unreviewed")
 
+    def test_candidate_v2_comparison_remains_non_authorizing(self):
+        branch = "agent/expat-causal-proof-20261209"
+        rows = inputs(branch)
+        compare = fixture()[0]
+        compare.update(run_id=COMPARE_RUN_ID, run_attempt=1,
+                       schema="pamolive.expat-independent-byte-compare/2",
+                       marked_package_payload_reverified=True)
+        rows[4] = archive([(target.COMPARE_MEMBER, encoded(compare))])
+        rows[2]["artifacts"][0].update(
+            size_in_bytes=len(rows[4]), digest="sha256:" + target.digest(rows[4]))
+        result = check(rows, branch=branch)
+        self.assertEqual(result["schema"],
+                         "pamolive.expat-github-artifact-correlation/3")
+        self.assertTrue(result["receipt_consistency_verified"])
+        self.assertTrue(result["marked_package_payload_reverified"])
+        self.assertFalse(result["source_to_binary_proved"])
+        self.assertFalse(result["publication_authorized"])
+
     def test_candidate_workflow_is_dispatch_only_without_attestation(self):
         workflow = (Path(__file__).resolve().parents[1]
                     / ".github/workflows/expat4-linux-qualification.yml")

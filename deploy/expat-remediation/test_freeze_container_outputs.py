@@ -55,6 +55,8 @@ class FreezeContainerOutputsTests(unittest.TestCase):
         self.addCleanup(patch.stop)
         (self.scratch / "packages.tar").write_bytes(pkg.canonical_package_tar(bodies))
         (self.scratch / "causal-probe.json").write_bytes(b'{"synthetic":true}')
+        (self.scratch / "causal-marked-DO-NOT-INSTALL.data").write_bytes(
+            b"synthetic-diagnostic-package")
         (self.scratch / "causal-libexpat.so").write_bytes(b"synthetic-elf-narrow")
         (self.scratch / "causal-libexpatw.so").write_bytes(b"synthetic-elf-wide")
         self.receipts("independent")
@@ -163,6 +165,18 @@ class FreezeContainerOutputsTests(unittest.TestCase):
         (self.scratch / "packages.tar").unlink()
         with self.assertRaisesRegex(ValueError, "missing_success_output"):
             freeze.freeze("independent", self.scratch, self.controller)
+
+    def test_marked_diagnostic_is_required_and_bounded_before_freeze(self):
+        self.independent()
+        marked = self.scratch / "causal-marked-DO-NOT-INSTALL.data"
+        marked.unlink()
+        with self.assertRaisesRegex(ValueError, "missing_success_output"):
+            freeze.freeze("independent", self.scratch, self.controller)
+        self.assertFalse((self.controller / "snapshot.json").exists())
+        marked.write_bytes(b"x" * (1024**2 + 1))
+        with self.assertRaises(ValueError):
+            freeze.freeze("independent", self.scratch, self.controller)
+        self.assertFalse((self.controller / "snapshot.json").exists())
 
     def test_controller_log_or_status_mutation_refused(self):
         self.independent()

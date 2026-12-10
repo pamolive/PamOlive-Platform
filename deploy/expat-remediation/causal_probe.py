@@ -1,7 +1,7 @@
 """Disposable differential build witness for two patched Expat C sources.
 
 Run only after the clean independent packages have been exported.  The marked
-build stays in a private tmpfs and produces a bounded DATA receipt, never a
+build stays in a private tmpfs and produces bounded diagnostic DATA, never a
 package for the product image.  This observes compilation, not a CVE fix or
 source-to-binary authority.
 """
@@ -35,6 +35,8 @@ SOURCES = {
 }
 LIBRARIES = ("libexpat.so.1.13.1", "libexpatw.so.1.13.1")
 PACKAGE = f"libexpat1_{LOCAL_VERSION}_amd64.deb"
+MARKED_EXPORT = "causal-marked-DO-NOT-INSTALL.data"
+MAX_MARKED_EXPORT = 1024**2
 MAX_TAR = 8 * 1024**2
 MAX_ELF = 2 * 1024**2
 MAX_PACKAGE = 32 * 1024**2
@@ -429,12 +431,15 @@ def probe(output, export, environment):
                 env=ENV | {"DEB_BUILD_PROFILES": "noudeb"})
         changed_package = scratch / PACKAGE
         changed = read(changed_package, MAX_PACKAGE)
+        need(len(changed) <= MAX_MARKED_EXPORT,
+             "causal_probe_marked_export_budget")
         need(sha(changed) != sha(original_package), "causal_probe_package_unchanged")
         changed_payload = payload(changed_package, changed)
         check_differential(clean_payload, changed_payload, tokens)
         need(read(clean_package, MAX_PACKAGE) == original_package
              and read("/independent/packages.tar", 1024**2) == clean_export,
              "causal_probe_clean_export_changed")
+        write_new(export.parent / MARKED_EXPORT, changed)
         for lib, filename in ELF_EXPORTS.items():
             write_new(export.parent / filename, changed_payload[lib])
         receipt = {

@@ -173,8 +173,10 @@ def correlate(compare_run_raw, product_run_raw, compare_list_raw,
         left[COMPARE_MEMBER], right[PRODUCT_MEMBERS[0]],
         right[PRODUCT_MEMBERS[1]], revision=revision,
     )
-    return {
-        "schema": "pamolive.expat-github-artifact-correlation/2",
+    result = {
+        "schema": ("pamolive.expat-github-artifact-correlation/3"
+                   if consistency["schema"].endswith("/2") else
+                   "pamolive.expat-github-artifact-correlation/2"),
         "repository": REPOSITORY,
         "revision": revision,
         "branch": branch,
@@ -194,6 +196,9 @@ def correlate(compare_run_raw, product_run_raw, compare_list_raw,
         "product_qualified": False,
         "publication_authorized": False,
     }
+    if consistency["schema"].endswith("/2"):
+        result["marked_package_payload_reverified"] = True
+    return result
 
 
 def api(endpoint):

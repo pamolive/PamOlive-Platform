@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from causal_probe import (  # noqa: E402 -- isolated script bootstrap
     ELF_EXPORTS,
     LIBRARIES,
+    MARKED_EXPORT,
     PACKAGE,
     SOURCES,
     marked_elf_symbols,
@@ -54,7 +55,7 @@ SECOND_FILES = frozenset({
     "run.json", "inputs.sha256", "committed-context.json", "toolchain.txt",
     "full-packages.txt", "binaries.sha256", "packages.tar", "independent.log",
     "build-status.json", "cleanup.json", "snapshot.json", "causal-probe.json",
-    "causal-libexpat.so", "causal-libexpatw.so",
+    "causal-libexpat.so", "causal-libexpatw.so", MARKED_EXPORT,
 })
 LIMITS = {
     "native-evidence.tar": MAX_OUTER,
@@ -67,6 +68,7 @@ LIMITS = {
     "independent.log": 8 * 1024**2,
     "causal-libexpat.so": 2 * 1024**2,
     "causal-libexpatw.so": 2 * 1024**2,
+    MARKED_EXPORT: 1024**2,
 }
 MAX_FIRST_ZIP = 64 * 1024**2
 MAX_SECOND_ZIP = 12 * 1024**2
@@ -334,8 +336,7 @@ def causal_receipt(raw, *, sha, run_id, attempt, packages_tar, observed, files):
                          if item["name"].startswith("libexpat1_"))
     require(row["clean_package_sha256"] == clean_package["sha256"]
             and row["clean_export_sha256"] == digest(packages_tar)
-            and type(row["marked_package_sha256"]) is str
-            and re.fullmatch(r"[a-f0-9]{64}", row["marked_package_sha256"])
+            and row["marked_package_sha256"] == digest(files[MARKED_EXPORT])
             and row["marked_package_sha256"] != row["clean_package_sha256"],
             "causal_receipt_package_binding")
     for field in ("clean_elf_sha256", "marked_elf_sha256"):
@@ -352,6 +353,9 @@ def causal_receipt(raw, *, sha, run_id, attempt, packages_tar, observed, files):
     tokens = {name: marker(name, sha, str(run_id), str(attempt))
               for name in SOURCES}
     marked = {lib: files[filename] for lib, filename in ELF_EXPORTS.items()}
+    marked_package_payload = package_payload_bytes(files[MARKED_EXPORT])
+    require(marked_package_payload == marked,
+            "causal_receipt_marked_package_elf_binding")
     require(row["marked_elf_sha256"] == {
         name: digest(body) for name, body in marked.items()
     }, "causal_receipt_marked_elf_bytes")
@@ -387,6 +391,7 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
     snapshot_receipt(b, "snapshot.json", "independent", {
         "toolchain.txt", "full-packages.txt", "binaries.sha256", "packages.tar",
         "causal-probe.json", "causal-libexpat.so", "causal-libexpatw.so",
+        MARKED_EXPORT,
     })
     require(strict_json(a["authentication-status.json"]) == {
         "frontend_exit": 0, "product_qualified": False,
@@ -445,7 +450,7 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
                            attempt=attempt, packages_tar=b["packages.tar"],
                            observed=observed, files=b)
     return {
-        "schema": "pamolive.expat-independent-byte-compare/1",
+        "schema": "pamolive.expat-independent-byte-compare/2",
         "revision": sha, "run_id": run_id, "run_attempt": attempt,
         "jobs": ["expat4-linux", "expat4-independent"],
         "artifact_ids": [first_id, second_id],
@@ -463,6 +468,7 @@ def compare(first, second, first_meta, second_meta, *, first_id, first_digest,
         "packages": observed["packages"],
         "causal_probe_receipt_sha256": digest(b["causal-probe.json"]),
         "causal_probe_elf_bytes_reverified": True,
+        "marked_package_payload_reverified": True,
         "source_files_compiled_observed": probe["source_files_compiled_observed"],
         "byte_equal": True,
         "reproducible_under_recorded_tcb": False,

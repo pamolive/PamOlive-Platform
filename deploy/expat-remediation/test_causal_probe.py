@@ -307,6 +307,8 @@ class CausalProbeTests(unittest.TestCase):
                         independent.index("/opt/expat4/causal_probe.py"))
         self.assertIn("/independent/causal-probe.json", independent)
         self.assertIn("${{ env.EVIDENCE }}/causal-probe.json", independent)
+        self.assertIn("${{ env.EVIDENCE }}/causal-marked-DO-NOT-INSTALL.data",
+                      independent)
         self.assertNotIn("${{ env.EVIDENCE }}/causal-probe-only", independent)
         self.assertNotIn("causal_probe.py", (Path(__file__).resolve().parents[2]
                          / "Dockerfile").read_text())

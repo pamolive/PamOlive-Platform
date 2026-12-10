@@ -70,6 +70,9 @@ class IndependentComparisonTests(unittest.TestCase):
                                         str(self.ATTEMPT)) for name in cmp.SOURCES}
         self.clean_elf = {name: synthetic_elf() for name in cmp.LIBRARIES}
         self.marked_elf = {name: synthetic_elf(self.tokens) for name in cmp.LIBRARIES}
+        self.marked_package = synthetic_deb([
+            (name, body) for name, body in self.marked_elf.items()
+        ])
         self.bodies = {
             "libexpat1_2.10.0-1+pamolive5_amd64.deb": synthetic_deb([
                 (name, body) for name, body in self.clean_elf.items()
@@ -156,7 +159,7 @@ class IndependentComparisonTests(unittest.TestCase):
                 },
                 "clean_package_sha256": pkg.digest(self.bodies[
                     "libexpat1_2.10.0-1+pamolive5_amd64.deb"]),
-                "marked_package_sha256": "f" * 64,
+                "marked_package_sha256": pkg.digest(self.marked_package),
                 "clean_elf_sha256": {name: pkg.digest(body)
                                      for name, body in self.clean_elf.items()},
                 "marked_elf_sha256": {name: pkg.digest(body)
@@ -168,6 +171,7 @@ class IndependentComparisonTests(unittest.TestCase):
             }).encode(),
             "causal-libexpat.so": self.marked_elf["libexpat.so.1.13.1"],
             "causal-libexpatw.so": self.marked_elf["libexpatw.so.1.13.1"],
+            cmp.MARKED_EXPORT: self.marked_package,
             "independent.log": log,
             "build-status.json": json.dumps({
                 "schema": "pamolive.expat-independent-build-status/1",
@@ -189,7 +193,7 @@ class IndependentComparisonTests(unittest.TestCase):
             (b, "snapshot.json", "independent",
              ("toolchain.txt", "full-packages.txt", "binaries.sha256",
               "packages.tar", "causal-probe.json", "causal-libexpat.so",
-              "causal-libexpatw.so")),
+              "causal-libexpatw.so", cmp.MARKED_EXPORT)),
         ):
             rows[receipt] = json.dumps({
                 "schema": "pamolive.expat-container-snapshot/1", "mode": mode,
@@ -198,6 +202,81 @@ class IndependentComparisonTests(unittest.TestCase):
                           for name in names}, "product_qualified": False,
             }).encode()
         return a, b
+
+    @staticmethod
+    def update_snapshot(rows, name):
+        snapshot = json.loads(rows["snapshot.json"])
+        snapshot["files"][name] = {
+            "bytes": len(rows[name]), "sha256": pkg.digest(rows[name]),
+        }
+        rows["snapshot.json"] = json.dumps(snapshot).encode()
+
+    def test_marked_package_and_exported_elf_must_agree(self):
+        a, b = self.fixture()
+        marked = synthetic_deb([
+            (cmp.LIBRARIES[0], self.clean_elf[cmp.LIBRARIES[0]]),
+            (cmp.LIBRARIES[1], self.marked_elf[cmp.LIBRARIES[1]]),
+        ])
+        changed = dict(b)
+        changed[cmp.MARKED_EXPORT] = marked
+        row = json.loads(changed["causal-probe.json"])
+        row["marked_package_sha256"] = pkg.digest(marked)
+        changed["causal-probe.json"] = json.dumps(row).encode()
+        self.update_snapshot(changed, cmp.MARKED_EXPORT)
+        self.update_snapshot(changed, "causal-probe.json")
+        with self.assertRaisesRegex(ValueError,
+                                    "causal_receipt_marked_package_elf_binding"):
+            self.compare_rows(a, changed)
+
+        changed = dict(b)
+        altered_elf = bytearray(self.marked_elf[cmp.LIBRARIES[0]])
+        altered_elf[704] ^= 1
+        changed["causal-libexpat.so"] = bytes(altered_elf)
+        row = json.loads(changed["causal-probe.json"])
+        row["marked_elf_sha256"][cmp.LIBRARIES[0]] = pkg.digest(
+            changed["causal-libexpat.so"])
+        changed["causal-probe.json"] = json.dumps(row).encode()
+        self.update_snapshot(changed, "causal-libexpat.so")
+        self.update_snapshot(changed, "causal-probe.json")
+        with self.assertRaisesRegex(ValueError,
+                                    "causal_receipt_marked_package_elf_binding"):
+            self.compare_rows(a, changed)
+
+    def test_marked_package_missing_malformed_duplicate_or_oversize_refused(self):
+        a, b = self.fixture()
+        changed = dict(b)
+        del changed[cmp.MARKED_EXPORT]
+        with self.assertRaises(ValueError):
+            self.compare_rows(a, changed)
+        for marked in (
+            b"not-a-package",
+            synthetic_deb([
+                (cmp.LIBRARIES[0], self.marked_elf[cmp.LIBRARIES[0]]),
+                (cmp.LIBRARIES[0], self.marked_elf[cmp.LIBRARIES[0]]),
+                (cmp.LIBRARIES[1], self.marked_elf[cmp.LIBRARIES[1]]),
+            ]),
+            b"!<arch>\n" + b"x" * (1024**2),
+        ):
+            with self.subTest(length=len(marked)):
+                changed = dict(b)
+                changed[cmp.MARKED_EXPORT] = marked
+                row = json.loads(changed["causal-probe.json"])
+                row["marked_package_sha256"] = pkg.digest(marked)
+                changed["causal-probe.json"] = json.dumps(row).encode()
+                self.update_snapshot(changed, cmp.MARKED_EXPORT)
+                self.update_snapshot(changed, "causal-probe.json")
+                with self.assertRaises(ValueError):
+                    self.compare_rows(a, changed)
+
+    def test_marked_diagnostic_cannot_enter_clean_packages_tar(self):
+        a, b = self.fixture()
+        changed = dict(b)
+        changed["packages.tar"] = make_tar({
+            **self.bodies, cmp.MARKED_EXPORT: self.marked_package,
+        })
+        self.update_snapshot(changed, "packages.tar")
+        with self.assertRaises(ValueError):
+            self.compare_rows(a, changed)
 
     def test_snapshot_receipt_substitution_and_missing_refused(self):
         a, b = self.fixture()
@@ -218,6 +297,9 @@ class IndependentComparisonTests(unittest.TestCase):
         a, b = self.fixture()
         receipt = self.compare_rows(a, b)
         self.assertTrue(receipt["source_files_compiled_observed"])
+        self.assertTrue(receipt["marked_package_payload_reverified"])
+        self.assertEqual(receipt["schema"],
+                         "pamolive.expat-independent-byte-compare/2")
         self.assertFalse(receipt["source_to_binary_proved"])
         for field, value in (
             ("source_to_binary_proved", True),
