@@ -22,9 +22,11 @@ jobs:
           python -m pip install -r requirements-security.lock
           python -m pip check
       - name: Verify native inventory and SBOM qualification tools
-        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_qualified_artifact tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_deb_payload tests.test_expat_product tests.test_expat_oci_second_pass tests.test_expat_engine_snapshot tests.test_expat_product_receipts tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition
+        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_qualified_artifact tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_deb_payload tests.test_expat_product tests.test_expat_oci_second_pass tests.test_expat_engine_snapshot tests.test_expat_product_receipts tests.test_expat_141596_receipt tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition
       - name: Refuse mixed or altered GitHub Expat/product artifacts
         run: python -m unittest tests.test_expat_github_artifacts && python deploy/expat-remediation/test_causal_probe.py
+      - name: Check bounded CVE-2026-141596 oracle source contract
+        run: python deploy/expat-remediation/test_oracle_141596.py
       - name: Verify closed public restore report projection
         run: python -m unittest tests.test_restore_public_report
       - name: Verify public metadata projections without Engine or network
@@ -474,6 +476,94 @@ jobs:
             --directory "$scratch" --first-report "$proof/expat-image.json" \
             --second-report "$proof/expat-oci-second-pass.json" \
             --image-id "$config_id" --output "$proof/expat-engine-snapshot.json"
+      - name: Observe CVE-2026-141596 CDATA semantics on the exact image
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          proof="$RUNNER_TEMP/pamolive-image-security"
+          observations="$proof/expat-141596"
+          mkdir -m 700 "$observations"
+          scratch=$(mktemp -d "$RUNNER_TEMP/pamolive-expat-141596.XXXXXXXX")
+          image_ref=$(python -m deploy.qualified_image verified-loaded-id \
+            "$RUNNER_TEMP/pamolive-qualified-image" --revision "$GITHUB_SHA")
+          native_ref=$(docker image inspect pamolive-platform:native-test --format '{{.Id}}')
+          [[ "$image_ref" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$native_ref" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          label="io.pamolive.expat-141596.run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test -z "$(timeout --signal=TERM --kill-after=5s 20s docker container ls -a --no-trunc --quiet --filter "label=$label")"
+          cleanup() {
+            result=$?
+            trap - EXIT
+            matching=$(timeout --signal=TERM --kill-after=5s 20s docker container ls -a --no-trunc --quiet --filter "label=$label") || result=1
+            if test -n "${matching:-}"; then
+              while IFS= read -r cid; do
+                [[ "$cid" =~ ^[a-f0-9]{64}$ ]] || { result=1; continue; }
+                owner=$(timeout --signal=TERM --kill-after=5s 20s docker container inspect "$cid" --format '{{.Image}}|{{index .Config.Labels "io.pamolive.expat-141596.run"}}') || { result=1; continue; }
+                case "$owner" in
+                  "$image_ref|$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"|"$native_ref|$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
+                    timeout --signal=TERM --kill-after=5s 20s docker container rm -f "$cid" >/dev/null || result=1 ;;
+                  *) result=1 ;;
+                esac
+              done <<< "$matching"
+            fi
+            for mode in narrow wide; do
+              test ! -e "$scratch/$mode.elf" || rm -f -- "$scratch/$mode.elf" || result=1
+            done
+            rmdir -- "$scratch" || result=1
+            exit "$result"
+          }
+          trap cleanup EXIT
+          for mode in narrow wide; do
+            timeout --signal=TERM --kill-after=5s 30s docker run --rm --pull never --no-healthcheck \
+              --label "$label" --user "$(id -u):$(id -g)" --network none --cpus 1 \
+              --memory 256m --memory-swap 256m --pids-limit 32 --cap-drop ALL \
+              --security-opt no-new-privileges --read-only --entrypoint cat "$native_ref" \
+              "/opt/pamolive-test/expat-141596-$mode" > "$scratch/$mode.elf"
+            test "$(wc -c < "$scratch/$mode.elf")" -le 1048576
+            chmod 0500 "$scratch/$mode.elf"
+            timeout --signal=TERM --kill-after=5s 20s docker run --rm --pull never --no-healthcheck \
+              --label "$label" --user "$(id -u):$(id -g)" --network none --cpus 1 \
+              --memory 256m --memory-swap 256m --pids-limit 32 --cap-drop ALL \
+              --security-opt no-new-privileges --read-only \
+              --mount "type=bind,src=$scratch/$mode.elf,dst=/app/expat-141596,readonly" \
+              --entrypoint /app/expat-141596 "$image_ref" > "$observations/$mode.json"
+          done
+          timeout --signal=TERM --kill-after=5s 20s docker run --rm -i --pull never --no-healthcheck \
+            --label "$label" --user "$(id -u):$(id -g)" --network none --cpus 1 \
+            --memory 256m --memory-swap 256m --pids-limit 32 --cap-drop ALL \
+            --security-opt no-new-privileges --read-only \
+            --mount "type=bind,src=$observations,dst=/observations,readonly" \
+            --entrypoint python "$image_ref" -I -B -S - > "$observations/libraries.json" <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          expected = {
+              "narrow": "/usr/lib/x86_64-linux-gnu/libexpat.so.1.13.1",
+              "wide": "/usr/lib/x86_64-linux-gnu/libexpatw.so.1.13.1",
+          }
+          report = {}
+          for mode, exact in expected.items():
+              raw = Path("/observations", f"{mode}.json").read_bytes()
+              assert 0 < len(raw) <= 4096
+              claim = json.loads(raw)["library"]
+              assert isinstance(claim, str) and claim.startswith("/") and len(claim) <= 256
+              real = Path(claim).resolve(strict=True)
+              assert str(real) == exact
+              report[mode] = {"claim": claim, "realpath": str(real),
+                              "sha256": hashlib.sha256(real.read_bytes()).hexdigest()}
+          print(json.dumps(report, sort_keys=True))
+          PY
+          python -m deploy.expat_141596_receipt \
+            --qualified-image "$RUNNER_TEMP/pamolive-qualified-image/qualified-image.json" \
+            --expat-image "$proof/expat-image.json" \
+            --observations "$observations" --libraries "$observations/libraries.json" \
+            --harnesses "$scratch" --revision "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --output "$observations/receipt.json"
       - name: Exercise Jansson differential and receive exact-image absence DATA
         timeout-minutes: 15
         shell: bash

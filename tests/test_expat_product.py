@@ -330,7 +330,8 @@ class ExpatProductTests(unittest.TestCase):
             "test_attest_package_subjects.py",
             "freeze_container_outputs.py", "test_freeze_container_outputs.py",
             "common.py", "wide_test_port.py", "test_wide_test_port.py",
-            "test_common_local_tool.py",
+            "test_common_local_tool.py", "expat_141596_oracle.c",
+            "test_oracle_141596.py",
         ):
             path = root / "deploy/expat-remediation" / name
             self.assertEqual(by_name[f"deploy/expat-remediation/{name}"],
