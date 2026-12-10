@@ -162,13 +162,23 @@ ignorés), ainsi que 145 tests d'annuaire, mais son image distincte
 est également refusée par le scan : **30 groupes High et 30 bloqueurs**.
 Ces deux scans n'autorisent ni fusion ni publication.
 
-La revue indépendante recommande comme prochaine preuve une **paire Debian
-rouge/verte** utilisant la recette de production et les mêmes matériaux,
-outils et options, avec #1545 seule différence de source. Le paquet vert et
-ses ELF narrow/wide devraient être comparés octet pour octet au paquet et aux
-ELF actifs de l'archive OCI exacte, puis le même oracle devrait consigner les
-statuts détaillés et les bibliothèques chargées pour les deux variantes. Tout
-écart de paquet, de liaison, de sortie ou de contrôle du build rendrait cette
-preuve inconclusive. Même en cas de succès, la couverture de deux fixtures et
-la confiance dans le compilateur, le linker et le runner resteraient à évaluer
-avant toute décision VEX ou de publication.
+Une **paire Debian rouge/verte** est préparée localement dans un workflow
+diagnostique distinct. Elle réutilise la fonction de build du produit, les
+matériaux authentifiés et le même chemin de source ; un vérificateur exige
+que l'arbre entier ne diffère que dans les trois fichiers de #1545. Les deux
+variantes de l'oracle chargent les ELF extraits des paquets reconstruits. Les
+paquets rouges restent privés ; leur reçu est une déclaration du producteur,
+sans preuve autonome de leurs octets. La revue indépendante a fait ajouter
+le contrôle exact du message rouge, des empreintes du binaire et des faits de
+processus. Neuf tests purs passent ; le workflow Linux n'a pas encore livré
+de résultat à ce relevé.
+
+Le second passage sur l'archive OCI exacte prépare aussi un export borné des
+deux `.deb` et des deux ELF actifs du produit. Un comparateur local vérifie
+les corps exportés contre la reconstruction R3 et le payload Debian ; ses
+tests synthétiques passent. Il reste à exécuter la CI, à comparer les vrais
+artefacts et à authentifier leurs identités GitHub. L'export seul ne permet
+pas une réextraction indépendante de l'OCI. Même après égalité, la couverture
+des deux fixtures et la confiance dans le compilateur, le linker et le runner
+resteraient à évaluer avant toute décision VEX ou de publication. Les drapeaux
+de qualification et publication restent faux.

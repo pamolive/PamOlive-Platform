@@ -2,7 +2,9 @@
 
 This check does not reuse expat_image's Expat decisions. It shares the bounded
 generic Docker archive reader, so it is not an independent OCI implementation
-or a source-to-binary attestation. No image bytes leave the CI runner.
+or a source-to-binary attestation. The standalone second-pass receipt attests
+only this check; consumers of the optional four-body export must require its
+closed directory with its own paired receipt and manifest.
 """
 
 import argparse
@@ -116,7 +118,91 @@ def read_regular(path, maximum):
         os.close(fd)
 
 
-def verify(archive, expected_image_id, report_raw):
+def export_verified_bytes(facts, receipt, config_raw, qualified_raw,
+                          destination, revision, run_id, attempt):
+    """Retain only four public, already verified Expat bodies for later comparison."""
+    require(type(revision) is str and re.fullmatch(r"[a-f0-9]{40}", revision),
+            "second_pass_export_revision")
+    require(type(run_id) is str and re.fullmatch(r"[1-9][0-9]{0,18}", run_id)
+            and type(attempt) is str and re.fullmatch(r"[1-9][0-9]{0,5}", attempt),
+            "second_pass_export_run")
+    config = strict_json(config_raw)
+    require(type(config) is dict and type(config.get("config")) is dict,
+            "second_pass_export_config")
+    image.verify_labels(config["config"].get("Labels", {}), revision)
+    qualified = strict_json(qualified_raw)
+    require(type(qualified) is dict and set(qualified) == {
+        "schema", "source", "revision", "platform", "image_id", "archive_sha256"}
+        and qualified["schema"] == "pamolive.qualified-image/1"
+        and qualified["source"] == image.SOURCE
+        and qualified["revision"] == revision
+        and qualified["platform"] == "linux/amd64"
+        and qualified["image_id"] == receipt["image_id"]
+        and qualified["archive_sha256"] == receipt["archive_sha256"],
+        "second_pass_export_qualified_identity")
+    destination = Path(destination)
+    require(destination.name == "expat-product-bytes"
+            and not destination.exists() and not destination.is_symlink()
+            and destination.parent.is_dir() and not destination.parent.is_symlink(),
+            "second_pass_export_destination")
+    staging = destination.parent.parent / "expat-product-bytes.pending"
+    require(not staging.exists() and not staging.is_symlink(),
+            "second_pass_export_staging")
+    names = {
+        "runtime.deb": (PACKAGE_PINS["libexpat1"][0],
+                        receipt["packages"]["libexpat1"]["sha256"]),
+        "sdk.deb": (PACKAGE_PINS["libexpat1-dev"][0],
+                    receipt["packages"]["libexpat1-dev"]["sha256"]),
+        "libexpat.so.1.13.1": (ELF_PINS["libexpat.so.1"][1],
+                                receipt["active_elf_sha256"]["libexpat.so.1"]),
+        "libexpatw.so.1.13.1": (ELF_PINS["libexpatw.so.1"][1],
+                                 receipt["active_elf_sha256"]["libexpatw.so.1"]),
+    }
+    require(len(names) == 4 and len({path for path, _ in names.values()}) == 4,
+            "second_pass_export_closure")
+    staging.mkdir(mode=0o700)
+    members = []
+    for name, (source_path, expected_sha) in names.items():
+        raw = facts.captured[source_path]
+        require(0 < len(raw) <= 2 * 1024**2 and digest(raw) == expected_sha,
+                "second_pass_export_bytes")
+        path = staging / name
+        with path.open("xb") as stream:
+            stream.write(raw)
+        require(read_regular(path, 2 * 1024**2) == raw,
+                "second_pass_export_readback")
+        members.append({"name": name, "source_path": source_path,
+                        "bytes": len(raw), "sha256": expected_sha})
+    receipt_raw = (json.dumps(receipt, sort_keys=True) + "\n").encode("utf-8")
+    require(len(receipt_raw) <= 16 * 1024, "second_pass_export_receipt_budget")
+    with (staging / "second-pass.json").open("xb") as stream:
+        stream.write(receipt_raw)
+    require(read_regular(staging / "second-pass.json", 16 * 1024) == receipt_raw,
+            "second_pass_export_receipt_readback")
+    manifest = {
+        "schema": "pamolive.expat-product-byte-export/1",
+        "revision": revision,
+        "run_id": int(run_id),
+        "run_attempt": int(attempt),
+        "image_id": receipt["image_id"],
+        "archive_sha256_claimed_by_ci": receipt["archive_sha256"],
+        "second_pass_receipt_sha256": digest(receipt_raw),
+        "members": members,
+        "independent_oci_reextraction": False,
+        "source_to_binary_proved": False,
+        "product_qualified": False,
+        "publication_authorized": False,
+    }
+    encoded = (json.dumps(manifest, sort_keys=True) + "\n").encode("utf-8")
+    require(len(encoded) <= 16 * 1024, "second_pass_export_manifest_budget")
+    with (staging / "manifest.json").open("xb") as stream:
+        stream.write(encoded)
+    require(read_regular(staging / "manifest.json", 16 * 1024) == encoded,
+            "second_pass_export_manifest_readback")
+    staging.rename(destination)
+
+
+def verify(archive, expected_image_id, report_raw, *, return_facts=False):
     """Re-read six fixed Expat objects; emit DATA, never vulnerability authority."""
     require(type(expected_image_id) is str and IMAGE_ID.fullmatch(expected_image_id),
             "second_pass_image_id")
@@ -224,7 +310,7 @@ def verify(archive, expected_image_id, report_raw):
     } and payload.get("python_modules") == {
         name: result_elves[name] for name in ("pyexpat", "_elementtree")
     }, "second_pass_payload_elves")
-    return {
+    receipt = {
         "schema": "pamolive.expat-oci-second-pass/1",
         "image_id": expected_image_id,
         "archive_sha256": archive_sha,
@@ -239,6 +325,7 @@ def verify(archive, expected_image_id, report_raw):
         "authorizes_exception": False,
         "publication_authorized": False,
     }
+    return (receipt, facts, config) if return_facts else receipt
 
 
 def main(argv=None):
@@ -247,11 +334,30 @@ def main(argv=None):
     parser.add_argument("--image-id", required=True)
     parser.add_argument("--source-report", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--export-dir", type=Path)
+    parser.add_argument("--revision")
+    parser.add_argument("--run-id")
+    parser.add_argument("--run-attempt")
+    parser.add_argument("--qualified-report", type=Path)
     args = parser.parse_args(argv)
-    receipt = verify(args.archive, args.image_id,
-                     read_regular(args.source_report, MAX_REPORT))
+    exporting = args.export_dir is not None
+    require((exporting and all(value is not None for value in (
+                args.revision, args.run_id, args.run_attempt, args.qualified_report)))
+            or (not exporting and all(value is None for value in (
+                args.revision, args.run_id, args.run_attempt, args.qualified_report))),
+            "second_pass_export_cli")
+    verified = verify(args.archive, args.image_id,
+                      read_regular(args.source_report, MAX_REPORT),
+                      return_facts=exporting)
+    receipt = verified[0] if exporting else verified
     with args.output.open("xb") as stream:
         stream.write((json.dumps(receipt, sort_keys=True) + "\n").encode("utf-8"))
+    if exporting:
+        export_verified_bytes(
+            verified[1], receipt, verified[2],
+            read_regular(args.qualified_report, MAX_REPORT),
+            args.export_dir, args.revision, args.run_id, args.run_attempt,
+        )
 
 
 if __name__ == "__main__":

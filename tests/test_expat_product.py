@@ -87,7 +87,7 @@ SYNTHETIC_PACKAGES = {
 }
 
 
-def fixture(extra_layers=(), mutate=None, mutate_files=None):
+def fixture(extra_layers=(), mutate=None, mutate_files=None, revision=None):
     active, before, files = {}, {}, {}
     for key in expat.KEYS:
         alias = expat.MODULES.get(key, "/usr/lib/x86_64-linux-gnu/" + key)
@@ -225,6 +225,12 @@ def fixture(extra_layers=(), mutate=None, mutate_files=None):
         },
         "rootfs": {"type": "layers", "diff_ids": ["sha256:" + digest(raw) for raw in layers]},
     }
+    if revision is not None:
+        config["config"]["Labels"] = {
+            "org.opencontainers.image.source": image.SOURCE,
+            "org.opencontainers.image.revision": revision,
+            "io.pamolive.source.license": "AGPL-3.0-or-later",
+        }
     config_raw = json.dumps(config).encode()
     outer = {"config.json": config_raw}
     outer.update({f"{i}/layer.tar": raw for i, raw in enumerate(layers)})
