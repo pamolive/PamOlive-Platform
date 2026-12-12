@@ -1709,6 +1709,10 @@ jobs:
           retention-days: 7
 
   platform-release-gate:
+    name: >-
+      ${{ ((github.event_name == 'pull_request' && github.base_ref == 'main') ||
+           (github.event_name == 'push' && github.ref == 'refs/heads/main')) &&
+          'platform-release-gate' || 'platform-diagnostic-no-release-gate' }}
     if: >-
       always() &&
       ((github.event_name == 'pull_request' && github.base_ref == 'main') ||

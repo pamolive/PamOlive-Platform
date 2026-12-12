@@ -1,4 +1,10 @@
-# État de reprise — 12 décembre 2026
+# État de reprise — 13 décembre 2026
+
+## CI du SHA `de59351` et garde serveur à vérifier — 13 décembre 2026
+
+- La [CI PR `49036267315`](https://github.com/pamolive/PamOlive-Platform/actions/runs/49036267315) a réussi P2, les contrats source et le job P1G complet. Le ZIP P1G vérifié contre le digest GitHub contient quatre reçus : **1 parcours JavaScript, 6 SCIM, 5 SSH et 2 RDP**, sans échec, erreur ni skip. `browser_E2E_executed=true`, `target_system_contacted=false` et `full_P1G_qualified=false` restent distincts : ces succès ne qualifient que des cibles synthétiques. Le ZIP PostgreSQL vérifié contient **2 032 tests, 42 skips**, et **145 tests d'annuaire réussis** ; HA, restauration synthétique et upgrade/rollback ont franchi leurs étapes. La [paire `49036264013`](https://github.com/pamolive/PamOlive-Platform/actions/runs/49036264013), le [contre-témoin `49036264212`](https://github.com/pamolive/PamOlive-Platform/actions/runs/49036264212) et [R3 `49036290079`](https://github.com/pamolive/PamOlive-Platform/actions/runs/49036290079) ont réussi sur le même SHA.
+- La livraison reste refusée : le lock applicatif produit **sept avis dans un paquet** ; le job sécurité et l'étape de liaison du SBOM image échouent sur ce même contrôle. Le scan exact de l'image n'est pas revendiqué comme terminé. `platform-release-gate` échoue. La PR #157 reste en brouillon et `main` à `9513f420e6c30362963828662eea57ca84f12e56` ; aucun merge, VEX, publication ou accès NAS.
+- L'API GitHub attache au SHA `de59351` deux checks nommés `platform-release-gate` : celui de la PR en échec et celui du push de branche ignoré. GitHub peut compter un check ignoré comme satisfaisant pour une protection requise. Le candidat local nomme le job ignoré `platform-diagnostic-no-release-gate` sur les branches de diagnostic et conserve `platform-release-gate` uniquement pour PR/main et push/main. **30 tests ciblés** et Ruff passent localement ; la prochaine CI doit confirmer les deux noms de check avant toute configuration d'une protection `main` fondée sur ce check. Les décisions de baseline (3 370) restent inchangées.
 
 ## Qualification du SHA `c5ce2fa` et actualisation locale de Chrome
 

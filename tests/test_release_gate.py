@@ -29,6 +29,12 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertIn("edited", workflow["on"]["pull_request"]["types"])
         jobs = workflow["jobs"]
         gate = jobs["platform-release-gate"]
+        # A diagnostic branch push shares the PR head SHA. GitHub treats skipped
+        # checks as successful, so its skipped job must not have the required name.
+        self.assertIn("github.base_ref == 'main'", gate["name"])
+        self.assertIn("github.ref == 'refs/heads/main'", gate["name"])
+        self.assertIn("'platform-release-gate'", gate["name"])
+        self.assertIn("'platform-diagnostic-no-release-gate'", gate["name"])
         self.assertIn("always()", gate["if"])
         self.assertIn("github.base_ref == 'main'", gate["if"])
         self.assertIn("github.ref == 'refs/heads/main'", gate["if"])
