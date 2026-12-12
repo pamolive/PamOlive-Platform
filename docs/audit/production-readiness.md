@@ -1,5 +1,9 @@
 # Préparation à la production — état des portes
 
+## Relevé du 10 décembre 2026 — SHA `1714431`
+
+La [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) reste en brouillon. Ses deux CI Platform exactes, [push](https://github.com/pamolive/PamOlive-Platform/actions/runs/48629940372) et [PR](https://github.com/pamolive/PamOlive-Platform/actions/runs/48629958942), réussissent chacune 2 022 tests PostgreSQL (42 ignorés), 145 tests d'annuaire, HA, restauration, migration, Compose et les contrôles Expat de l'image. Leurs scans refusent chacun **30 groupes High et 30 bloqueurs**. La paire et la reconstruction indépendantes concordent avec les paquets et corps Expat du produit, mais le reçu garde `source_to_binary_proved=false`, `product_qualified=false` et `publication_authorized=false`. L'API GitHub indique en outre que `main` n'a ni protection de branche ni ruleset actif. **Aucune image qualifiée, publication ou installation NAS ; la fusion de cette PR n'est pas justifiée.**
+
 ## Relevé du 10 décembre 2026, 07:26 UTC
 
 Le témoin Docker Engine Expat de la [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) a réussi dans deux runs Linux sur `20901a4`, mais le [scan final du run push](https://github.com/pamolive/PamOlive-Platform/actions/runs/48437842825) conserve **30 bloqueurs**. Le reçu n'apporte ni preuve causale source vers ELF, ni qualification produit, ni autorisation de publication. `main` reste à `9513f420` ; aucune image n'est publiée et aucun changement NAS n'est réalisé. La correction locale de baseline doit encore recevoir sa propre CI sur le SHA final de la PR.

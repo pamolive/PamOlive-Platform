@@ -35,7 +35,7 @@
   "signer": "0E225917414670F4442C250DFD533C07C264648F",
   "source_files": {
     "deploy/expat-remediation/bounded_io.py": "72b778ad6e441744e8bd9ac84ba7f47b1f6b577b7885a2e0daf3b4584cc0150a",
-    "qualification/p1g_headless/chrome_bootstrap.py": "631bbd8c0c59f8fc9f5b8e64c4a6d2f5e8ff162028aa3bc38c99d2f8706e8375",
+    "qualification/p1g_headless/chrome_bootstrap.py": "bc885cf890136982e256e7d198200e83a1aa2e63eb48c1d05e08a36f535cf6ad",
     "qualification/p1g_headless/chrome_gpg.py": "001d178e5876df97156bf2061df19a51fc56bbf5b9bfa102098999bc10357512",
     "qualification/p1g_headless/chrome_key_scope.py": "1ee01826ddd241e5bde35a98363b1c1d36f59946e44cf552b370f82b80bbad1c",
     "qualification/p1g_headless/chrome_key_scope_native.py": "2f07a8c3be92558bfedee69bc92d241390070b0b4081cf4314d522fe128af94e",
@@ -45,7 +45,7 @@
     "qualification/p1g_headless/gpg_fixture/fixture_contract.py": "d349fbb2c9bff69dc8dd5086873dc7e45f133e3879e3380b9199d11b6aa87847",
     "qualification/p1g_headless/gpg_fixture/fixture_owner.py": "99e198d2c452513e73e2cc3dd3f57ccb952f6306757892a009ca1636a335a4ae",
     "qualification/p1g_headless/gpg_fixture/public_packets.py": "1ee01826ddd241e5bde35a98363b1c1d36f59946e44cf552b370f82b80bbad1c",
-    "qualification/p1g_headless/lab_support.py": "b0ca8f6c5e50eeae4b20f02014f3df085d4c5aa86f950bf9ec13ff182dbe87e8"
+    "qualification/p1g_headless/lab_support.py": "4d68edf477a337cda495c93b010a1584ccc5223da2d1fc197bfd30b39ce6db2e"
   },
   "test_files": {
     "qualification/p1g_headless/chrome_scope_fixtures/primary-expired.asc": "6f609a78bb44446a781b1ee6c51119af2425168a88beb69acd03ef7295281d65",

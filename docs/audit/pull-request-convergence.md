@@ -1,5 +1,9 @@
 # Convergence des PR — état et relevés historiques
 
+## Relevé du 10 décembre 2026 — #157 non fusionnable
+
+`main` reste à `9513f420e6c30362963828662eea57ca84f12e56` ; la [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) est un brouillon sur `17144319e0554e79755f20b94297df2d611e913c`. Ses CI push et PR ont chacune réussi 2 022 tests PostgreSQL (42 ignorés), 145 tests d'annuaire, les parcours HA/restauration/migration et les contrôles Expat, puis échoué au scan de leur image exacte avec **30 bloqueurs High**. La paire et la reconstruction indépendantes concordent, sans autorité de VEX ou publication. La PR est classée **bloquée**, à réexaminer après traitement des constats du scan et requalification du SHA final ; aucun merge n'a été effectué. L'API GitHub indique que `main` n'a ni protection de branche ni ruleset actif. Au relevé, 76 PR sont ouvertes, toutes en brouillon ; ce nombre ne permet pas de déduire leur fusionnabilité.
+
 ## Actualisation — 9 décembre 2026, 22:58 UTC
 
 La [PR #156](https://github.com/pamolive/PamOlive-Platform/pull/156), limitée à cinq documents, a rejoint `main` `9513f420` par fusion normale. La suite fonctionnelle PostgreSQL/conteneur a passé sur sa branche et sur le `main` exact ; P1G était ignoré sur la branche et a réussi sur `main`. Les deux scans image ont échoué, toujours à **30 bloqueurs High** ; cette fusion documentaire ne qualifie ni l'image ni une publication.
