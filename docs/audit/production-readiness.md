@@ -1,5 +1,21 @@
 # Préparation à la production — état des portes
 
+## Relevé du 13 décembre 2026 — contrôle serveur actif, livraison refusée
+
+`main` est protégé par le check exact `platform-release-gate` de GitHub Actions, la mise à jour de la branche, l'application aux administrateurs et l'interdiction des force-pushs/suppressions. La [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) reste un brouillon bloqué sur `c04d56e` : P1G synthétique, 2 032 tests PostgreSQL (42 ignorés), 145 tests d'annuaire, P2, contrats source et témoins Expat réussissent, mais le contrôle du lock applicatif (sept avis dans un paquet) fait échouer sécurité et la liaison du SBOM image. Aucun scan exact final, VEX, publication, fusion ni déploiement n'est autorisé par ces preuves.
+
+## Relevé du 10 décembre 2026 — SHA `1714431`
+
+La [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) reste en brouillon. Ses deux CI Platform exactes, [push](https://github.com/pamolive/PamOlive-Platform/actions/runs/48629940372) et [PR](https://github.com/pamolive/PamOlive-Platform/actions/runs/48629958942), réussissent chacune 2 022 tests PostgreSQL (42 ignorés), 145 tests d'annuaire, HA, restauration, migration, Compose et les contrôles Expat de l'image. Leurs scans refusent chacun **30 groupes High et 30 bloqueurs**. La paire et la reconstruction indépendantes concordent avec les paquets et corps Expat du produit, mais le reçu garde `source_to_binary_proved=false`, `product_qualified=false` et `publication_authorized=false`. L'API GitHub indique en outre que `main` n'a ni protection de branche ni ruleset actif. **Aucune image qualifiée, publication ou installation NAS ; la fusion de cette PR n'est pas justifiée.**
+
+## Relevé du 10 décembre 2026, 07:26 UTC
+
+Le témoin Docker Engine Expat de la [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) a réussi dans deux runs Linux sur `20901a4`, mais le [scan final du run push](https://github.com/pamolive/PamOlive-Platform/actions/runs/48437842825) conserve **30 bloqueurs**. Le reçu n'apporte ni preuve causale source vers ELF, ni qualification produit, ni autorisation de publication. `main` reste à `9513f420` ; aucune image n'est publiée et aucun changement NAS n'est réalisé. La correction locale de baseline doit encore recevoir sa propre CI sur le SHA final de la PR.
+
+## Relevé du 9 décembre 2026, 23:30 UTC
+
+Le `main` exact `9513f420` a passé les contrôles fonctionnels de sa [CI #48419717546](https://github.com/pamolive/PamOlive-Platform/actions/runs/48419717546) : 1 963 tests PostgreSQL réussis, 42 ignorés, 145 tests d'annuaire, P1G synthétique, HA, restauration, migration, SBOM et Compose. Le scan final refuse toujours **30 groupes High/30 bloqueurs**. Le [workflow Expat indépendant #48425904348](https://github.com/pamolive/PamOlive-Platform/actions/runs/48425904348) confirme deux `.deb` identiques sur le même SHA, sans preuve source-vers-ELF ni autorisation de publication. Le nouveau contrôle Docker Engine préparé localement n'a pas encore tourné en CI et ne change aucun gate. **Aucune image qualifiée, aucune publication ni installation NAS.**
+
 ## Relevé du 9 décembre 2026, 21:37 UTC
 
 La [CI Platform exacte du `main` `543af844` #48403118468](https://github.com/pamolive/PamOlive-Platform/actions/runs/48403118468) a passé sécurité, source, P2, P1G, PostgreSQL, HA, restauration, migration/retour arrière, SBOM, Compose et second contrôle OCI Expat. Le scan final de cette image a refusé **30 groupes High/30 bloqueurs** (`passed=false`). Le reçu Expat reste diagnostique (`authorizes_exception=false`, `product_qualified=false`, `publication_authorized=false`) et ne prouve pas la chaîne source-vers-binaire. **Image de ce SHA non qualifiée et non autorisée à la publication par ce run ; aucune mise en production ni installation NAS autorisée par ces preuves.**

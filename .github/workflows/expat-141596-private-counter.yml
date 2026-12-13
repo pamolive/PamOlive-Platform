@@ -1,0 +1,181 @@
+name: Expat 141596 private counter-witness
+
+on:
+  push:
+    branches: [agent/expat-causal-proof-20261209]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expat-141596-counter-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  counter:
+    if: github.repository == 'pamolive/PamOlive-Platform'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOCKER_BUILDKIT: '1'
+      SOURCE_LIST_SHA256: a4cfb1f47e2457277a8ab1aff698543fa07ee2374548c054e222a7c8824f81e5
+      COUNTER_LIST_SHA256: 38c90b15543996d4b61e5259cb7695cf0f95feedb6a4efaa74101cedc58cd496
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the exact diagnostic and pinned source closure
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REF" = 'refs/heads/agent/expat-causal-proof-20261209'
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          printf '%s  deploy/expat-remediation/source-checksums.sha256\n' \
+            "$SOURCE_LIST_SHA256" | sha256sum --check --strict
+          printf '%s  deploy/expat-141596-counter/source-checksums.sha256\n' \
+            "$COUNTER_LIST_SHA256" | sha256sum --check --strict
+          sha256sum --check --strict deploy/expat-remediation/source-checksums.sha256 \
+            > "$RUNNER_TEMP/expat-141596-source-checks.txt"
+          sha256sum --check --strict deploy/expat-141596-counter/source-checksums.sha256 \
+            > "$RUNNER_TEMP/expat-141596-counter-checks.txt"
+          python3 -I -B -S deploy/expat-141596-counter/test_oracle_counter_141596.py
+          evidence=$(mktemp -d "$RUNNER_TEMP/expat-141596-counter.XXXXXXXX")
+          context=$(mktemp -d "$RUNNER_TEMP/expat-141596-context.XXXXXXXX")
+          printf 'EVIDENCE=%s\nCONTEXT=%s\n' "$evidence" "$context" >> "$GITHUB_ENV"
+          counter_input="$evidence/counter-input/deploy/expat-141596-counter"
+          mkdir -p -m 700 "$counter_input"
+          for name in oracle_counter_141596.py test_oracle_counter_141596.py; do
+            git show "$GITHUB_SHA:deploy/expat-141596-counter/$name" > "$counter_input/$name"
+          done
+          (cd "$evidence/counter-input" && sha256sum --check --strict \
+            "$GITHUB_WORKSPACE/deploy/expat-141596-counter/source-checksums.sha256" \
+            > "$evidence/counter-input-checks.txt")
+          python3 -I -B -S deploy/build_context.py --revision "$GITHUB_SHA" \
+            --destination "$context/committed" --output "$evidence/context.json"
+          test "$(sha256sum "$context/committed/deploy/expat-remediation/source-checksums.sha256" | cut -d' ' -f1)" = "$SOURCE_LIST_SHA256"
+          (cd "$context/committed" && sha256sum --check --strict \
+            deploy/expat-remediation/source-checksums.sha256 > "$evidence/context-source-checks.txt")
+      - name: Prepare authenticated public Expat inputs in a dedicated image
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          umask 077
+          tag="pamolive-expat-141596-counter:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          printf 'COUNTER_TAG=%s\n' "$tag" >> "$GITHUB_ENV"
+          status=0
+          timeout --signal=TERM --kill-after=20s 420s docker buildx build \
+            --builder default --load --platform linux/amd64 --target expat-prepared \
+            --provenance=false --sbom=false --progress=plain \
+            --file "$CONTEXT/committed/deploy/expat-remediation/Dockerfile.lab" \
+            --tag "$tag" "$CONTEXT/committed" 2>&1 | \
+            python3 -I -B -S deploy/expat-remediation/cap_host_log_137992.py \
+              "$EVIDENCE/build.log" "$EVIDENCE/build-log-status.json" 8388608 || status=$?
+          test "$status" -eq 0
+          image_id=$(docker image inspect "$tag" --format '{{.Id}}')
+          [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "$image_id" > "$EVIDENCE/image-id.txt"
+          printf 'COUNTER_IMAGE_ID=%s\n' "$image_id" >> "$GITHUB_ENV"
+      - name: Compare private red and green semantics for patch 1545
+        timeout-minutes: 44
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$COUNTER_IMAGE_ID" =~ ^sha256:[a-f0-9]{64}$ ]]
+          test "$(cat "$EVIDENCE/image-id.txt")" = "$COUNTER_IMAGE_ID"
+          test "$(docker image inspect "$COUNTER_TAG" --format '{{.Id}}')" = "$COUNTER_IMAGE_ID"
+          mkdir -m 700 "$EVIDENCE/output"
+          runner_uid=$(id -u)
+          runner_gid=$(id -g)
+          [[ "$runner_uid" =~ ^[1-9][0-9]*$ ]]
+          [[ "$runner_gid" =~ ^[1-9][0-9]*$ ]]
+          label="io.pamolive.expat-141596-counter.run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test -z "$(docker container ls -a --no-trunc --quiet --filter "label=$label")"
+          cleanup() {
+            result=$?
+            trap - EXIT
+            matching=$(timeout --signal=TERM --kill-after=5s 20s docker container ls -a \
+              --no-trunc --quiet --filter "label=$label") || result=1
+            if test -n "${matching:-}"; then
+              while IFS= read -r cid; do
+                [[ "$cid" =~ ^[a-f0-9]{64}$ ]] || { result=1; continue; }
+                owner=$(timeout --signal=TERM --kill-after=5s 20s docker container inspect \
+                  "$cid" --format '{{.Image}}|{{index .Config.Labels "io.pamolive.expat-141596-counter.run"}}') || { result=1; continue; }
+                if test "$owner" = "$COUNTER_IMAGE_ID|$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; then
+                  timeout --signal=TERM --kill-after=5s 20s docker container rm -f "$cid" >/dev/null || result=1
+                else
+                  result=1
+                fi
+              done <<< "$matching"
+            fi
+            exit "$result"
+          }
+          trap cleanup EXIT
+          status=0
+          timeout --signal=TERM --kill-after=15s 2400s docker run --rm --pull never \
+            --platform linux/amd64 --cidfile "$EVIDENCE/container.cid" \
+            --label "$label" --user "$runner_uid:$runner_gid" --network none \
+            --cap-drop ALL --security-opt no-new-privileges --read-only \
+            --cpus 2 --memory 2g --memory-swap 2g --pids-limit 96 \
+            --ulimit core=0:0 --ulimit nofile=256:256 --ulimit fsize=67108864:67108864 \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=64m,mode=1777 \
+            --tmpfs "/private:rw,exec,nosuid,nodev,size=384m,mode=0700,uid=$runner_uid,gid=$runner_gid" \
+            --mount "type=bind,src=$EVIDENCE/counter-input/deploy/expat-141596-counter,dst=/counter,readonly" \
+            --mount "type=bind,src=$EVIDENCE/output,dst=/counter-output" \
+            --entrypoint python "$COUNTER_IMAGE_ID" -I -B -S \
+            /counter/oracle_counter_141596.py /expat-materials /counter-output /private/work \
+            2>&1 | python3 -I -B -S deploy/expat-remediation/cap_host_log_137992.py \
+              "$EVIDENCE/counter.log" "$EVIDENCE/counter-log-status.json" 65536 || status=$?
+          test "$status" -eq 0
+          test -f "$EVIDENCE/output/COUNTER-141596.json"
+          test "$(find "$EVIDENCE/output" -mindepth 1 -maxdepth 1 -type f | wc -l)" -eq 1
+          python3 -I -B -S - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path(os.environ['EVIDENCE'], 'output/COUNTER-141596.json')
+          result = json.loads(p.read_bytes())
+          assert result['schema'] == 'pamolive.expat-141596-private-counter-witness/1'
+          assert result['omitted_patch'] == 'CVE-2026-141596.patch'
+          assert {row['variant'] for row in result['observations']} == {'narrow', 'wide'}
+          assert all(row['difference'] in {'parser status or error mismatch',
+                                            'callback text mismatch'}
+                     for row in result['observations'])
+          assert result['source_pair']['changed'] == [
+              'lib/entities.h', 'lib/xmlparse.c', 'tests/misc_tests.c']
+          assert result['source_pair']['red_tree_sha256'] != result['source_pair']['green_tree_sha256']
+          assert set(result['green_source_sha256']) == set(result['source_sha256'])
+          assert len(result['green_observations']) == 2
+          assert {row['variant'] for row in result['green_observations']} == {'narrow', 'wide'}
+          expected = {
+              'wellformed': {'status': 'ok', 'error': 'none', 'text': 'abZcdefZg'},
+              'malformed': {'status': 'error', 'error': 'unclosed_cdata_section', 'text': 'abZ'},
+          }
+          for row in result['green_observations']:
+              assert row['cases'] == expected
+              assert row['process']['returncode'] == 0
+              assert row['process']['reason'] is None
+              assert row['process']['owned_child_reaped'] and row['process']['drains_complete']
+          assert result['diagnostic_only'] is True
+          assert result['product_qualified'] is False
+          assert result['advisory_admitted'] is False
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: expat-141596-counter-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.EVIDENCE }}/context.json
+            ${{ env.EVIDENCE }}/context-source-checks.txt
+            ${{ env.EVIDENCE }}/counter-input-checks.txt
+            ${{ env.EVIDENCE }}/build-log-status.json
+            ${{ env.EVIDENCE }}/image-id.txt
+            ${{ env.EVIDENCE }}/counter-log-status.json
+            ${{ env.EVIDENCE }}/output/COUNTER-141596.json
+          if-no-files-found: warn
+          retention-days: 7

@@ -87,6 +87,31 @@ class ReceiptConsistencyTests(unittest.TestCase):
                       "publication_authorized"):
             self.assertFalse(result[field])
 
+    def test_new_comparison_requires_package_payload_and_preserves_v1(self):
+        compare, image, policy = fixture()
+        legacy = self.run_rows(compare, image, policy)
+        self.assertTrue(legacy["receipt_consistency_verified"])
+        self.assertEqual(legacy["schema"],
+                         "pamolive.expat-product-receipt-consistency/1")
+        self.assertNotIn("marked_package_payload_reverified", legacy)
+        compare["schema"] = "pamolive.expat-independent-byte-compare/2"
+        with self.assertRaisesRegex(ValueError,
+                                    "marked_package_payload_not_reverified"):
+            self.run_rows(compare, image, policy)
+        compare["marked_package_payload_reverified"] = True
+        current = self.run_rows(compare, image, policy)
+        self.assertTrue(current["receipt_consistency_verified"])
+        self.assertEqual(current["schema"],
+                         "pamolive.expat-product-receipt-consistency/2")
+        self.assertTrue(current["marked_package_payload_reverified"])
+        compare["marked_package_payload_reverified"] = False
+        with self.assertRaisesRegex(ValueError,
+                                    "marked_package_payload_not_reverified"):
+            self.run_rows(compare, image, policy)
+        compare["schema"] = "pamolive.expat-independent-byte-compare/1"
+        with self.assertRaisesRegex(ValueError, "historical_comparison_schema"):
+            self.run_rows(compare, image, policy)
+
     def test_revision_and_authority_substitution_refused(self):
         compare, image, policy = fixture()
         compare["revision"] = "d" * 40

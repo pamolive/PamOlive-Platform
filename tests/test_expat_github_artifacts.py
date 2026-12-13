@@ -6,6 +6,7 @@ import stat
 import unittest
 import warnings
 import zipfile
+from pathlib import Path
 
 from deploy import expat_github_artifacts as target
 from tests.test_expat_product_receipts import encoded, fixture
@@ -24,7 +25,7 @@ def archive(files):
     return output.getvalue()
 
 
-def inputs():
+def inputs(branch="main"):
     compare, image, policy = fixture()
     compare["run_id"] = COMPARE_RUN_ID
     compare["run_attempt"] = 1
@@ -35,13 +36,13 @@ def inputs():
     ])
     repo = {"full_name": target.REPOSITORY, "id": REPO_ID}
     comparison = {
-        "id": COMPARE_RUN_ID, "head_sha": REVISION, "head_branch": "main",
+        "id": COMPARE_RUN_ID, "head_sha": REVISION, "head_branch": branch,
         "repository": repo, "status": "completed", "conclusion": "success",
         "run_attempt": 1, "event": "workflow_dispatch",
         "path": target.COMPARE_WORKFLOW,
     }
     product = {
-        "id": PRODUCT_RUN_ID, "head_sha": REVISION, "head_branch": "main",
+        "id": PRODUCT_RUN_ID, "head_sha": REVISION, "head_branch": branch,
         "repository": repo, "status": "completed", "conclusion": "failure",
         "run_attempt": 1, "event": "push", "path": target.PRODUCT_WORKFLOW,
     }
@@ -52,7 +53,7 @@ def inputs():
             "size_in_bytes": len(body), "digest": "sha256:" + target.digest(body),
             "workflow_run": {
                 "id": run["id"], "head_sha": REVISION,
-                "head_branch": "main", "repository_id": REPO_ID,
+                "head_branch": branch, "repository_id": REPO_ID,
                 "head_repository_id": REPO_ID,
             },
         }]}
@@ -65,21 +66,74 @@ def inputs():
             compare_zip, product_zip]
 
 
-def check(rows):
+def check(rows, branch="main"):
     return target.correlate(*(encoded(value) for value in rows[:4]),
                             rows[4], rows[5], comparison_id=COMPARE_RUN_ID,
-                            product_id=PRODUCT_RUN_ID, revision=REVISION)
+                            product_id=PRODUCT_RUN_ID, revision=REVISION,
+                            branch=branch)
 
 
 class ArtifactCorrelationTests(unittest.TestCase):
     def test_exact_run_and_artifacts_are_diagnostic_only(self):
         result = check(inputs())
+        self.assertEqual(result["schema"],
+                         "pamolive.expat-github-artifact-correlation/2")
+        self.assertEqual(result["branch"], "main")
         self.assertTrue(result["run_metadata_correlated"])
         self.assertTrue(result["artifact_zip_digests_verified"])
         self.assertTrue(result["receipt_consistency_verified"])
         for name in ("oci_archive_reverified", "source_to_binary_proved",
                      "product_qualified", "publication_authorized"):
             self.assertFalse(result[name])
+
+    def test_candidate_branch_requires_exact_run_and_artifact_identity(self):
+        branch = "agent/expat-causal-proof-20261209"
+        rows = inputs(branch)
+        result = check(rows, branch=branch)
+        self.assertEqual(result["branch"], branch)
+        self.assertFalse(result["publication_authorized"])
+
+        with self.assertRaisesRegex(ValueError, "github_run_identity"):
+            check(rows)
+        changed = inputs(branch)
+        changed[1]["head_branch"] = "main"
+        with self.assertRaisesRegex(ValueError, "github_run_identity"):
+            check(changed, branch=branch)
+        changed = inputs(branch)
+        changed[2]["artifacts"][0]["workflow_run"]["head_branch"] = "main"
+        with self.assertRaisesRegex(ValueError, "artifact_run_identity"):
+            check(changed, branch=branch)
+        with self.assertRaisesRegex(ValueError, "expected_branch"):
+            check(rows, branch="agent/unreviewed")
+
+    def test_candidate_v2_comparison_remains_non_authorizing(self):
+        branch = "agent/expat-causal-proof-20261209"
+        rows = inputs(branch)
+        compare = fixture()[0]
+        compare.update(run_id=COMPARE_RUN_ID, run_attempt=1,
+                       schema="pamolive.expat-independent-byte-compare/2",
+                       marked_package_payload_reverified=True)
+        rows[4] = archive([(target.COMPARE_MEMBER, encoded(compare))])
+        rows[2]["artifacts"][0].update(
+            size_in_bytes=len(rows[4]), digest="sha256:" + target.digest(rows[4]))
+        result = check(rows, branch=branch)
+        self.assertEqual(result["schema"],
+                         "pamolive.expat-github-artifact-correlation/3")
+        self.assertTrue(result["receipt_consistency_verified"])
+        self.assertTrue(result["marked_package_payload_reverified"])
+        self.assertFalse(result["source_to_binary_proved"])
+        self.assertFalse(result["publication_authorized"])
+
+    def test_candidate_workflow_is_dispatch_only_without_attestation(self):
+        workflow = (Path(__file__).resolve().parents[1]
+                    / ".github/workflows/expat4-linux-qualification.yml")
+        source = workflow.read_text(encoding="utf-8")
+        branch = "refs/heads/agent/expat-causal-proof-20261209"
+        self.assertEqual(source.count(branch + ":workflow_dispatch"), 3)
+        self.assertEqual(source.count('"' + branch + '"'), 3)
+        self.assertNotIn(branch + ":push", source)
+        self.assertEqual(source.count('github.ref == \'refs/heads/main\''), 1)
+        self.assertNotIn(branch, source.split("  expat4-attest-compare:", 1)[1])
 
     def test_mixed_revision_or_unfinished_run_refused(self):
         rows = inputs()

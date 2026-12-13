@@ -234,7 +234,7 @@ def export_bundle(directory, revision):
     return data
 
 
-def verify_bundle(directory, revision, *, loaded=False):
+def _verified_bundle_identity(directory, revision):
     checked_revision(revision)
     require(directory.is_dir() and not directory.is_symlink(), "Missing bundle directory.")
     require(
@@ -255,9 +255,22 @@ def verify_bundle(directory, revision, *, loaded=False):
     require(archive_hash(archive) == meta["archive_sha256"], "Archive checksum differs.")
     archived = archive_identity(archive, revision)
     require(archived.config_id == meta["image_id"], "Archive image configuration differs.")
+    return meta, archived
+
+
+def verify_bundle(directory, revision, *, loaded=False):
+    meta, archived = _verified_bundle_identity(directory, revision)
     if loaded:
         bind_engine_image(docker_inspect(TAG), archived, revision)
     return meta
+
+
+def verified_loaded_id(directory, revision):
+    """Return the immutable Docker ID from the same verified tag inspection."""
+    _meta, archived = _verified_bundle_identity(directory, revision)
+    info = docker_inspect(TAG)
+    bind_engine_image(info, archived, revision)
+    return info["Id"]
 
 
 def verify_registry_image(directory, revision, digest):
@@ -309,7 +322,7 @@ def verify_compose(source, registry, expected_image):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="operation", required=True)
-    for operation in ("export", "verify", "verify-registry"):
+    for operation in ("export", "verify", "verify-registry", "verified-loaded-id"):
         command = sub.add_parser(operation)
         command.add_argument("directory", type=Path)
         command.add_argument("--revision", required=True)
@@ -331,6 +344,8 @@ def main(argv=None):
         elif args.operation == "verify":
             result = verify_bundle(args.directory, args.revision, loaded=args.loaded)
             print(json.dumps(result, sort_keys=True))
+        elif args.operation == "verified-loaded-id":
+            print(verified_loaded_id(args.directory, args.revision))
         elif args.operation == "verify-registry":
             verify_registry_image(args.directory, args.revision, args.digest)
         elif args.operation == "verify-run":
