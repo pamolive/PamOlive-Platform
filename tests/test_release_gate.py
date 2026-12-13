@@ -1,5 +1,8 @@
 """Adversarial result combinations for the required Platform check."""
 
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -21,6 +24,59 @@ BASE = {
 
 
 class ReleaseGateTests(unittest.TestCase):
+    def test_application_audit_still_refuses_after_image_scan(self):
+        workflow = yaml.load(
+            Path(".github/workflows/ci.yml").read_text(encoding="utf-8"),
+            Loader=yaml.BaseLoader,
+        )
+        security = workflow["jobs"]["security"]["steps"]
+        app_audit = next(step for step in security if step.get("name") ==
+                         "Reject known vulnerabilities in the application lock")
+        self.assertIn("python -m pip_audit --strict", app_audit["run"])
+
+        steps = workflow["jobs"]["postgres-and-container"]["steps"]
+        names = [step.get("name") for step in steps]
+        native = steps[names.index(
+            "Verify installed native binaries and bind the combined SBOM to the tested image"
+        )]
+        self.assertIn("application_audit_status=0", native["run"])
+        self.assertIn("|| application_audit_status=$?", native["run"])
+        self.assertIn('case "$application_audit_status" in', native["run"])
+        self.assertIn('test -s "$proof/application.cdx.json"', native["run"])
+        self.assertIn(
+            "python -m deploy.check_application_sbom --lock requirements.lock",
+            native["run"],
+        )
+        self.assertLess(
+            names.index(
+                "Scan the exact image, qualify native matching and enforce "
+                "individually reviewed findings"
+            ),
+            names.index("Require clean application lock audit after the exact image scan"),
+        )
+        final_gate = steps[names.index(
+            "Require clean application lock audit after the exact image scan"
+        )]
+        self.assertEqual(final_gate["if"], "always()")
+        script = final_gate["run"].split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "audit.exit"
+            for content, accepted in ((b"0\n", True), (b"1\n", False),
+                                      (b"2\n", False), (b"0\n1\n", False)):
+                with self.subTest(content=content):
+                    path.write_bytes(content)
+                    result = subprocess.run(
+                        [sys.executable, "-I", "-S", "-B", "-c", script, str(path)],
+                        capture_output=True, check=False,
+                    )
+                    self.assertEqual(result.returncode == 0, accepted)
+            path.unlink()
+            result = subprocess.run(
+                [sys.executable, "-I", "-S", "-B", "-c", script, str(path)],
+                capture_output=True, check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+
     def test_workflow_requires_all_jobs_and_runs_browser_for_main_pr(self):
         workflow = yaml.load(
             Path(".github/workflows/ci.yml").read_text(encoding="utf-8"),

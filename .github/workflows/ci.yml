@@ -23,7 +23,7 @@ jobs:
           python -m pip install -r requirements-security.lock
           python -m pip check
       - name: Verify native inventory and SBOM qualification tools
-        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_qualified_artifact tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_deb_payload tests.test_expat_product tests.test_expat_oci_second_pass tests.test_expat_archive_target_reader tests.test_expat_external_tar_crosscheck tests.test_expat_product_bytes_compare tests.test_expat_three_run_evidence tests.test_expat_engine_snapshot tests.test_expat_product_receipts tests.test_expat_141596_receipt tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition tests.test_release_gate
+        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_qualified_artifact tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_deb_payload tests.test_expat_product tests.test_expat_oci_second_pass tests.test_expat_archive_target_reader tests.test_expat_external_tar_crosscheck tests.test_expat_product_bytes_compare tests.test_expat_three_run_evidence tests.test_expat_engine_snapshot tests.test_expat_product_receipts tests.test_expat_141596_receipt tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition tests.test_application_sbom tests.test_release_gate
       - name: Refuse mixed or altered GitHub Expat/product artifacts
         run: python -m unittest tests.test_expat_github_artifacts && python deploy/expat-remediation/test_causal_probe.py
       - name: Check bounded CVE-2026-141596 oracle source contract
@@ -394,7 +394,15 @@ jobs:
           cmp --silent "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/Release"
           rm "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/reverified-status"
           python -m deploy.krb5_official_sbom --manifest "$proof/krb5-manifest.json" --report "$proof/krb5-report.json" --image-digest-kind image_config --image-digest "$config_id" --output "$proof/krb5-official.cdx.json"
-          python -m pip_audit --strict --no-deps --disable-pip -r requirements.lock -f cyclonedx-json -o "$proof/application.cdx.json"
+          application_audit_status=0
+          python -m pip_audit --strict --no-deps --disable-pip -r requirements.lock -f cyclonedx-json -o "$proof/application.cdx.json" || application_audit_status=$?
+          case "$application_audit_status" in
+            0|1) ;;
+            *) exit "$application_audit_status" ;;
+          esac
+          test -s "$proof/application.cdx.json"
+          python -m deploy.check_application_sbom --lock requirements.lock --sbom "$proof/application.cdx.json"
+          printf '%s\n' "$application_audit_status" > "$proof/application-audit.exit"
           # Same qualified archive/image; Expat evidence never suppresses the existing scans.
           python -m deploy.expat_image --archive "$RUNNER_TEMP/pamolive-qualified-image/pamolive-linux-amd64.tar" --image-id "$config_id" --output "$proof/expat-image.json"
           timeout --signal=TERM --kill-after=15s 120s docker run --rm --pull never --no-healthcheck --user "$(id -u):$(id -g)" --network none --cpus 1 --memory 512m --memory-swap 512m --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -I -B -S /usr/local/libexec/pamolive-expat4/verify_runtime.py /proof/expat-runtime
@@ -622,6 +630,20 @@ jobs:
           bash deploy/check_registry_install_ci.sh
       - name: Scan the exact image, qualify native matching and enforce individually reviewed findings
         run: bash deploy/check_image_scan_ci.sh
+      - name: Require clean application lock audit after the exact image scan
+        if: always()
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP/pamolive-image-security/application-audit.exit" <<'PY'
+          from pathlib import Path
+          import sys
+
+          status = Path(sys.argv[1]).read_bytes()
+          if status not in (b"0\n", b"1\n") or status != b"0\n":
+              raise SystemExit(1)
+          PY
       # Insert AFTER the final image scan, BEFORE existing artifact upload/cleanup.
       - name: Observe only public postgres passwd UID and GID in one confined container
         if: always()

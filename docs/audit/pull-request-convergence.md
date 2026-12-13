@@ -1,5 +1,9 @@
 # Convergence des PR — état et relevés historiques
 
+## Relevé du 13 décembre 2026 — #157 protégée et bloquée
+
+La [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) reste en brouillon sur `c04d56e`, base `main` `9513f420`. La CI exacte a réussi P1G synthétique, P2, les contrats source, 2 032 tests PostgreSQL (42 ignorés), 145 tests d'annuaire et les témoins Expat, mais sécurité et la liaison du SBOM image échouent sur le lock applicatif (sept avis dans un paquet) ; le check de livraison refuse. `main` est désormais protégée par ce check GitHub Actions exact, applicable aux administrateurs ; le check ignoré d'un push diagnostique a un autre nom. GitHub indique `mergeStateStatus=BLOCKED`. Aucun merge, force-push ni publication.
+
 ## Relevé du 10 décembre 2026 — #157 non fusionnable
 
 `main` reste à `9513f420e6c30362963828662eea57ca84f12e56` ; la [PR #157](https://github.com/pamolive/PamOlive-Platform/pull/157) est un brouillon sur `17144319e0554e79755f20b94297df2d611e913c`. Ses CI push et PR ont chacune réussi 2 022 tests PostgreSQL (42 ignorés), 145 tests d'annuaire, les parcours HA/restauration/migration et les contrôles Expat, puis échoué au scan de leur image exacte avec **30 bloqueurs High**. La paire et la reconstruction indépendantes concordent, sans autorité de VEX ou publication. La PR est classée **bloquée**, à réexaminer après traitement des constats du scan et requalification du SHA final ; aucun merge n'a été effectué. L'API GitHub indique que `main` n'a ni protection de branche ni ruleset actif. Au relevé, 76 PR sont ouvertes, toutes en brouillon ; ce nombre ne permet pas de déduire leur fusionnabilité.
