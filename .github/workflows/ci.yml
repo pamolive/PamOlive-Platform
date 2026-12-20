@@ -646,17 +646,22 @@ jobs:
           PY
       - name: Observe Perl module availability in the exact isolated image
         if: always()
-        timeout-minutes: 2
+        timeout-minutes: 4
         shell: bash
         run: |
           set -euo pipefail
-          metadata="$RUNNER_TEMP/pamolive-qualified-image/qualified-image.json"
+          bundle="$RUNNER_TEMP/pamolive-qualified-image"
+          metadata="$bundle/qualified-image.json"
           proof="$RUNNER_TEMP/pamolive-image-security"
           script="qualification/perl_module_runtime/observe.py"
           raw="$proof/perl-module-runtime.raw.json"
           report="$proof/perl-module-runtime.json"
-          test -f "$metadata" && test -f "$script" && test -d "$proof"
+          test -f "$metadata" && test -f "$bundle/pamolive-linux-amd64.tar"
+          test -f "$script" && test -d "$proof"
           test ! -e "$raw" && test ! -e "$report"
+          python -m deploy.qualified_image verify "$bundle" --revision "$GITHUB_SHA"
+          docker image load --input "$bundle/pamolive-linux-amd64.tar" > /dev/null
+          python -m deploy.qualified_image verify "$bundle" --revision "$GITHUB_SHA" --loaded
           image_id=$(python - "$metadata" <<'PY'
           import json
           import re
@@ -676,13 +681,14 @@ jobs:
             --security-opt no-new-privileges --read-only \
             --tmpfs /tmp:size=8m,mode=1777,noexec,nosuid,nodev \
             --entrypoint python "$image_id" -I -B -S - < "$script" > "$raw"
-          python - "$metadata" "$raw" "$report" "$script" <<'PY'
+          python - "$metadata" "$raw" "$report" "$script" "$proof/policy-result.json" <<'PY'
           import hashlib
           import json
           import sys
           from pathlib import Path
 
           metadata = json.loads(Path(sys.argv[1]).read_bytes())
+          policy = json.loads(Path(sys.argv[5]).read_bytes())
           raw = Path(sys.argv[2]).read_bytes()
           if not 0 < len(raw) <= 8192:
               raise SystemExit(1)
@@ -691,6 +697,10 @@ jobs:
                   or observed.get("authorizes_exception") is not False
                   or observed.get("module_load") not in
                   ("present", "absent", "indeterminate")):
+              raise SystemExit(1)
+          if (policy.get("config_id") != metadata["image_id"]
+                  or observed.get("status_sha256") !=
+                  policy.get("ncurses_image_observation", {}).get("dpkg_status_sha256")):
               raise SystemExit(1)
           observed.update({
               "image_config_id": metadata["image_id"],
@@ -703,7 +713,6 @@ jobs:
           PY
           rm "$raw"
           python -m unittest discover -s qualification/perl_module_runtime -p 'test_*.py'
-      # Insert AFTER the final image scan, BEFORE existing artifact upload/cleanup.
       - name: Observe only public postgres passwd UID and GID in one confined container
         if: always()
         timeout-minutes: 4
