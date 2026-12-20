@@ -1,6 +1,6 @@
 55d1f0a500aae5805e23c6f18c999488c0c42ce789aebbbb156b6b4bf03e07ad  src/lib/krb5/krb/rd_cred.c
 17394877198cbce8fac234777912441f9d3376974de1ebec422850fe16eeb9b3  src/kdc/kdc_preauth.c
-740245fbfec35a2a6d3354c03f09f4c1044b1b2d9636f3c831bce6e573ea4f07  src/tests/Makefile.in
+ed547e875f276d9804ddb9e7be9c9bdb3b5f63147f01e6305025672ad22f6792  src/tests/Makefile.in
 92123a63565c736d13aa9fb4a155cf28ca47c3859c0ac436413846d981e37650  src/lib/krb5/os/localauth.c
 9ba4f4cea31b3d324ed183783c271eb21bd1d6fa73df71cd7aa61fd416871b98  src/lib/krb5/os/localauth_rule.c
 8e5fe5b88b9898c904ee9d3ae679ff166a247774e8ace678621790e5616a59cd  src/lib/krb5/krb/walk_rtree.c
