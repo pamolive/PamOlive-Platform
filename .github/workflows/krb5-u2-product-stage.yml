@@ -48,6 +48,13 @@ jobs:
           assert qualification['kdc_regression_verified'] is True
           assert qualification['abi']['all_old_exports_preserved'] is True
           assert qualification['abi']['product_admission'] is False
+          expected_evidence = {
+              'stock.json': 'd2691c0626b75d03a380b56680de3616f891e73a0da9f1fd4b3fe6756d548b28',
+              'candidate.json': '178338b415e1662c7c53314c748d24332ae6b3f3945f6e6717a080b548076545',
+              'skipped-tests.txt': '1d914165246363917ffcc912f1e637b64f86d343db3bad73c7e762519bba1202',
+          }
+          for name, expected in expected_evidence.items():
+              assert hashlib.sha256((prefix / name).read_bytes()).hexdigest() == expected
           for name, expected in qualification['archives'].items():
               raw = (prefix / (name + '.deb')).read_bytes()
               assert hashlib.sha256(raw).hexdigest() == expected

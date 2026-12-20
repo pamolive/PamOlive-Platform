@@ -15,6 +15,9 @@ class U2BackportTests(unittest.TestCase):
         self.packages = {name: ("synthetic-package-" + name).encode()
                          for name in gate.ALL}
         self.pins = {name: gate.sha(raw) for name, raw in self.packages.items()}
+        self.evidence = {name: ("synthetic-evidence-" + name).encode()
+                         for name in gate.EVIDENCE_SHA256}
+        self.evidence_pins = {name: gate.sha(raw) for name, raw in self.evidence.items()}
         self.elves = {}
         self.links = {}
         rows = []
@@ -52,10 +55,12 @@ class U2BackportTests(unittest.TestCase):
     def verify(self, **changed):
         arguments = {"manifest": self.manifest, "qualification_raw": self.qual,
                      "buildinfo_raw": self.buildinfo, "marker_raw": gate.KDC_MARKER,
+                     "evidence_bytes": self.evidence,
                      "package_bytes": self.packages, "status_raw": self.status,
                      "elf_bytes": self.elves, "link_targets": self.links}
         arguments.update(changed)
-        with patch.dict(gate.PACKAGE_SHA256, self.pins, clear=True), patch.object(
+        with patch.dict(gate.PACKAGE_SHA256, self.pins, clear=True), patch.dict(
+                gate.EVIDENCE_SHA256, self.evidence_pins, clear=True), patch.object(
                 gate.deb, "package_elf", side_effect=lambda name, raw:
                 ("synthetic-ELF-" + name).encode()), patch.object(
                 gate.legacy, "elf_abi", side_effect=lambda raw: {
@@ -78,6 +83,12 @@ class U2BackportTests(unittest.TestCase):
         packages["libkrb5-3"] += b"tampered"
         with self.assertRaisesRegex(gate.BackportError, "package_changed"):
             self.verify(package_bytes=packages)
+
+    def test_modified_retained_build_evidence_is_refused(self):
+        evidence = dict(self.evidence)
+        evidence["candidate.json"] += b"tampered"
+        with self.assertRaisesRegex(gate.BackportError, "build_evidence_changed"):
+            self.verify(evidence_bytes=evidence)
 
     def test_modified_active_elf_is_refused(self):
         elves = dict(self.elves)

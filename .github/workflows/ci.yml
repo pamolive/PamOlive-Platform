@@ -383,7 +383,7 @@ jobs:
           with Path("/proof/krb5-manifest.json").open("xb") as output:
               output.write(raw)
           names = {"inventory.json", "qualification.json", "buildinfo",
-                   "cve-137717-test.txt", "skipped-tests.txt"}
+                   "cve-137717-test.txt", *gate.EVIDENCE_SHA256}
           for name in sorted(names):
               data = gate.legacy.read_file(root, gate.PREFIX + "/" + name, 2 * 1024**2)
               with (target / name).open("xb") as output:

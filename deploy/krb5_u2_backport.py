@@ -44,6 +44,11 @@ ABI = {
     "libkrb5support0": (101, "0c86c87a4931a4fd746531b649eafaa5ab8d7efec2b8bc53d9103e8f6753cbd0"),
 }
 KDC_MARKER = b"*** Success: CVE-2026-137717 regression test\n"
+EVIDENCE_SHA256 = {
+    "stock.json": "d2691c0626b75d03a380b56680de3616f891e73a0da9f1fd4b3fe6756d548b28",
+    "candidate.json": "178338b415e1662c7c53314c748d24332ae6b3f3945f6e6717a080b548076545",
+    "skipped-tests.txt": "1d914165246363917ffcc912f1e637b64f86d343db3bad73c7e762519bba1202",
+}
 EXPECTED_SKIPS = [
     "*** Skipping: keyring collection tests: keyring support not built",
     "*** Skipping: keyring ccache tests: keyring support not built",
@@ -134,11 +139,14 @@ def validate_manifest(value):
 
 
 def verify_bytes(manifest, qualification_raw, buildinfo_raw, marker_raw,
-                 package_bytes, status_raw, elf_bytes, link_targets):
+                 evidence_bytes, package_bytes, status_raw, elf_bytes, link_targets):
     validate_manifest(manifest)
     need(sha(qualification_raw) == manifest["qualification_sha256"],
          "qualification_changed")
     qualification(qualification_raw, buildinfo_raw, marker_raw)
+    need(set(evidence_bytes) == set(EVIDENCE_SHA256) and all(
+        sha(evidence_bytes[name]) == digest for name, digest in EVIDENCE_SHA256.items()),
+        "build_evidence_changed")
     installed_versions(status_raw, RUNTIME)
     need(set(package_bytes) == set(ALL), "package_set")
     need(set(elf_bytes) == {row["path"] for row in manifest["libraries"]}, "elf_set")
@@ -165,6 +173,9 @@ def inventory(root=Path("/")):
     buildinfo_raw = legacy.read_file(root, PREFIX + "/buildinfo", 65536)
     marker_raw = legacy.read_file(root, PREFIX + "/cve-137717-test.txt", 1024)
     qualification(qualification_raw, buildinfo_raw, marker_raw)
+    for name, digest in EVIDENCE_SHA256.items():
+        need(sha(legacy.read_file(root, PREFIX + "/" + name, 2 * 1024**2)) == digest,
+             "build_evidence_changed")
     for name in ALL:
         need(sha(legacy.read_file(root, package_path(name), 2 * 1024**2)) ==
              PACKAGE_SHA256[name], "package_changed")

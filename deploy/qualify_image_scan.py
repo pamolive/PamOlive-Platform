@@ -983,6 +983,7 @@ def verify_archive_u2_backport(archive):
     names = {krb5_u2_backport.MANIFEST_PATH, "/var/lib/dpkg/status",
              prefix + "qualification.json", prefix + "buildinfo",
              prefix + "cve-137717-test.txt"}
+    names.update(prefix + name for name in krb5_u2_backport.EVIDENCE_SHA256)
     names.update(krb5_u2_backport.package_path(name) for name in krb5_u2_backport.ALL)
     names.update(item["path"] for item in manifest["libraries"])
     facts = archive_facts(archive, [], read_paths=sorted(names))
@@ -1000,6 +1001,8 @@ def verify_archive_u2_backport(archive):
         manifest, facts.captured[prefix + "qualification.json"],
         facts.captured[prefix + "buildinfo"],
         facts.captured[prefix + "cve-137717-test.txt"],
+        {name: facts.captured[prefix + name]
+         for name in krb5_u2_backport.EVIDENCE_SHA256},
         {name: facts.captured[krb5_u2_backport.package_path(name)]
          for name in krb5_u2_backport.ALL}, facts.captured["/var/lib/dpkg/status"],
         {item["path"]: facts.captured[item["path"]] for item in manifest["libraries"]},
