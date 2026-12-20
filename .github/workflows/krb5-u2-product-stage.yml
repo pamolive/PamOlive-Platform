@@ -32,7 +32,7 @@ jobs:
           mkdir -m 700 "$evidence"
           docker image inspect pamolive-krb5-u2-product-stage:ci \
             --format '{{.Id}}' > "$evidence/image-config-id.txt"
-          docker run --rm --pull never --network none --user 65534:65534 \
+          docker run --rm -i --pull never --network none --user 65534:65534 \
             --cap-drop ALL --security-opt no-new-privileges --read-only \
             --entrypoint python pamolive-krb5-u2-product-stage:ci - \
             > "$evidence/runtime.json" <<'PY'
