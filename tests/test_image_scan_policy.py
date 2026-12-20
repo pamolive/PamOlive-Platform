@@ -785,7 +785,8 @@ class ImageScanPolicyTests(TestCase):
         with self.assertRaisesRegex(gate.ScanPolicyError, "layer_stream_budget"):
             gate.LayerReader(io.BytesIO(b"synthetic"), budget).read(8)
 
-    def test_complete_cli_binds_synthetic_bundle_reports_fixture_and_tool_hash(self):
+    @patch.object(gate, "verify_archive_u2_backport", return_value={"verified": True})
+    def test_complete_cli_binds_synthetic_bundle_reports_fixture_and_tool_hash(self, _krb5):
         revision = "a" * 40
         folder = self.repo / ".github/qualification"
         folder.mkdir(parents=True)

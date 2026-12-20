@@ -21,11 +21,12 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 try:
-    from deploy import build_recipe, krb5_inventory, krb5_official, qualified_image
+    from deploy import build_recipe, krb5_inventory, krb5_official, krb5_u2_backport, qualified_image
 except ModuleNotFoundError:
     import build_recipe
     import krb5_inventory
     import krb5_official
+    import krb5_u2_backport
     import qualified_image
 
 SCHEMA = "pamolive.image-scan-policy.v1"
@@ -964,6 +965,45 @@ def verify_archive_official_krb5(archive):
             "layer_diff_ids": facts.layer_digests}
 
 
+def verify_archive_u2_backport(archive):
+    """Recheck retained source-build packages against the active image bytes."""
+    before = hash_file(archive)
+    first = archive_facts(archive, [], read_paths=[krb5_u2_backport.MANIFEST_PATH])
+    require(krb5_u2_backport.MANIFEST_PATH in first.captured,
+            "krb5_u2_backport_manifest_missing")
+    raw_manifest = first.captured[krb5_u2_backport.MANIFEST_PATH]
+    manifest = krb5_u2_backport.validate_manifest(json_bytes(raw_manifest))
+    prefix = krb5_u2_backport.PREFIX + "/"
+    names = {krb5_u2_backport.MANIFEST_PATH, "/var/lib/dpkg/status",
+             prefix + "qualification.json", prefix + "buildinfo",
+             prefix + "cve-137717-test.txt"}
+    names.update(krb5_u2_backport.package_path(name) for name in krb5_u2_backport.ALL)
+    names.update(item["path"] for item in manifest["libraries"])
+    facts = archive_facts(archive, [], read_paths=sorted(names))
+    require(names == set(facts.captured) and
+            facts.captured[krb5_u2_backport.MANIFEST_PATH] == raw_manifest and
+            hash_file(archive) == before, "krb5_u2_backport_archive_changed")
+    links = {}
+    for package in krb5_u2_backport.RUNTIME:
+        path = krb5_u2_backport.soname_path(package)
+        entry = (facts.entries or {}).get(path)
+        require(entry is not None and entry.get("type") == "symlink",
+                "krb5_u2_backport_soname_link")
+        links[path] = entry.get("target")
+    proof = krb5_u2_backport.verify_bytes(
+        manifest, facts.captured[prefix + "qualification.json"],
+        facts.captured[prefix + "buildinfo"],
+        facts.captured[prefix + "cve-137717-test.txt"],
+        {name: facts.captured[krb5_u2_backport.package_path(name)]
+         for name in krb5_u2_backport.ALL}, facts.captured["/var/lib/dpkg/status"],
+        {item["path"]: facts.captured[item["path"]] for item in manifest["libraries"]},
+        links,
+    )
+    return {**proof, "archive_sha256": before,
+            "manifest_sha256": hashlib.sha256(raw_manifest).hexdigest(),
+            "layer_diff_ids": facts.layer_digests}
+
+
 def require_official_krb5_policy(policy):
     # Historical v1 backport decisions remain readable by the pure evaluator,
     # but cannot authorize a finding on the new official-u2 product image.
@@ -1439,7 +1479,7 @@ def main(argv=None):
                       if entry.get("disposition") in DISPOSITIONS - {"untriaged"}
                       for condition in entry.get("conditions", [])]
         facts = archive_facts(archive, conditions)
-        official_krb5 = verify_archive_official_krb5(archive)
+        u2_backport = verify_archive_u2_backport(archive)
         require_official_krb5_policy(policy)
         os_report, compiled, positive, sbom = (read_json(path) for path in (
             args.os_report, args.compiled_report, args.positive_report, args.compiled_sbom))
@@ -1456,7 +1496,7 @@ def main(argv=None):
             result["expat_binding"] = verify_expat_binding(
                 archive, metadata["image_id"], metadata["archive_sha256"], sbom
             )
-        result["krb5_official"] = official_krb5
+        result["krb5_u2_backport"] = u2_backport
         try:
             ncurses_facts = archive_facts(
                 archive, [], read_paths=NCURSES_OBSERVATION_PATHS)

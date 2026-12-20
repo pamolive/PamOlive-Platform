@@ -183,9 +183,9 @@ IDENTITY_FIELDS = ("dev", "ino", "mode", "uid", "gid", "nlink", "size", "mtime_n
 
 
 # Finite current-profile policy: never parse arbitrary future .dockerignore rules.
-PROFILE_ID = "pamolive-current-dockerignore-typed-dirs-v2"
-DOCKERIGNORE_SHA = "5ae994f8624c68308c7b6070364db7371c63a719fd1efe818f891624ae387d87"
-DOCKERFILE_SHA = "8a7fc510486cd95951b09bfdb396bd03074b051556df8a4a26fa2c7d6c84e33b"
+PROFILE_ID = "pamolive-current-dockerignore-typed-dirs-v3"
+DOCKERIGNORE_SHA = "a3c1a9035136f7c1e5624e07d2f2ada8c4c0bda112958fa9a2429c8eb74be282"
+DOCKERFILE_SHA = "4e415e4140a62279f19b885445d4b05eacf19cca2d777706ccc411705ee9b480"
 ROOT_FILES = frozenset(
     {
         "Dockerfile",
@@ -220,6 +220,22 @@ ROOT_DIRS = frozenset(
         "third_party",
     }
 )
+QUALIFICATION_FILES = frozenset({
+    "qualification/krb5_trixie_backport/materials.sh",
+    "qualification/krb5_trixie_backport/source.sha256",
+    "qualification/krb5_trixie_backport/test-patch.sha256",
+    "qualification/krb5_trixie_backport/preimages.sha256",
+    "qualification/krb5_trixie_backport/postimages.sha256",
+    "qualification/krb5_trixie_backport/rebase_137717.py",
+    "qualification/krb5_trixie_backport/check.py",
+    "qualification/debian_138_refresh/smoke.c",
+    "qualification/debian_138_refresh/verify_refresh.py",
+})
+QUALIFICATION_DIRS = frozenset({
+    "qualification",
+    "qualification/krb5_trixie_backport",
+    "qualification/debian_138_refresh",
+})
 EXCLUDED_COMPONENTS = (
     ".git",
     ".venv",
@@ -266,6 +282,8 @@ CONTROLS = ("Dockerfile", ".dockerignore")
 def copy_selected(name):
     if name == ".env.example":
         return True
+    if name.startswith("qualification/"):
+        return name in QUALIFICATION_FILES
     path = PurePosixPath(name)
     if name not in ROOT_FILES and path.parts[0] not in ROOT_DIRS:
         return False
@@ -307,7 +325,7 @@ def directory_selection(file_names):
     selected = {
         name
         for name in directories
-        if PurePosixPath(name).parts[0] in ROOT_DIRS
+        if (PurePosixPath(name).parts[0] in ROOT_DIRS or name in QUALIFICATION_DIRS)
         and not any(
             fnmatchcase(part, pattern)
             for part in PurePosixPath(name).parts

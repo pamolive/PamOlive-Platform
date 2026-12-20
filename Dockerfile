@@ -46,18 +46,57 @@ RUN --network=none install -m 0755 /python-xml-build/pyexpat.cpython-312-x86_64-
 RUN --network=none python -I -B -S /opt/expat4/abi_gate.py capture /usr/share/pamolive/expat4/after && python -I -B -S /opt/expat4/abi_gate.py compare /expat-before.json /usr/share/pamolive/expat4/after/ABI.json
 RUN --network=none python -I -B -S /opt/expat4/qualify_linux.py /expat-materials /expat-tests
 
-FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-official
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ca-certificates gpgv debian-archive-keyring && rm -rf /var/lib/apt/lists/*
-COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
-RUN python /tmp/krb5_official.py acquire --proof /usr/share/pamolive/krb5-official --packages /packages
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-backport-base
+COPY --chmod=0444 qualification/krb5_trixie_backport/materials.sh qualification/krb5_trixie_backport/source.sha256 qualification/krb5_trixie_backport/test-patch.sha256 qualification/krb5_trixie_backport/preimages.sha256 qualification/krb5_trixie_backport/postimages.sha256 qualification/krb5_trixie_backport/rebase_137717.py deploy/krb5-test-keyring-seccomp.patch /opt/krb5-inputs/
+RUN test "$(dpkg --print-architecture)" = amd64 \
+ && test -s /usr/share/keyrings/debian-archive-keyring.gpg \
+ && chmod 0755 /opt/krb5-inputs
+
+FROM krb5-backport-base AS krb5-backport-builder
+RUN printf '%s\n' 'deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://security.debian.org/debian-security trixie-security main' > /etc/apt/sources.list.d/pamolive-krb5-source.list \
+ && apt-get -o APT::Update::Error-Mode=any update \
+ && apt-get install -y --no-install-recommends --no-remove build-essential fakeroot quilt keyutils curl ca-certificates \
+ && apt-get build-dep -y --arch-only --no-install-recommends 'krb5=1.21.3-5+deb13u2' \
+ && install -d -m 0755 -o _apt /work
+WORKDIR /work
+RUN sh /opt/krb5-inputs/materials.sh acquire \
+ && chown -R 65534:65534 /work \
+ && rm -rf /var/lib/apt/lists/*
+ENV HOME=/work
+USER 65534:65534
+RUN --network=none sh /opt/krb5-inputs/materials.sh build
+
+FROM krb5-backport-base AS krb5-backport-stock
+RUN sh /opt/krb5-inputs/materials.sh baseline \
+ && install -d -m 0755 -o 65534 -g 65534 /evidence
+COPY --chmod=0444 qualification/krb5_trixie_backport/check.py qualification/debian_138_refresh/smoke.c qualification/debian_138_refresh/verify_refresh.py /opt/krb5-checks/
+COPY --chmod=0444 deploy/krb5-remediation/abi_data.py deploy/krb5-remediation/bounded_io.py deploy/krb5-remediation/common.py deploy/krb5-remediation/legacy_inventory.py deploy/krb5-remediation/source_model.py /opt/krb5-checks/
+RUN chmod 0755 /opt/krb5-checks
+ENV KRB5_CONFIG=/dev/null KRB5_KDC_PROFILE=/dev/null KRB5CCNAME=MEMORY:pamolive30
+USER 65534:65534
+RUN --network=none python -I -B -S /opt/krb5-checks/check.py stock
+
+FROM krb5-backport-stock AS krb5-backport-corrected
+USER root
+RUN --network=none --mount=from=krb5-backport-builder,source=/work,target=/packages,ro \
+    sh /opt/krb5-inputs/materials.sh install
+USER 65534:65534
+RUN --network=none python -I -B -S /opt/krb5-checks/check.py candidate
 
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-runtime
-COPY --from=krb5-official /packages/runtime /tmp/pamolive-krb5-runtime
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends /tmp/pamolive-krb5-runtime/*.deb && rm -r /tmp/pamolive-krb5-runtime && rm -rf /var/lib/apt/lists/*
-COPY --from=krb5-official /usr/share/pamolive/krb5-official /usr/share/pamolive/krb5-official
-COPY --from=krb5-official /packages/runtime/ /usr/share/pamolive/krb5-official/packages/
-COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
-RUN python /tmp/krb5_official.py capture --output /usr/share/pamolive/krb5-official/inventory.json && chmod 0444 /usr/share/pamolive/krb5-official/inventory.json && python /tmp/krb5_official.py verify --output /tmp/krb5-u2-verification.json && chmod 0555 /usr/share/pamolive/krb5-official && rm /tmp/krb5-u2-verification.json /tmp/krb5_official.py /tmp/krb5_inventory.py
+COPY --from=krb5-backport-corrected /evidence/ /usr/share/pamolive/krb5-u2-backport/
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+    /usr/share/pamolive/krb5-u2-backport/libgssapi-krb5-2.deb \
+    /usr/share/pamolive/krb5-u2-backport/libk5crypto3.deb \
+    /usr/share/pamolive/krb5-u2-backport/libkrb5-3.deb \
+    /usr/share/pamolive/krb5-u2-backport/libkrb5support0.deb \
+    && rm -rf /var/lib/apt/lists/*
+COPY deploy/krb5_u2_backport.py deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
+RUN --network=none python /tmp/krb5_u2_backport.py capture --output /usr/share/pamolive/krb5-u2-backport/inventory.json \
+    && chmod 0444 /usr/share/pamolive/krb5-u2-backport/inventory.json \
+    && python /tmp/krb5_u2_backport.py verify --output /tmp/krb5-u2-verification.json \
+    && chmod 0555 /usr/share/pamolive/krb5-u2-backport \
+    && rm /tmp/krb5-u2-verification.json /tmp/krb5_u2_backport.py /tmp/krb5_official.py /tmp/krb5_inventory.py
 
 FROM krb5-runtime AS expat-runtime
 COPY --from=expat-source-builder /expat-packages/runtime/ /tmp/expat-runtime/
@@ -87,11 +126,10 @@ RUN --network=none dpkg --install /tmp/expat-sdk/*.deb && rm -r /tmp/expat-sdk
 FROM expat-sdk AS freerdp-builder
 ARG JANSSON_DEBIAN_VERSION
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential cmake pkg-config curl ca-certificates gnupg patchelf libssl-dev zlib1g-dev libjpeg62-turbo-dev libjansson-dev=${JANSSON_DEBIAN_VERSION} patch libicu-dev liburiparser-dev libcairo2-dev
-COPY --from=krb5-official /packages/runtime /tmp/pamolive-krb5-runtime
-COPY --from=krb5-official /packages/sdk /tmp/pamolive-krb5-sdk
-RUN apt-get install -y --no-install-recommends /tmp/pamolive-krb5-runtime/*.deb /tmp/pamolive-krb5-sdk/*.deb && rm -r /tmp/pamolive-krb5-runtime /tmp/pamolive-krb5-sdk && rm -rf /var/lib/apt/lists/*
-COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
-RUN python /tmp/krb5_official.py sdk-check && rm /tmp/krb5_official.py /tmp/krb5_inventory.py
+COPY --from=krb5-backport-corrected /evidence/*.deb /tmp/pamolive-krb5/
+RUN apt-get install -y --no-install-recommends /tmp/pamolive-krb5/*.deb && rm -r /tmp/pamolive-krb5 && rm -rf /var/lib/apt/lists/*
+COPY deploy/krb5_u2_backport.py deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
+RUN python /tmp/krb5_u2_backport.py sdk-check && rm /tmp/krb5_u2_backport.py /tmp/krb5_official.py /tmp/krb5_inventory.py
 COPY deploy/build-freerdp.sh /build-freerdp.sh
 RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive5' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive5'
 COPY deploy/freerdp-jansson-compat.patch /freerdp-jansson-compat.patch
@@ -154,7 +192,7 @@ COPY tests/ ./tests/
 COPY third_party/ ./third_party/
 RUN --network=none python -I -B deploy/ncurses-remediation/verify-runtime.py
 RUN python deploy/native_inventory.py --capture --output /opt/pamolive-native-manifest.json
-RUN python deploy/krb5_official.py verify --output /tmp/krb5-verification.json && rm /tmp/krb5-verification.json
+RUN python deploy/krb5_u2_backport.py verify --output /tmp/krb5-verification.json && rm /tmp/krb5-verification.json
 RUN python manage.py collectstatic --noinput
 USER root
 EXPOSE 8000

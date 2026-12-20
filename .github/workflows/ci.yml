@@ -23,7 +23,7 @@ jobs:
           python -m pip install -r requirements-security.lock
           python -m pip check
       - name: Verify native inventory and SBOM qualification tools
-        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_qualified_artifact tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_deb_payload tests.test_expat_product tests.test_expat_oci_second_pass tests.test_expat_archive_target_reader tests.test_expat_external_tar_crosscheck tests.test_expat_product_bytes_compare tests.test_expat_three_run_evidence tests.test_expat_engine_snapshot tests.test_expat_product_receipts tests.test_expat_141596_receipt tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition tests.test_application_sbom tests.test_release_gate
+        run: python -m unittest tests.test_native_inventory tests.test_native_sbom tests.test_native_dns tests.test_image_scan_policy tests.test_qualified_artifact tests.test_database_driver tests.test_ldap_fixture_permissions tests.test_krb5_inventory tests.test_krb5_acquisition tests.test_krb5_sbom tests.test_krb5_official tests.test_krb5_u2_backport tests.test_scan_scratch tests.test_build_recipe tests.test_build_context tests.test_sealed_build_context tests.test_runtime_environment tests.test_secret_baseline_metadata tests.test_python_materials tests.test_python_materials_resilience tests.test_ensurepip_bundle tests.test_expat_deb_payload tests.test_expat_product tests.test_expat_oci_second_pass tests.test_expat_archive_target_reader tests.test_expat_external_tar_crosscheck tests.test_expat_product_bytes_compare tests.test_expat_three_run_evidence tests.test_expat_engine_snapshot tests.test_expat_product_receipts tests.test_expat_141596_receipt tests.test_jansson_image_absence tests.test_jansson_input_binding tests.test_jansson_sbom tests.test_jansson_ci_evidence tests.test_jansson_oracle_identity tests.test_native_migration_composition tests.test_application_sbom tests.test_release_gate
       - name: Refuse mixed or altered GitHub Expat/product artifacts
         run: python -m unittest tests.test_expat_github_artifacts && python deploy/expat-remediation/test_causal_probe.py
       - name: Check bounded CVE-2026-141596 oracle source contract
@@ -366,12 +366,12 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --entrypoint python "$image_ref" -c 'from pathlib import Path; import sys; sys.stdout.buffer.write(Path("/opt/pamolive-native-manifest.json").read_bytes())' > "$proof/native-manifest.json"
           docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -m deploy.native_inventory --output /proof/native-report.json --gcc-provider-output /proof/gcc-provider.json
           docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -m deploy.check_database_driver --output /proof/database-driver.json
-          docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -m deploy.krb5_official verify --output /proof/krb5-report.json
+          docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" -m deploy.krb5_u2_backport verify --output /proof/krb5-report.json
           docker run --rm -i --user "$(id -u):$(id -g)" --network none --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:size=32m,mode=1777 --mount "type=bind,src=$proof,dst=/proof" --entrypoint python "$image_ref" - <<'PY'
           import os
           import json
           from pathlib import Path
-          from deploy import krb5_official as gate
+          from deploy import krb5_u2_backport as gate
 
           os.umask(0o077)
           manifest = gate.inventory()
@@ -382,18 +382,18 @@ jobs:
           target.mkdir(mode=0o700)
           with Path("/proof/krb5-manifest.json").open("xb") as output:
               output.write(raw)
-          names = {"inventory.json", "provenance.json", "InRelease", "Release",
-                   "Packages.xz", "gpgv.status", "debian-archive-keyring.gpg"}
+          names = {"inventory.json", "qualification.json", "buildinfo",
+                   "cve-137717-test.txt", "skipped-tests.txt"}
           for name in sorted(names):
-              data = gate.legacy.read_file(root, gate.PREFIX + "/" + name, 16 * 1024**2)
+              data = gate.legacy.read_file(root, gate.PREFIX + "/" + name, 2 * 1024**2)
               with (target / name).open("xb") as output:
                   output.write(data)
+          for name in gate.ALL:
+              data = gate.legacy.read_file(root, gate.package_path(name), 2 * 1024**2)
+              with (target / (name + ".deb")).open("xb") as output:
+                  output.write(data)
           PY
-          gpgv --status-fd 1 --keyring "$proof/krb5-evidence/debian-archive-keyring.gpg" --output "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/InRelease" > "$proof/krb5-evidence/reverified-status"
-          python -c 'from pathlib import Path; import sys; from deploy.krb5_official import signature_status; signature_status(Path(sys.argv[1]).read_bytes())' "$proof/krb5-evidence/reverified-status"
-          cmp --silent "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/Release"
-          rm "$proof/krb5-evidence/reverified-Release" "$proof/krb5-evidence/reverified-status"
-          python -m deploy.krb5_official_sbom --manifest "$proof/krb5-manifest.json" --report "$proof/krb5-report.json" --image-digest-kind image_config --image-digest "$config_id" --output "$proof/krb5-official.cdx.json"
+          python -m deploy.krb5_u2_backport_sbom --manifest "$proof/krb5-manifest.json" --report "$proof/krb5-report.json" --image-digest-kind image_config --image-digest "$config_id" --output "$proof/krb5-u2-backport.cdx.json"
           application_audit_status=0
           python -m pip_audit --strict --no-deps --disable-pip -r requirements.lock -f cyclonedx-json -o "$proof/application.cdx.json" || application_audit_status=$?
           case "$application_audit_status" in

@@ -1,0 +1,75 @@
+name: Kerberos u2 product-stage qualification
+
+on:
+  push:
+    branches: [agent/krb5-u2-product-20261220]
+
+permissions:
+  contents: read
+
+jobs:
+  product-stage:
+    if: github.repository == 'pamolive/PamOlive-Platform'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Build the product Kerberos runtime from pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          docker build --platform linux/amd64 --no-cache --progress plain \
+            --target krb5-runtime -t pamolive-krb5-u2-product-stage:ci .
+      - name: Recheck active package, ELF and receipt bytes without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          evidence="$RUNNER_TEMP/krb5-u2-product-stage"
+          mkdir -m 700 "$evidence"
+          docker image inspect pamolive-krb5-u2-product-stage:ci \
+            --format '{{.Id}}' > "$evidence/image-config-id.txt"
+          docker run --rm --pull never --network none --user 65534:65534 \
+            --cap-drop ALL --security-opt no-new-privileges --read-only \
+            --entrypoint python pamolive-krb5-u2-product-stage:ci - \
+            > "$evidence/runtime.json" <<'PY'
+          import hashlib
+          import json
+          import subprocess
+          from pathlib import Path
+
+          prefix = Path('/usr/share/pamolive/krb5-u2-backport')
+          manifest = json.loads((prefix / 'inventory.json').read_bytes())
+          qualification = json.loads((prefix / 'qualification.json').read_bytes())
+          assert manifest['version'] == qualification['candidate'] == '1.21.3-5+deb13u2+pamolive2'
+          assert qualification['kdc_regression_verified'] is True
+          assert qualification['abi']['all_old_exports_preserved'] is True
+          assert qualification['abi']['product_admission'] is False
+          for name, expected in qualification['archives'].items():
+              raw = (prefix / (name + '.deb')).read_bytes()
+              assert hashlib.sha256(raw).hexdigest() == expected
+          for row in manifest['libraries']:
+              active = Path(row['path']).read_bytes()
+              assert hashlib.sha256(active).hexdigest() == row['sha256']
+              version = subprocess.check_output(
+                  ['dpkg-query', '-W', '-f=${Version}', row['package']], timeout=10).decode()
+              assert version == manifest['version']
+          assert (prefix / 'cve-137717-test.txt').read_bytes() == (
+              b'*** Success: CVE-2026-137717 regression test\n')
+          print(json.dumps({'schema': 'pamolive.krb5-u2-product-stage.v1',
+                            'verified': True, 'version': manifest['version'],
+                            'packages': len(qualification['archives']),
+                            'libraries': len(manifest['libraries']),
+                            'qualification_sha256': manifest['qualification_sha256'],
+                            'product_admission': False}, sort_keys=True))
+          PY
+          test "$(wc -l < "$evidence/runtime.json")" -eq 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: krb5-u2-product-stage-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/krb5-u2-product-stage/
+          retention-days: 7
+          if-no-files-found: error
