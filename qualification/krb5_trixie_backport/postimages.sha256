@@ -1,0 +1,7 @@
+f6054ecc7ac26fbc81301483c42410bf9adf6cc6129f70151fc779972cd21000  src/lib/krb5/krb/rd_cred.c
+b72eb08d3cb80686ac77a46f9bebe48077a830de71e7f13a0372a34ef8d3e04f  src/kdc/kdc_preauth.c
+ce2b04b4f9b513d53fcd833660b186e40cad17c30048be020ff766162770ad2a  src/tests/Makefile.in
+2e36115774034e7cce379a6645232dec401cdafa3090dea2231cc3da2e73ac0a  src/tests/t_cve-2026-137717.py
+582220e95e55fed75d276a05d37daba19224e7eda005beedbcbc1745f01aa133  src/lib/krb5/os/localauth.c
+b48354f1e224000c0fbe1fe54bbb8fe2b47c47468c76f2b7e90f7d642af927e2  src/lib/krb5/os/localauth_rule.c
+7ebb2e39aef5e63a349ebff6b46d54baa5ae3cc515d6fbb151ab7ca4f4492dc0  src/lib/krb5/krb/walk_rtree.c
