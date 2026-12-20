@@ -13,7 +13,7 @@
  extern char * optarg;
 --- a/src/include/k5-int.h
 +++ b/src/include/k5-int.h
-@@ -601,6 +601,12 @@
+@@ -615,6 +615,12 @@
  #ifdef HAVE_SYS_PARAM_H
  #include <sys/param.h>                  /* MAXPATHLEN */
  #endif

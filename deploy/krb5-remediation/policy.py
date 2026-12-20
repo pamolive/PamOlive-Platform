@@ -10,7 +10,7 @@ from source_model import PRIMARY, PURPOSE, need, sha
 
 HERE = Path(__file__).resolve().parent
 
-PATCH_PLAN_SHA256 = "50822ea8fc6410a15b414b517a499bf74a138eae1c8bdf534338bbebf7d580b6"
+PATCH_PLAN_SHA256 = "c9e75f4583b25375b1a998d29741597454ad2db165ea0fdfa642b9d952a6d126"
 
 # Historical Debian source metadata for the reviewed packaging delta. This
 # snapshot proves provenance; it does not assert that the packaging is current.

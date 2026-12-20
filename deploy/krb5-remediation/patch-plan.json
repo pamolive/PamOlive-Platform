@@ -22,7 +22,7 @@
         "src/plugins/kdb/db2/libdb2/include/db-int.h": "0daa9ab940812dd4fc8060097d716daa23fe33dabecabe62109192d20ef66ca3"
       },
       "rebased": "01.patch",
-      "rebased_sha256": "2fb5d866d4e268a40ade3aeabadca5e68ac46494c80f27f0b17658c48fe9467c"
+      "rebased_sha256": "fd6312daa6012fe3d7491c59b8b495adf9d6d2db3648bae940c4f8500f230eee"
     },
     {
       "name": "debian-local/0002-debian-Handle-multi-arch-paths-in-krb5-config.patch",
