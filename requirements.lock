@@ -1,4 +1,4 @@
-Django==5.2.19
+Django==5.2.20
 dj-database-url==3.1.2
 gunicorn==23.0.0
 psycopg==3.2.10
