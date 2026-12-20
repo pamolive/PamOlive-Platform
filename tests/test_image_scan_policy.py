@@ -619,6 +619,35 @@ class ImageScanPolicyTests(TestCase):
         self.assertEqual({item["finding"]["vulnerability_id"] for item in result["blockers"]},
                          {"CVE-2026-82560", "CVE-2026-9538"})
 
+    def test_module_load_critical_observation_never_grants_exception(self):
+        path = "/usr/share/perl5/Module/Load.pm"
+        direct = [[("usr/share/perl5/Module/Load.pm", "file", b"synthetic")]]
+        alias = [[("opt/modules/Load.pm", "file", b"synthetic"),
+                  ("usr/share/perl5/Module", "symlink", "/opt/modules")]]
+        unresolved = [[("usr/share/perl5/Module", "symlink", "/opt/missing")]]
+        for layers, expected in ((direct, "present"), (alias, "present"),
+                                 ([[]], "absent"), (unresolved, "indeterminate")):
+            with self.subTest(expected=expected, layers=layers):
+                facts = gate.archive_facts(self.layered_module_archive(layers), [])
+                diagnostic = gate.targeted_module_final_observations(
+                    facts, roots=["/usr/share/perl5"])
+                checks = {item["path"]: item["status"] for item in diagnostic["checks"]}
+                self.assertEqual(checks[path], expected)
+                self.assertFalse(diagnostic["runtime_absence_proven"])
+                self.assertFalse(diagnostic["authorizes_exception"])
+                literal = gate.targeted_module_path_observations(facts)
+                self.assertIn("/Module/Load.pm", {
+                    item["suffix"] for item in literal["checks"]})
+                self.os["matches"] = [self.match(
+                    cve=cve, severity="Critical", name="perl-base",
+                    version="5.40.1-6+deb13u1", source="perl")
+                    for cve in ("CVE-2026-151128", "CVE-2026-151129")]
+                result = self.evaluate(facts)
+                self.assertFalse(result["passed"])
+                self.assertEqual({item.get("id") for item in result["blockers"]
+                                  if item["code"] == "critical"},
+                                 {"CVE-2026-151128", "CVE-2026-151129"})
+
     def test_final_module_observation_bounds_links_and_preserves_hardlink_inode(self):
         path = "/usr/share/perl5/Pod/Text.pm"
         chain = [(f"opt/link-{index}", "symlink", f"/opt/link-{index + 1}")
