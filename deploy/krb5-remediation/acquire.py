@@ -15,10 +15,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common import command, read, record, write_new
 from legacy_auth import BAD, cleartext_envelope, valid_status
-from policy import HERE, MATERIALS, copy_materials
+from policy import DEBIAN_SNAPSHOT, HERE, MATERIALS, copy_materials
 from source_model import need, sha
 
-BASE = "https://deb.debian.org/debian/dists/unstable/"
+BASE = (
+    "https://snapshot.debian.org/archive/debian/"
+    + DEBIAN_SNAPSHOT["timestamp"]
+    + "/dists/unstable/"
+)
 KEYRING = Path("/usr/share/keyrings/debian-archive-keyring.pgp")
 
 
@@ -58,7 +62,7 @@ def checksums(text):
     return out
 
 
-def release_fields(raw, now):
+def release_fields(raw, snapshot_at):
     value = fields(raw.decode("utf-8", "strict"))
     need(
         value.get("Origin") == "Debian"
@@ -72,16 +76,31 @@ def release_fields(raw, now):
         need(parsed.tzinfo is not None, "archive_date_timezone")
         dates.append(parsed.timestamp())
     need(
-        dates[0] <= now + 300
-        and 0 <= now - dates[0] <= 7 * 86400
-        and now < dates[1] <= dates[0] + 14 * 86400,
-        "archive_freshness",
+        dates[0] <= snapshot_at + 300
+        and 0 <= snapshot_at - dates[0] <= 7 * 86400
+        and snapshot_at < dates[1] <= dates[0] + 14 * 86400,
+        "archive_snapshot_window",
     )
     rows = checksums(value.get("SHA256", ""))
     need("main/source/Sources.xz" in rows, "archive_source_index")
     size, digest = rows["main/source/Sources.xz"]
     need(0 < size <= 32 * 1024**2, "archive_index_cap")
     return size, digest
+
+
+def snapshot_release(raw):
+    need(
+        (len(raw), sha(raw))
+        == (DEBIAN_SNAPSHOT["InRelease_bytes"], DEBIAN_SNAPSHOT["InRelease_sha256"]),
+        "archive_snapshot_release_pin",
+    )
+
+
+def snapshot_index(expected):
+    need(
+        expected == (DEBIAN_SNAPSHOT["Sources_bytes"], DEBIAN_SNAPSHOT["Sources_sha256"]),
+        "archive_snapshot_index_pin",
+    )
 
 
 def archive_status(raw):
@@ -120,6 +139,7 @@ def verify_release(folder, work):
     folder, work = Path(folder), Path(work)
     key = read(KEYRING, 8 * 1024**2)
     raw = read(folder / "InRelease", 2 * 1024**2)
+    snapshot_release(raw)
     cleartext_envelope(raw)
     # GPG sees these captured buffers, not a reopened mutable acquisition path.
     captured_key = work / "archive-keyring.gpg"
@@ -144,14 +164,16 @@ def verify_release(folder, work):
     signatures = archive_status(status)
     need(read(KEYRING, 8 * 1024**2) == key, "archive_keyring_changed")
     release = read(work / "Release", 2 * 1024**2)
-    index = release_fields(release, time.time())
+    index = release_fields(release, DEBIAN_SNAPSHOT["epoch"])
+    snapshot_index(index)
     return index, {
         "keyring_sha256": sha(key),
         "InRelease_sha256": sha(raw),
         "Release_sha256": sha(release),
         "signatures": signatures,
-        "freshness_checked_at": int(time.time()),
-        "authority": "builder Debian archive keyring; not uploader/WOT",
+        "snapshot_valid_at": DEBIAN_SNAPSHOT["timestamp"],
+        "current_freshness_asserted": False,
+        "authority": "builder Debian archive keyring, historical signed snapshot; not uploader/WOT",
     }
 
 
@@ -192,6 +214,11 @@ def download(url, target, cap, log):
             "/usr/bin/curl",
             "--proto",
             "=https",
+            "--proto-redir",
+            "=https",
+            "--location",
+            "--max-redirs",
+            "5",
             "--tlsv1.2",
             "--fail",
             "--silent",

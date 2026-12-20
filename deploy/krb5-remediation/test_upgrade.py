@@ -179,22 +179,39 @@ class UpgradeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "json_duplicate"):
             model.json_value(b'{"admitted":false,"admitted":true}')
 
-    def test_release_freshness_source_identity_and_pinned_index(self):
+    def test_release_snapshot_window_source_identity_and_pinned_index(self):
         text = (
             "Origin: Debian\nCodename: sid\nAcquire-By-Hash: yes\n"
             "Date: Mon, 16 Nov 2026 10:00:00 +0000\n"
             "Valid-Until: Mon, 23 Nov 2026 10:00:00 +0000\n"
             "SHA256:\n " + "1" * 64 + " 10 main/source/Sources.xz\n"
         ).encode()
-        now = 1794826800  # 2026-11-16 11:00Z
-        self.assertEqual(acquire.release_fields(text, now), (10, "1" * 64))
+        snapshot_at = 1794826800  # 2026-11-16 11:00Z
+        self.assertEqual(acquire.release_fields(text, snapshot_at), (10, "1" * 64))
         for bad in (
             text.replace(b"Codename: sid", b"Codename: trixie"),
             text.replace(b"23 Nov", b"15 Nov"),
             text.replace(b"16 Nov", b"19 Nov"),
         ):
             with self.assertRaises(ValueError):
-                acquire.release_fields(bad, now)
+                acquire.release_fields(bad, snapshot_at)
+
+    def test_historical_snapshot_pins_refuse_mutated_release_or_index(self):
+        raw = b"synthetic signed InRelease"
+        pinned = dict(
+            acquire.DEBIAN_SNAPSHOT,
+            InRelease_bytes=len(raw),
+            InRelease_sha256=model.sha(raw),
+            Sources_bytes=10,
+            Sources_sha256="1" * 64,
+        )
+        with patch.object(acquire, "DEBIAN_SNAPSHOT", pinned):
+            acquire.snapshot_release(raw)
+            acquire.snapshot_index((10, "1" * 64))
+            with self.assertRaisesRegex(ValueError, "archive_snapshot_release_pin"):
+                acquire.snapshot_release(raw + b"x")
+            with self.assertRaisesRegex(ValueError, "archive_snapshot_index_pin"):
+                acquire.snapshot_index((10, "2" * 64))
 
     def test_source_record_matches_two_exact_payload_tuples_only(self):
         rows = "".join(

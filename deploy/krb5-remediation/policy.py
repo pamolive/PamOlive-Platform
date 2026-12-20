@@ -12,6 +12,17 @@ HERE = Path(__file__).resolve().parent
 
 PATCH_PLAN_SHA256 = "50822ea8fc6410a15b414b517a499bf74a138eae1c8bdf534338bbebf7d580b6"
 
+# Historical Debian source metadata for the reviewed packaging delta. This
+# snapshot proves provenance; it does not assert that the packaging is current.
+DEBIAN_SNAPSHOT = {
+    "timestamp": "20261116T000000Z",
+    "epoch": 1794787200,
+    "InRelease_bytes": 192842,
+    "InRelease_sha256": "cba2da35a55d7257ffe32fa9359b7fb4d79cf3f3619257cf3b3656d2f8a00de4",
+    "Sources_bytes": 12205596,
+    "Sources_sha256": "06c1fc4fe1e954bff5ccdcbcc3fb6612be8985e03f82bf7c9788bf2e75b36cad",
+}
+
 MATERIALS = {
     "krb5-1.22.5.tar.gz": (
         8770773,
@@ -39,7 +50,8 @@ ROOT_PURPOSE = {
     "key_sha256": MATERIALS["MIT-C449-keyserver-untrusted.asc"][1],
     "tar_sha256": MATERIALS["krb5-1.22.5.tar.gz"][1],
     "asc_sha256": MATERIALS["krb5-1.22.5.tar.gz.asc"][1],
-    "Debian_chain": "trusted-builder-debian-archive-keyring-signed-unstable-Sources",
+    "Debian_chain": "trusted-builder-debian-archive-keyring-signed-unstable-Sources-snapshot",
+    "Debian_snapshot": DEBIAN_SNAPSHOT,
     "packaging_adaptation_sha256": PATCH_PLAN_SHA256,
     "product_admission": False,
     "operational_GO": False,
