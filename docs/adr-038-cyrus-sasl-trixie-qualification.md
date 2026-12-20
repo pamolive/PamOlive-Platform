@@ -59,6 +59,18 @@ compilation de `_ldap`, et le runtime reçoit uniquement `libsasl2-2` et
 `libsasl2-modules-db` après les installations APT. Les trois paquets sont
 vérifiés par SHA-256 avant installation ; le module DIGEST-MD5 reste absent.
 
+Le miroir Forky courant du 20 décembre 2026 contient `-13`, pas la source
+épinglée `-12`. L'acquisition du port utilise donc l'instantané Debian du
+23 novembre 2026, où l'index source signé répertorie `-12`. APT vérifie la
+signature et les hash de l'index, puis la recette vérifie séparément les
+SHA-256 des trois fichiers source. `Check-Valid-Until` est désactivé pour ce
+seul index archivé ; ce choix ne prétend pas établir sa fraîcheur actuelle.
+L'index `Sources.xz` archivé (11 493 012 octets) correspond à l'entrée
+SHA-256 `efff50a3d51dd34ac4a30a33d6c11a40ca941a2f051176ce89e40b06c4069185`
+du `InRelease` daté du 22 novembre 2026 ; APT doit encore vérifier sa
+signature Debian dans la construction isolée.
+Le scan et les avis courants restent évalués sur l'image finale.
+
 La CI doit reprendre, sur la nouvelle archive exacte, l'inventaire des deux
 ELF et de leurs propriétaires, la liaison `_ldap`/Psycopg C, un simple bind
 LDAP avec StartTLS et un échange PostgreSQL TLS/SCRAM sur pairs synthétiques.
