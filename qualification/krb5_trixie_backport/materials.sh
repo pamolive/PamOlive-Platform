@@ -34,7 +34,14 @@ case "${1-}" in
     test "$(dpkg-parsechangelog -SVersion)" = "$baseline"
     dpkg-checkbuilddeps -B
     test ! -e src/tests/t_cve-2026-137717.py
-    sha256sum --check --strict "$inputs/preimages.sha256"
+    if ! sha256sum --check --strict "$inputs/preimages.sha256"; then
+      # Public upstream Makefile only. Keep the identity refusal and capture
+      # its exact bytes to reconcile Linux dpkg-source with local source tools.
+      printf '%s\n' 'BEGIN_MAKEFILE_BASE64'
+      base64 -w0 src/tests/Makefile.in
+      printf '\n%s\n' 'END_MAKEFILE_BASE64'
+      exit 1
+    fi
     python3 -I -B -S "$inputs/rebase_137717.py" /work/mit-cfe13f2.patch /work/mit-cfe13f2-rebased.patch
     for name in mit-62196e2.patch mit-cfe13f2-rebased.patch mit-944dcae.patch mit-589c93e.patch mit-eddd55a.patch; do
       install -m 0444 "/work/$name" "debian/patches/pamolive-$name"
