@@ -1428,15 +1428,15 @@
     },
     "qualification/pam_trust_verifier/acquire_materials.py": {
       "bytes": 6373,
-      "sha256": "190666075113c2ffa50946e326a3ec80037af89cf9974ce94ceb05c63844964e"
+      "sha256": "d245e0dbf34e4a8dbe5c73e6c18d2a6ecbdd6f08b728f54fdf94609e44a3c90d"
     },
     "qualification/pam_trust_verifier/acquisition-plan.json": {
       "bytes": 1631,
-      "sha256": "a0108569a4480e8e966c3e081cfbe3c92c865fe818c3273a45de2375897654ba"
+      "sha256": "da32a12612dd2af5a18aeb786481a5b40c0b6506e46cf2f2d7195e0c159c8c8d"
     },
     "qualification/pam_trust_verifier/adapter-plan.json": {
       "bytes": 4415,
-      "sha256": "16c16a0a1e8f14cb07192efc4da5a8e0fc9a8ec1b5a7cfe174057f234e8ed98b"
+      "sha256": "aceaf23ab8d112580a9e47dedd281c388958c0078e335fe8278238db3a161b13"
     },
     "qualification/pam_trust_verifier/bounded_io.py": {
       "bytes": 6794,
@@ -1448,11 +1448,11 @@
     },
     "qualification/pam_trust_verifier/materials-plan.json": {
       "bytes": 7787,
-      "sha256": "9984894027d99aa19b51625f1f73ee106272635120d832d7d1fede94243b9d74"
+      "sha256": "3b842f541a88d5a4aca045b20528ef6411e92b4afc7f1398c7a31be78ed9bce4"
     },
     "qualification/pam_trust_verifier/qualify_installed.py": {
       "bytes": 37164,
-      "sha256": "649ac99037fc41fa24b80fe93bd6833dd968dbdbaf879f51127d25972b5f4878"
+      "sha256": "cd0163c4f0295d7dda9b5c8ece031d231aa1733e1c4591e7adcabf17580f000e"
     },
     "qualification/pam_trust_verifier/requirements-bootstrap.lock": {
       "bytes": 244,
@@ -1485,8 +1485,8 @@
   },
   "fixture_notice_status": "Accepted by Root in ADR-023; project AGPL and original notices retained.",
   "inherited_existing_checkout_files": {
-    "deploy/python-materials.linux-amd64.json": "c3c219a7233a8fe3ef93eea81363fe9d846cfde538bb9c1fe3af967bb8b02ed0",
-    "deploy/python_materials.py": "0956e68ea06451fab2c3f5ce9f5aedf603b0fa5724f18366c937a48e5ebce8b2"
+    "deploy/python-materials.linux-amd64.json": "7f9c1b2ff30fdff215ae19c3fc2a2370fedff18425c0989da86af469cde0ac05",
+    "deploy/python_materials.py": "0372cc187d72a4b8ce53c3d493bef7db564c2963502e678754bbbb18f61d9252"
   },
   "preserves_existing_P0_P2_components_and_Docker_guards": true,
   "prototype_freezes_logs_caches_runners_excluded": true,

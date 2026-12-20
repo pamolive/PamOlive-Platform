@@ -10,7 +10,7 @@
   "origin_manifest": {
     "path": "deploy/python-materials.linux-amd64.json",
     "bytes": 19030,
-    "sha256": "c3c219a7233a8fe3ef93eea81363fe9d846cfde538bb9c1fe3af967bb8b02ed0"
+    "sha256": "7f9c1b2ff30fdff215ae19c3fc2a2370fedff18425c0989da86af469cde0ac05"
   },
   "runtime_public_names": [
     "cbor2",

@@ -2,7 +2,7 @@
   "schema": "pamolive.public-verifier-installed-materials-preparation/1",
   "state": "PREPARED_DATA_ONLY_NO_ACQUISITION_OR_EXECUTION",
   "source_head": "6b3d6adee5dc69c18203483fc618c4185afaf2be",
-  "manifest_sha256": "c3c219a7233a8fe3ef93eea81363fe9d846cfde538bb9c1fe3af967bb8b02ed0",
+  "manifest_sha256": "7f9c1b2ff30fdff215ae19c3fc2a2370fedff18425c0989da86af469cde0ac05",
   "runtime_names": [
     "cbor2",
     "cffi",
