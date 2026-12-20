@@ -75,7 +75,10 @@ case "${1-}" in
       exit 1
     fi
     sha256sum --check --strict "$inputs/postimages.sha256"
-    grep -Fx '*** Success: CVE-2026-137717 regression test' /work/debian-build.log \
+    (cd /work/tree/build/tests && PYTHONPATH=/work/tree/src/util VALGRIND= \
+      timeout 120 /usr/bin/python3 /work/tree/src/tests/t_cve-2026-137717.py -v \
+      > /work/cve-137717-test.log 2>&1)
+    grep -Fx '*** Success: CVE-2026-137717 regression test' /work/cve-137717-test.log \
       > /work/cve-137717-test.txt
     test "$(wc -l < /work/cve-137717-test.txt)" -eq 1
     grep -F '*** Skipping:' /work/debian-build.log > /work/skipped-tests.txt || test "$?" -eq 1
