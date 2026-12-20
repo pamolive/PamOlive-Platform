@@ -64,6 +64,24 @@ WORKDIR /opt/cairo-build/tree
 ENV HOME=/opt/cairo-build LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=parallel=2
 RUN --network=none sh /opt/cairo-inputs/materials.sh build
 
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS sasl-trixie-source
+RUN test "$(dpkg --print-architecture)" = amd64 \
+    && test -s /usr/share/keyrings/debian-archive-keyring.gpg
+COPY deploy/sasl-rebuild/forky.sources deploy/sasl-rebuild/source-apt.conf deploy/sasl-rebuild/source.sha256 deploy/sasl-rebuild/materials.sh /opt/sasl-inputs/
+WORKDIR /opt/sasl-source
+RUN sh /opt/sasl-inputs/materials.sh acquire
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS sasl-trixie-package
+COPY --chmod=0444 deploy/sasl-rebuild/materials.sh deploy/sasl-rebuild/source.sha256 /opt/sasl-inputs/
+RUN sh /opt/sasl-inputs/materials.sh toolchain
+WORKDIR /opt/sasl-build
+COPY --from=sasl-trixie-source /opt/sasl-source/ ./
+RUN --network=none sh /opt/sasl-inputs/materials.sh prepare
+USER 65534:65534
+WORKDIR /opt/sasl-build/tree
+ENV HOME=/opt/sasl-build LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=parallel=2
+RUN --network=none sh /opt/sasl-inputs/materials.sh build
+
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-backport-base
 COPY --chmod=0444 qualification/krb5_trixie_backport/materials.sh qualification/krb5_trixie_backport/source.sha256 qualification/krb5_trixie_backport/test-patch.sha256 qualification/krb5_trixie_backport/preimages.sha256 qualification/krb5_trixie_backport/postimages.sha256 qualification/krb5_trixie_backport/rebase_137717.py deploy/krb5-test-keyring-seccomp.patch /opt/krb5-inputs/
 RUN test "$(dpkg --print-architecture)" = amd64 \
@@ -183,6 +201,9 @@ RUN sh /build-guacd.sh
 FROM expat-sdk AS directory-builder
 ARG LIBPQ_DEBIAN_VERSION
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential libldap2-dev libsasl2-dev libpq-dev=${LIBPQ_DEBIAN_VERSION} libpq5=${LIBPQ_DEBIAN_VERSION} && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0444 deploy/sasl-rebuild/materials.sh deploy/sasl-rebuild/package.sha256 /opt/sasl-inputs/
+RUN --network=none --mount=from=sasl-trixie-package,source=/opt/sasl-build,target=/packages,ro \
+    sh /opt/sasl-inputs/materials.sh install-sdk /packages
 RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive5' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive5'
 COPY requirements-bootstrap.lock requirements-python-runtime-linux.lock requirements-python-build-tools-linux.lock requirements-python-native-sources-linux.lock requirements-python-native-test-linux.lock /tmp/
 COPY deploy/python_materials.py deploy/python-materials.linux-amd64.json /tmp/
@@ -238,6 +259,8 @@ COPY platform_modules/ ./platform_modules/
 COPY templates/ ./templates/
 COPY tests/ ./tests/
 COPY third_party/ ./third_party/
+RUN --network=none --mount=from=sasl-trixie-package,source=/opt/sasl-build,target=/packages,ro \
+    sh deploy/sasl-rebuild/materials.sh install-runtime /packages
 RUN --network=none python -I -B deploy/ncurses-remediation/verify-runtime.py
 RUN python deploy/native_inventory.py --capture --output /opt/pamolive-native-manifest.json
 RUN python deploy/krb5_u2_backport.py verify --output /tmp/krb5-verification.json && rm /tmp/krb5-verification.json
