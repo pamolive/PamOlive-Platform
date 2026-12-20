@@ -5,8 +5,9 @@ import json
 import unittest
 from unittest.mock import patch
 
-from deploy import krb5_u2_backport as gate
 from deploy import krb5_inventory as legacy
+from deploy import krb5_u2_backport as gate
+from deploy import krb5_u2_backport_sbom as sbom
 
 
 class U2BackportTests(unittest.TestCase):
@@ -102,6 +103,19 @@ class U2BackportTests(unittest.TestCase):
         links[next(iter(links))] = "attacker.so"
         with self.assertRaisesRegex(gate.BackportError, "soname_link_changed"):
             self.verify(link_targets=links)
+
+    def test_sbom_identifies_local_backport_and_exact_image(self):
+        report = {"schema": gate.REPORT_SCHEMA, "verified": True,
+                  "inventory": self.manifest, "qualification_verified": True,
+                  "product_admission": False}
+        result = sbom.export(self.manifest, report, image_digest="sha256:" + "a" * 64,
+                             image_digest_kind="image_config",
+                             input_hashes={"manifest": "b" * 64, "report": "c" * 64})
+        source = result["components"][0]
+        self.assertEqual(source["publisher"], "PamOlive local build")
+        self.assertEqual(len(source["pedigree"]["patches"]), 5)
+        self.assertEqual(result["metadata"]["component"]["bom-ref"],
+                         sbom.PREFIX + "image_config:sha256:" + "a" * 64)
 
 
 if __name__ == "__main__":

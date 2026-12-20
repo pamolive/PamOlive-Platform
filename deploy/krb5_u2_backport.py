@@ -180,7 +180,8 @@ def inventory(root=Path("/")):
         abi = legacy.elf_abi(active)
         need(active == expected and (abi["exported_symbols"], abi["abi_sha256"]) == ABI[name],
              "active_elf_changed")
-        link = legacy.local(root, soname_path(name))
+        directory = legacy.local(root, "/usr/lib/x86_64-linux-gnu")
+        link = directory / soname
         need(link.is_symlink() and link.readlink().as_posix() == filename,
              "soname_link_changed")
         libraries.append({"package": name, "version": VERSION, "path": path,

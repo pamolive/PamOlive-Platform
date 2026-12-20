@@ -51,6 +51,7 @@ REPLAY_FILES = (
     "deploy/expat_deb_payload.py",
     "deploy/krb5_inventory.py",
     "deploy/krb5_official.py",
+    "deploy/krb5_u2_backport.py",
     "deploy/qualify_image_scan.py",
     "deploy/qualified_image.py",
 )

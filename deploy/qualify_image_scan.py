@@ -21,7 +21,13 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 try:
-    from deploy import build_recipe, krb5_inventory, krb5_official, krb5_u2_backport, qualified_image
+    from deploy import (
+        build_recipe,
+        krb5_inventory,
+        krb5_official,
+        krb5_u2_backport,
+        qualified_image,
+    )
 except ModuleNotFoundError:
     import build_recipe
     import krb5_inventory
