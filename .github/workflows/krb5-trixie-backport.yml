@@ -37,6 +37,7 @@ jobs:
           cmp <(find "$evidence" -mindepth 1 -printf '%f\n' | LC_ALL=C sort) - <<'EXPECTED'
           buildinfo
           candidate.json
+          cve-137717-test.txt
           krb5-multidev.deb
           libgssapi-krb5-2.deb
           libgssrpc4t64.deb

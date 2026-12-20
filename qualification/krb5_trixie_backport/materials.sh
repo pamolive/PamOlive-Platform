@@ -75,6 +75,9 @@ case "${1-}" in
       exit 1
     fi
     sha256sum --check --strict "$inputs/postimages.sha256"
+    grep -Fx '*** Success: CVE-2026-137717 regression test' /work/debian-build.log \
+      > /work/cve-137717-test.txt
+    test "$(wc -l < /work/cve-137717-test.txt)" -eq 1
     grep -F '*** Skipping:' /work/debian-build.log > /work/skipped-tests.txt || test "$?" -eq 1
     cat /work/skipped-tests.txt
     ;;
@@ -98,6 +101,7 @@ case "${1-}" in
     dpkg --install "$@"
     test -z "$(dpkg --audit)"
     install -m 0444 "/packages/krb5_${candidate}_amd64.buildinfo" /evidence/buildinfo
+    install -m 0444 /packages/cve-137717-test.txt /evidence/cve-137717-test.txt
     install -m 0444 /packages/skipped-tests.txt /evidence/skipped-tests.txt
     ;;
   *) exit 42 ;;

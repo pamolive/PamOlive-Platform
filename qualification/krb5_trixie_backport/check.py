@@ -65,6 +65,9 @@ def main(args):
     if (before["libraries"]["libkrb5-3"]["file_sha256"]
             == after["libraries"]["libkrb5-3"]["file_sha256"]):
         raise ValueError("patched_library_unchanged")
+    if (EVIDENCE / "cve-137717-test.txt").read_bytes() != (
+            b"*** Success: CVE-2026-137717 regression test\n"):
+        raise ValueError("kdc_regression_missing")
     native_smoke()
     record("candidate.json", after)
     record("qualification.json", {
@@ -73,6 +76,7 @@ def main(args):
         "candidate": CANDIDATE,
         "abi": abi,
         "sdk_smoke_verified": True,
+        "kdc_regression_verified": True,
         "archives": {name: sha(EVIDENCE / (name + ".deb")) for name in PACKAGES},
         "buildinfo_sha256": sha(EVIDENCE / "buildinfo"),
         "skipped_tests": (EVIDENCE / "skipped-tests.txt").read_text().splitlines(),
