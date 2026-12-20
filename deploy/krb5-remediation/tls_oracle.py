@@ -19,16 +19,30 @@ def helper_region(raw):
 
 
 def verify_contract(raw, old):
-    new = helper_region(raw)
+    actual = helper_region(raw)
+    canonical = actual
+    # MIT 1.22.5 adds two explicit casts for OpenSSL 4 compatibility. Keep
+    # the old hostname-matching bodies byte-identical after only those casts
+    # and the five const-qualified X509 parameters are normalized.
+    casts = (
+        (b"san_ext = (X509_EXTENSION *)X509_get_ext(x, ext);",
+         b"san_ext = X509_get_ext(x, ext);"),
+        (b"name = (X509_NAME *)X509_get_subject_name(x);",
+         b"name = X509_get_subject_name(x);"),
+    )
+    for current, previous in casts:
+        need(canonical.count(current) == 1, "TLS_1225_cast_contract")
+        canonical = canonical.replace(current, previous, 1)
     need(
-        new.count(b"const X509 *x") == 5 and new.replace(b"const X509 *x", b"X509 *x") == old,
+        canonical.count(b"const X509 *x") == 5
+        and canonical.replace(b"const X509 *x", b"X509 *x") == old,
         "TLS_old_hostname_contract",
     )
-    return new
+    return actual
 
 
 def project_upper(raw):
-    """Project the actual authenticated MIT1.22.3 definition, never a replacement."""
+    """Project the authenticated MIT 1.22.5 definition, never a replacement."""
     need(
         type(raw) is bytes
         and len(raw) == 5101

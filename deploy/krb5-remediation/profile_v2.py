@@ -37,7 +37,7 @@ def admit(profile, candidate):
         "v2_not_admitted",
     )
     need(
-        profile["source_sha256"] == MATERIALS["krb5-1.22.3.tar.gz"][1]
+        profile["source_sha256"] == MATERIALS["krb5-1.22.5.tar.gz"][1]
         and profile["packaging_sha256"] == MATERIALS["krb5_1.22.1-3.debian.tar.xz"][1],
         "v2_source_binding",
     )

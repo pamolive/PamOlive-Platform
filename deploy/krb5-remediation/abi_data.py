@@ -15,7 +15,7 @@ LIBRARIES = {
     "libkrb5support0": ("libkrb5support.so.0.1", "libkrb5support.so.0"),
     "libgssapi-krb5-2": ("libgssapi_krb5.so.2.2", "libgssapi_krb5.so.2"),
 }
-# Old product witness, not a result for 1.22.3. Complete export lists are measured afresh
+# Old product witness, not a result for 1.22.5. Complete export lists are measured afresh
 # and MUST hash to this old contract before any new/old tuple comparison is accepted.
 OLD_ANCHORS = {
     "libgssapi-krb5-2": (171, "cca26b66225c33cb83da15a516922795df12f292bca90d23d09d3d77181e4a94"),

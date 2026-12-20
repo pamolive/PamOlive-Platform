@@ -47,8 +47,8 @@ def authenticate(materials, work):
     staged.mkdir(mode=0o700)
     for name in (
         "MIT-C449-keyserver-untrusted.asc",
-        "krb5-1.22.3.tar.gz.asc",
-        "krb5-1.22.3.tar.gz",
+        "krb5-1.22.5.tar.gz.asc",
+        "krb5-1.22.5.tar.gz",
     ):
         write_new(staged / name, captured[name], 0o444)
     home = work / "mit-home"
@@ -97,8 +97,8 @@ def authenticate(materials, work):
             "--status-fd",
             "1",
             "--verify",
-            str(staged / "krb5-1.22.3.tar.gz.asc"),
-            str(staged / "krb5-1.22.3.tar.gz"),
+            str(staged / "krb5-1.22.5.tar.gz.asc"),
+            str(staged / "krb5-1.22.5.tar.gz"),
         ],
         work,
         work / "mit-verify",

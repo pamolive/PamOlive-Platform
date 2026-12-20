@@ -10,16 +10,16 @@ from source_model import PRIMARY, PURPOSE, need, sha
 
 HERE = Path(__file__).resolve().parent
 
-PATCH_PLAN_SHA256 = "209cb75a6f42cbbb0e750bf0f0c1c7a8bc446e65d582736c25e80c00dcdcc33c"
+PATCH_PLAN_SHA256 = "50822ea8fc6410a15b414b517a499bf74a138eae1c8bdf534338bbebf7d580b6"
 
 MATERIALS = {
-    "krb5-1.22.3.tar.gz": (
-        8758584,
-        "fe90af8441ad9fa9b064b8e53077cefb782a96f8a68276b031dc54af1789ff0b",
+    "krb5-1.22.5.tar.gz": (
+        8770773,
+        "b46a99a5e56ea8f027e9315dd0a149f37b72257d56c61d415d6293d43674f43d",
     ),
-    "krb5-1.22.3.tar.gz.asc": (
+    "krb5-1.22.5.tar.gz.asc": (
         833,
-        "818d8e52d8602c6fb2a53b4d456fdb7caf217aab89f917a3a3d014610fcba193",
+        "48f68c4bec029bb63de792b002cf9e80c64627dcad5023bdab4fe46e0edecf94",
     ),
     "MIT-C449-keyserver-untrusted.asc": (
         6717,
@@ -37,8 +37,8 @@ ROOT_PURPOSE = {
     "primary": PRIMARY,
     "signer": PRIMARY,
     "key_sha256": MATERIALS["MIT-C449-keyserver-untrusted.asc"][1],
-    "tar_sha256": MATERIALS["krb5-1.22.3.tar.gz"][1],
-    "asc_sha256": MATERIALS["krb5-1.22.3.tar.gz.asc"][1],
+    "tar_sha256": MATERIALS["krb5-1.22.5.tar.gz"][1],
+    "asc_sha256": MATERIALS["krb5-1.22.5.tar.gz.asc"][1],
     "Debian_chain": "trusted-builder-debian-archive-keyring-signed-unstable-Sources",
     "packaging_adaptation_sha256": PATCH_PLAN_SHA256,
     "product_admission": False,

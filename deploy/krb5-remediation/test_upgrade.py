@@ -137,7 +137,7 @@ class UpgradeTests(unittest.TestCase):
 
     def test_material_mutation_refused(self):
         with tempfile.TemporaryDirectory() as folder:
-            name = "krb5-1.22.3.tar.gz.asc"
+            name = "krb5-1.22.5.tar.gz.asc"
             (Path(folder) / name).write_bytes(self.captured[name] + b"x")
             with self.assertRaises(ValueError):
                 material(folder, name)
@@ -436,9 +436,9 @@ class UpgradeTests(unittest.TestCase):
                 if "--list-keys" in args:
                     return listed
                 if "--verify" in args:
-                    (materials / "krb5-1.22.3.tar.gz").write_bytes(b"mutated after capture")
+                    (materials / "krb5-1.22.5.tar.gz").write_bytes(b"mutated after capture")
                     self.assertEqual(
-                        Path(args[-1]).read_bytes(), self.captured["krb5-1.22.3.tar.gz"]
+                        Path(args[-1]).read_bytes(), self.captured["krb5-1.22.5.tar.gz"]
                     )
                     return good
                 return b""

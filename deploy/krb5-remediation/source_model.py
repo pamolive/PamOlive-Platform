@@ -14,8 +14,8 @@ import tarfile
 from pathlib import PurePosixPath
 
 LIMIT = 128 * 1024**2
-VERSION = "1.22.3-0+pamolive1"
-PURPOSE = "krb5-upstream-1.22.3-debian-packaging-1.22.1-3-v1"
+VERSION = "1.22.5-0+pamolive1"
+PURPOSE = "krb5-upstream-1.22.5-debian-packaging-1.22.1-3-v1"
 PRIMARY = "C4493CB739F4A89F9852CBC20CBA08575F8372DF"
 
 

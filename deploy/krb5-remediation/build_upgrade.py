@@ -413,9 +413,9 @@ def packaging_symbols(pkg):
 
 
 def prepared_buffers(captured, plan, rebased):
-    upstream = archive_buffers(captured["krb5-1.22.3.tar.gz"], "gz")
-    need(all(name.startswith("krb5-1.22.3/") for name in upstream), "upstream_root")
-    tree = {name.removeprefix("krb5-1.22.3/"): raw for name, (raw, _) in upstream.items()}
+    upstream = archive_buffers(captured["krb5-1.22.5.tar.gz"], "gz")
+    need(all(name.startswith("krb5-1.22.5/") for name in upstream), "upstream_root")
+    tree = {name.removeprefix("krb5-1.22.5/"): raw for name, (raw, _) in upstream.items()}
     pkg = archive_buffers(captured["krb5_1.22.1-3.debian.tar.xz"], "xz")
     need(all(name.startswith("debian/") for name in pkg), "packaging_root")
     series = pkg["debian/patches/series"][0]
@@ -562,8 +562,8 @@ def main(materials, output):
         == sorted(package + "\t1.21.3-5+deb13u1" for package in RUNTIME),
         "baseline_version",
     )
-    source = work / "krb5-1.22.3"
-    write_tree(source, upstream, "krb5-1.22.3/")
+    source = work / "krb5-1.22.5"
+    write_tree(source, upstream, "krb5-1.22.5/")
     # Rewrite selected packaging buffers before creating any path, never mutate signed archives.
     pkg = dict(pkg)
     pkg["debian/patches/series"] = (("\n".join(required) + "\n").encode(), 0o644)
@@ -571,7 +571,7 @@ def main(materials, output):
         pkg["debian/patches/" + name] = (rebased[name], 0o644)
     changelog = (
         f"krb5 ({VERSION}) trixie; urgency=high\n\n"
-        "  * Candidate MIT 1.22.3 with reviewed Debian 1.22.1-3 packaging.\n\n"
+        "  * Candidate MIT 1.22.5 with reviewed Debian 1.22.1-3 packaging.\n\n"
         " -- PamOlive Qualification <qualification@pamolive.invalid>  "
         + email.utils.formatdate(1793923200, usegmt=True)
         + "\n\n"

@@ -30,3 +30,4 @@ examples/**/dist/
 
 # One reviewed public MIT source input, not a generated qualification archive.
 !deploy/krb5-remediation/materials/krb5-1.22.3.tar.gz
+!deploy/krb5-remediation/materials/krb5-1.22.5.tar.gz

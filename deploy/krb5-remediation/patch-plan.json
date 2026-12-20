@@ -1,6 +1,6 @@
 {
   "schema": "pamolive.krb5-packaging-adaptation/1",
-  "upstream": "1.22.3",
+  "upstream": "1.22.5",
   "packaging": "1.22.1-3",
   "series_sha256": "8ebbf356caf0cf55056b89c37546abc84ff79f23fdaa213edd8e8c9502be66b9",
   "series": [
@@ -11,13 +11,13 @@
       "reason": "Exact unique full hunk contexts, rebased coordinates.",
       "before": {
         "src/clients/ksu/ksu.h": "85cfca1d5c358aed08ed54103e69498370ff89d0b1edd6ee543755697bf8ff01",
-        "src/include/k5-int.h": "bf399de7f3b195dc6de297493d507f39e4cc3a57fdbd4a95f3d9823c3fa22c87",
+        "src/include/k5-int.h": "7708d875c8e6869671be9d1181fab8369765ec7306b8816cf2937f3e438d19b5",
         "src/kadmin/ktutil/ktutil_funcs.c": "9dad5adce089dab17269e44084aa203b86a9105a8bcee3d49958c2d1c0d77006",
         "src/plugins/kdb/db2/libdb2/include/db-int.h": "ea620d965ddb95f0108d04e341b55ad29afd0165394f550902ba4035ce40a447"
       },
       "after": {
         "src/clients/ksu/ksu.h": "c075e3944c3773ca00079ad0fe81492d569ae3e1dfca2b528ff6c43cd137aec6",
-        "src/include/k5-int.h": "a0807d72dbb0b0e05fab6e86c89bc5fe618fcc5cd4dcb19eea04134cdcf262ac",
+        "src/include/k5-int.h": "1f3c41fc7f4bd0063f276603b4f9aea69089babe9c922cad1ea4633b0f3e7bd1",
         "src/kadmin/ktutil/ktutil_funcs.c": "edb20131a0f146e99b5680c0be7e0c12603533ae4bab09b70c3b51c3f2f32051",
         "src/plugins/kdb/db2/libdb2/include/db-int.h": "0daa9ab940812dd4fc8060097d716daa23fe33dabecabe62109192d20ef66ca3"
       },
@@ -160,10 +160,10 @@
       "action": "apply",
       "reason": "Exact unique full hunk contexts, rebased coordinates.",
       "before": {
-        "src/kprop/kpropd.c": "cf8171dd1813a19207301c51ac04afc00ce70aefa40f53c1fb77b4061072f276"
+        "src/kprop/kpropd.c": "8435afcab13a9c3203a0bc18b89c67ad6de97e5e7505dc173660f1ea12b9d885"
       },
       "after": {
-        "src/kprop/kpropd.c": "415d7ecf1e9e62e5a2381d034f9da8aa06d7c47ea4804220b22aff9870164a46"
+        "src/kprop/kpropd.c": "749583144a1e1c6ad1d16f2c0819f36d1162693dac83baf667906433810ce628"
       },
       "rebased": "10.patch",
       "rebased_sha256": "250ce99a1b474cacbbd082f664ad4afbccc0b2d4e4185a0e29d64f69c5005dfe"
@@ -232,24 +232,24 @@
       "before": {
         ".github/workflows/build.yml": "ea032ac55a98f0ffd963926d886ee615bcb48d00dbd4022a6786ad92ff1b7f24",
         "src/plugins/preauth/pkinit/pkinit_crypto_openssl.c": "389dcf792f7b9ad92d367220c0f8e8be71f6a9dbd9ba8f7a56e77a7eda638218",
-        "src/plugins/tls/k5tls/openssl.c": "22a69e5caca629281e1ea4754c4538d67a414f68781c7a13801254ca620d21dd"
+        "src/plugins/tls/k5tls/openssl.c": "ae2ea04258d87fc5c6dba94c9a4eb906cd190f15a1c7649a4e85df4cc5fa6bb1"
       },
       "after": {
         ".github/workflows/build.yml": "ea032ac55a98f0ffd963926d886ee615bcb48d00dbd4022a6786ad92ff1b7f24",
         "src/plugins/preauth/pkinit/pkinit_crypto_openssl.c": "389dcf792f7b9ad92d367220c0f8e8be71f6a9dbd9ba8f7a56e77a7eda638218",
-        "src/plugins/tls/k5tls/openssl.c": "22a69e5caca629281e1ea4754c4538d67a414f68781c7a13801254ca620d21dd"
+        "src/plugins/tls/k5tls/openssl.c": "ae2ea04258d87fc5c6dba94c9a4eb906cd190f15a1c7649a4e85df4cc5fa6bb1"
       }
     },
     {
       "name": "0015-Use-X509_check_host-to-verify-KKDCP-server-cert.patch",
       "original_sha256": "696d560e000493bbf0e32939de45ff348e5e7fb36f35c7f808e34101b01e5831",
       "action": "omit_preserve_current_strict_hostname_policy",
-      "reason": "Old product packaging02b873 has no k5tls patch; old/new hostname helpers differ only by five const qualifiers. Do not introduce partial-label wildcards.",
+      "reason": "Old product packaging02b873 has no k5tls patch; the 1.22.5 hostname helpers differ only by five const qualifiers and two explicit OpenSSL pointer casts. Do not introduce partial-label wildcards.",
       "before": {
-        "src/plugins/tls/k5tls/openssl.c": "22a69e5caca629281e1ea4754c4538d67a414f68781c7a13801254ca620d21dd"
+        "src/plugins/tls/k5tls/openssl.c": "ae2ea04258d87fc5c6dba94c9a4eb906cd190f15a1c7649a4e85df4cc5fa6bb1"
       },
       "after": {
-        "src/plugins/tls/k5tls/openssl.c": "22a69e5caca629281e1ea4754c4538d67a414f68781c7a13801254ca620d21dd"
+        "src/plugins/tls/k5tls/openssl.c": "ae2ea04258d87fc5c6dba94c9a4eb906cd190f15a1c7649a4e85df4cc5fa6bb1"
       }
     },
     {
@@ -258,10 +258,10 @@
       "action": "already_upstream",
       "reason": "Exact reverse-hunk preimages already present in upstream release.",
       "before": {
-        "src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c": "d0ddfcc238bc665472ca336ff88543a272c13cd822ec4c771cf479369198b8fe"
+        "src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c": "f4ad9a1cba80e210a7401b9d54ff36838b73b62c487bfaf4e45775092dee3a2f"
       },
       "after": {
-        "src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c": "d0ddfcc238bc665472ca336ff88543a272c13cd822ec4c771cf479369198b8fe"
+        "src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c": "f4ad9a1cba80e210a7401b9d54ff36838b73b62c487bfaf4e45775092dee3a2f"
       }
     }
   ],
@@ -277,38 +277,38 @@
     "policy": "same two errno messages as old reviewed sandbox compatibility"
   },
   "original_upstream_source_pins": {
-    "src/clients/ksu/ksu.h": "85cfca1d5c358aed08ed54103e69498370ff89d0b1edd6ee543755697bf8ff01",
-    "src/include/k5-int.h": "bf399de7f3b195dc6de297493d507f39e4cc3a57fdbd4a95f3d9823c3fa22c87",
-    "src/kadmin/ktutil/ktutil_funcs.c": "9dad5adce089dab17269e44084aa203b86a9105a8bcee3d49958c2d1c0d77006",
-    "src/plugins/kdb/db2/libdb2/include/db-int.h": "ea620d965ddb95f0108d04e341b55ad29afd0165394f550902ba4035ce40a447",
-    "src/build-tools/krb5-config.in": "97e1e772a6310a345ead8dcd06badf3caaddb285083d51cb2b5cdd8ce0b927c4",
-    "src/include/osconf.hin": "dd02e8dd9f0948c8e735f65d3cc262857790e33b8c51d6ab955898af410fe4d1",
-    "src/plugins/kdb/ldap/Makefile.in": "fbaa9c6c0c04bb569ceea5ce4147151b24a9f117bd0912cdbd282080904747f6",
-    "src/plugins/kdb/ldap/ldap_util/Makefile.in": "8fc9cbbfee20aca2e6fc57b0197ed6712839169b609b7037a6b841c37e8f8321",
-    "src/lib/gssapi/mechglue/g_initialize.c": "95316aec3de3c3de87f07121e936dd37abd430dca2cd7b30e181b624009726c4",
-    "src/doc/Makefile.in": "5d274ff8f90bf2017afe0a7dac47325d836eb166ff24927183b84d1c227f5757",
+    ".github/workflows/build.yml": "ea032ac55a98f0ffd963926d886ee615bcb48d00dbd4022a6786ad92ff1b7f24",
     "src/build-tools/gssrpc.pc.in": "fd26b1d0d7c681e451e49609bc49c32b4066bde84ff0a4299351a03879c81144",
     "src/build-tools/kadm-client.pc.in": "0a33c222568b5cda082e846cfb72017a274183d7c58541177f7f61b4422209aa",
     "src/build-tools/kadm-server.pc.in": "9ddb340c91bc4f26af6f6f5529b1f200f3ea23f088fafd8c7b646e9e879ff7ed",
     "src/build-tools/kdb.pc.in": "1bbb229c8058f472dab48efcd41e019b9825c0a11e4c2ce25fe5035c4027e4b2",
+    "src/build-tools/krb5-config.in": "97e1e772a6310a345ead8dcd06badf3caaddb285083d51cb2b5cdd8ce0b927c4",
     "src/build-tools/mit-krb5-gssapi.pc.in": "a803d6f49cdf3f48903d87c2bbc494d7bf6f579f8502bae462fc9cfe65e12671",
     "src/build-tools/mit-krb5.pc.in": "d8a158b4c1a383314c3deabb6784840f1b8c59ea5eae452cf647a287baa96183",
-    "src/kprop/kpropd.c": "cf8171dd1813a19207301c51ac04afc00ce70aefa40f53c1fb77b4061072f276",
-    "src/lib/krb5/ccache/t_cccol.py": "15770643dd9a36c625cd0e303479864d5e69c3bddefeb7a4bac948495d9f6709",
-    "src/tests/t_ccache.py": "1c7420dcc9fd9212b48e06defd45d2e1e6a2ed7834d10ef1e3bbea4332bb4cb5",
-    "src/util/k5test.py": "3218496f83936c644068bfedba940f4bac20c392725447db14ee007d3f71f377",
+    "src/clients/ksu/ksu.h": "85cfca1d5c358aed08ed54103e69498370ff89d0b1edd6ee543755697bf8ff01",
+    "src/doc/Makefile.in": "5d274ff8f90bf2017afe0a7dac47325d836eb166ff24927183b84d1c227f5757",
+    "src/include/k5-int.h": "7708d875c8e6869671be9d1181fab8369765ec7306b8816cf2937f3e438d19b5",
+    "src/include/osconf.hin": "dd02e8dd9f0948c8e735f65d3cc262857790e33b8c51d6ab955898af410fe4d1",
+    "src/kadmin/ktutil/ktutil_funcs.c": "9dad5adce089dab17269e44084aa203b86a9105a8bcee3d49958c2d1c0d77006",
+    "src/kprop/kpropd.c": "8435afcab13a9c3203a0bc18b89c67ad6de97e5e7505dc173660f1ea12b9d885",
+    "src/lib/gssapi/mechglue/g_initialize.c": "95316aec3de3c3de87f07121e936dd37abd430dca2cd7b30e181b624009726c4",
     "src/lib/gssapi/spnego/negoex_util.c": "93bd813018af8dfd56a7634c43aceb0902f3716cd2d1a8d242da4a6c05877e47",
     "src/lib/krb5/ccache/ccbase.c": "de102208bceda5459a7c8178b13352a127a3b3d6aafdffe112eea4f89d07b1e1",
+    "src/lib/krb5/ccache/t_cccol.py": "15770643dd9a36c625cd0e303479864d5e69c3bddefeb7a4bac948495d9f6709",
     "src/lib/krb5/os/expand_path.c": "445e0f6e4adab3ded41c155e31ca15e61ef8a45749887507befd1999ac13615b",
     "src/lib/krb5/os/locate_kdc.c": "73683576371a6eb5213d249fe568d791d328ed9776413cd6fab28c7f4b34afb2",
+    "src/plugins/kdb/db2/libdb2/include/db-int.h": "ea620d965ddb95f0108d04e341b55ad29afd0165394f550902ba4035ce40a447",
+    "src/plugins/kdb/ldap/Makefile.in": "fbaa9c6c0c04bb569ceea5ce4147151b24a9f117bd0912cdbd282080904747f6",
+    "src/plugins/kdb/ldap/ldap_util/Makefile.in": "8fc9cbbfee20aca2e6fc57b0197ed6712839169b609b7037a6b841c37e8f8321",
+    "src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c": "f4ad9a1cba80e210a7401b9d54ff36838b73b62c487bfaf4e45775092dee3a2f",
     "src/plugins/preauth/pkinit/pkinit_crypto.h": "62b41b4677a542fc8a59be2278c2929c96ec04e7902a7c7e9094563b0a61f6be",
     "src/plugins/preauth/pkinit/pkinit_crypto_openssl.c": "389dcf792f7b9ad92d367220c0f8e8be71f6a9dbd9ba8f7a56e77a7eda638218",
     "src/plugins/preauth/pkinit/pkinit_identity.c": "0b70f2ac415ac0c47f35a0ba10441c254cd8160820c1cbc37bec3139a573bfb2",
     "src/plugins/preauth/pkinit/pkinit_matching.c": "37837d823f96a196a297cfcd6c8dc33b113e69e627360d0491480fb591b428cc",
+    "src/plugins/tls/k5tls/openssl.c": "ae2ea04258d87fc5c6dba94c9a4eb906cd190f15a1c7649a4e85df4cc5fa6bb1",
     "src/tests/responder.c": "423cbc6fb692f543fff57cab35aa0517c37cab585a0136fce7e7ae4db8bf3b94",
-    ".github/workflows/build.yml": "ea032ac55a98f0ffd963926d886ee615bcb48d00dbd4022a6786ad92ff1b7f24",
-    "src/plugins/tls/k5tls/openssl.c": "22a69e5caca629281e1ea4754c4538d67a414f68781c7a13801254ca620d21dd",
-    "src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c": "d0ddfcc238bc665472ca336ff88543a272c13cd822ec4c771cf479369198b8fe"
+    "src/tests/t_ccache.py": "1c7420dcc9fd9212b48e06defd45d2e1e6a2ed7834d10ef1e3bbea4332bb4cb5",
+    "src/util/k5test.py": "3218496f83936c644068bfedba940f4bac20c392725447db14ee007d3f71f377"
   },
   "fuzz": 0,
   "native_patch_application_received": false

@@ -38,16 +38,16 @@ def export(report, image_id, report_sha256):
         and re.fullmatch(r"[0-9a-f]{64}", report_sha256),
         "v2_SBOM_binding",
     )
-    source = PREFIX + "source:1.22.3"
+    source = PREFIX + "source:1.22.5"
     packaging = PREFIX + "packaging:1.22.1-3"
     components = [
         {
             "type": "library",
             "bom-ref": source,
             "name": "mit-krb5",
-            "version": "1.22.3",
-            "purl": "pkg:generic/mit-krb5@1.22.3",
-            "hashes": [{"alg": "SHA-256", "content": MATERIALS["krb5-1.22.3.tar.gz"][1]}],
+            "version": "1.22.5",
+            "purl": "pkg:generic/mit-krb5@1.22.5",
+            "hashes": [{"alg": "SHA-256", "content": MATERIALS["krb5-1.22.5.tar.gz"][1]}],
         },
         {
             "type": "data",
