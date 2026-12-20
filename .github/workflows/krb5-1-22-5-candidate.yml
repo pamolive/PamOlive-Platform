@@ -30,7 +30,7 @@ jobs:
         env:
           CONTEXT: ${{ runner.temp }}/krb5-candidate-context
           EVIDENCE: ${{ runner.temp }}/krb5-candidate-evidence
-          SOURCE_LIST_SHA256: cd32c1063d0c282988ca9ed739be08011187f1ebd32b87bc4edc7216caa6ce41
+          SOURCE_LIST_SHA256: b868f0e46cd58adcc5c4568fa4016c733180f57fa2d4050d7e531fef8fe2f4f9
           SOURCE_FILE_COUNT: 45
         run: |
           set -euo pipefail

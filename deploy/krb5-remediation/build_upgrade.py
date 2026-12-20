@@ -550,6 +550,8 @@ def main(materials, output):
     rebased = {p.name: read(p, 128 * 1024) for p in (HERE / "rebased-patches").iterdir()}
     upstream, pkg, expected_tree, required = prepared_buffers(captured, plan, rebased)
     before = capture(Path("/"))
+    # The current Trixie u2 runtime must still match the old reviewed ABI
+    # anchors; a version update alone does not waive that byte-level check.
     bind_old_product_baseline(before)
     record(output / "ABI-before.json", before)
     versions = command(
@@ -559,7 +561,7 @@ def main(materials, output):
     )
     need(
         sorted(versions.decode().splitlines())
-        == sorted(package + "\t1.21.3-5+deb13u1" for package in RUNTIME),
+        == sorted(package + "\t1.21.3-5+deb13u2" for package in RUNTIME),
         "baseline_version",
     )
     source = work / "krb5-1.22.5"
