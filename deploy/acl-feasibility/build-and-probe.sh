@@ -58,9 +58,9 @@ grep -q '^# TOTAL: 16$' "$suite"
 grep -q '^# PASS:  13$' "$suite"
 grep -q '^# XFAIL: 2$' "$suite"
 grep -q '^# FAIL:  1$' "$suite"
-test "$(grep -c '^FAIL:' "$suite")" = 2
-grep -q '^FAIL: test/root/permissions.run$' "$suite"
+test "$(grep -c '^FAIL:' "$suite")" = 1
 grep -q '^FAIL: test/root/permissions$' "$suite"
+grep -q '^FAIL: test/root/permissions.run$' "$workdir/upstream-tests.log"
 grep -q '/bin/sh: 1: shopt: not found' "$suite"
 grep -q 'hdt: Operation not permitted' "$suite"
 lib="$workdir/libacl1_2.4.0-1_amd64.deb"
