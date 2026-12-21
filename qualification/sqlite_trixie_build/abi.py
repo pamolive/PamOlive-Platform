@@ -47,7 +47,7 @@ def symbols(path):
 def inspect(*, candidate):
     library_path = (LIB / "libsqlite3.so.0").resolve(strict=True)
     require(library_path.parent == LIB)
-    feature_version = "3.54.1" if candidate else "3.46.1"
+    feature_version = "3.55.0" if candidate else "3.46.1"
     require(sqlite3.sqlite_version == feature_version)
     require("Library soname: [libsqlite3.so.0]" in elf(library_path, "-d"))
     ctypes.CDLL("liblastlog2.so.2")
