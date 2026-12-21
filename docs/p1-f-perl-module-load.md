@@ -27,7 +27,11 @@ chemins de l'interpréteur avant de lancer les services.
 
 Cette intégration ne modifie pas les métadonnées du paquet Perl Debian. Un
 scanner fondé sur la version du paquet peut donc continuer à signaler les deux
-CVE. Aucune exception de politique n'est ajoutée ici : une décision par
+CVE. Le scan de l'image candidate mesure maintenant séparément les octets du
+`Load.pm` final et le reçu de provenance, en refusant un remplacement, un lien
+ou une disparition dans les couches OCI. Son constat reste diagnostique : il
+ne prouve pas à lui seul la résolution par `@INC` au lancement et n'autorise
+aucune exception. Une décision par
 constat exige le reçu de build de l'image exacte, la vérification des octets
 actifs, des oracles, de l'environnement et des montages effectifs, puis la
 revue AppSec prévue par l'ADR-021. Un administrateur contrôlant l'hôte ou

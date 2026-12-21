@@ -80,6 +80,16 @@ NCURSES_OBSERVATION_PATHS = (
     NCURSES_INFOCMP, "/var/lib/dpkg/status",
     *(item[1] for item in NCURSES_PACKAGES.values()),
 )
+PERL_MODULE_LOAD_PATH = "/usr/local/share/perl/5.40.1/Module/Load.pm"
+PERL_MODULE_LOAD_RECEIPT = "/usr/share/pamolive/perl-module-load/receipt.json"
+PERL_MODULE_LOAD_SHA256 = "9e5fdc4a9afe31243056c69a9bd1e6b642181697c9ea54e4c2f04b4d6d5f35a8"
+PERL_MODULE_LOAD_ARCHIVE_SHA256 = (
+    "07aa8d6b8ceeac098e82f6537646e2a39c4cfce051ae43b4c0e9ca5d598a2d45"
+)
+PERL_MODULE_LOAD_SOURCE = (
+    "https://cpan.metacpan.org/authors/id/B/BI/BINGOS/Module-Load-0.40.tar.gz"
+)
+PERL_MODULE_LOAD_OBSERVATION_PATHS = (PERL_MODULE_LOAD_PATH, PERL_MODULE_LOAD_RECEIPT)
 
 
 class ScanPolicyError(ValueError):
@@ -894,6 +904,55 @@ def targeted_module_final_observations(facts, *, roots):
     }
 
 
+def perl_module_load_image_observation(facts):
+    """Measure the pinned 0.40 file and receipt in the exact final archive.
+
+    This is archive evidence only; it neither proves runtime @INC resolution nor
+    authorizes a disposition for the Debian package-level findings.
+    """
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict)
+            and isinstance(facts.contents, dict) and isinstance(facts.captured, dict)
+            and isinstance(facts.ambiguous_nodes, set), "perl_module_archive_facts")
+    path = PERL_MODULE_LOAD_PATH
+    nodes = facts.final_nodes
+    status = _final_image_path_status(nodes, sorted(nodes), facts.ambiguous_nodes, path)
+    regular = status == "present" and nodes.get(path, {}).get("type") == "file"
+    module = facts.captured.get(path)
+    module_sha256 = hashlib.sha256(module).hexdigest() if isinstance(module, bytes) else None
+    module_valid = (regular and module_sha256 == PERL_MODULE_LOAD_SHA256
+                    and facts.contents.get(path, {}).get("sha256") == module_sha256)
+    receipt_bytes = facts.captured.get(PERL_MODULE_LOAD_RECEIPT)
+    receipt = None
+    if (isinstance(receipt_bytes, bytes) and len(receipt_bytes) <= 2048
+            and nodes.get(PERL_MODULE_LOAD_RECEIPT, {}).get("type") == "file"
+            and _final_image_path_status(nodes, sorted(nodes), facts.ambiguous_nodes,
+                                         PERL_MODULE_LOAD_RECEIPT) == "present"):
+        try:
+            receipt = json_bytes(receipt_bytes, 2048)
+        except (ValueError, TypeError):
+            pass
+    expected = {
+        "schema": "pamolive.perl-module-load-source.v1",
+        "source": PERL_MODULE_LOAD_SOURCE,
+        "distribution": "Module-Load-0.40",
+        "archive_sha256": PERL_MODULE_LOAD_ARCHIVE_SHA256,
+        "module_sha256": PERL_MODULE_LOAD_SHA256,
+    }
+    receipt_valid = receipt == expected
+    return {
+        "schema": "pamolive.perl-module-load-exact-image-observation.v1",
+        "scope": "final_archive_file_and_receipt_only",
+        "module_path": path,
+        "module_sha256": module_sha256,
+        "module_matches_pinned_source": bool(module_valid),
+        "receipt_path": PERL_MODULE_LOAD_RECEIPT,
+        "receipt_matches_pinned_source": receipt_valid,
+        "expected_final_footprint_observed": bool(module_valid and receipt_valid),
+        "runtime_resolution_observed": False,
+        "authorizes_exception": False,
+    }
+
+
 def json_bytes(raw, maximum=2 * 1024**2):
     require(isinstance(raw, bytes) and len(raw) <= maximum, "archive_json_budget")
     value = json.loads(raw, object_pairs_hook=pairs)
@@ -1438,7 +1497,8 @@ def main(argv=None):
         conditions = [condition for entry in policy["findings"]
                       if entry.get("disposition") in DISPOSITIONS - {"untriaged"}
                       for condition in entry.get("conditions", [])]
-        facts = archive_facts(archive, conditions)
+        facts = archive_facts(archive, conditions,
+                              read_paths=PERL_MODULE_LOAD_OBSERVATION_PATHS)
         official_krb5 = verify_archive_official_krb5(archive)
         require_official_krb5_policy(policy)
         os_report, compiled, positive, sbom = (read_json(path) for path in (
@@ -1480,6 +1540,9 @@ def main(argv=None):
         result["sasl_digestmd5_path_observation"] = sasl_digestmd5_path_observation(facts)
         result["targeted_module_final_observations"] = targeted_module_final_observations(
             facts, roots=DECLARED_PERL_IMAGE_ROOTS)
+        result["perl_module_load_image_observation"] = {
+            **perl_module_load_image_observation(facts),
+            "image_config_id": metadata["image_id"]}
         result["ncurses_image_observation"] = {
             **ncurses_observation, "image_config_id": metadata["image_id"]}
         result["source_targets"] = {"compiled": compiled_target, "positive": positive_target,

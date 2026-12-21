@@ -648,6 +648,49 @@ class ImageScanPolicyTests(TestCase):
                                   if item["code"] == "critical"},
                                  {"CVE-2026-151128", "CVE-2026-151129"})
 
+    def test_module_load_exact_archive_receipt_rejects_replacement_and_whiteout(self):
+        module = b"package Module::Load; our $VERSION = '0.40'; 1;\n"
+        module_digest = hashlib.sha256(module).hexdigest()
+        receipt = json.dumps({
+            "schema": "pamolive.perl-module-load-source.v1",
+            "source": gate.PERL_MODULE_LOAD_SOURCE,
+            "distribution": "Module-Load-0.40",
+            "archive_sha256": gate.PERL_MODULE_LOAD_ARCHIVE_SHA256,
+            "module_sha256": module_digest,
+        }).encode()
+        path = gate.PERL_MODULE_LOAD_PATH.lstrip("/")
+        receipt_path = gate.PERL_MODULE_LOAD_RECEIPT.lstrip("/")
+        elf = bytearray(64)
+        elf[:6] = b"\x7fELF\x02\x01"
+        elf[18:20] = (62).to_bytes(2, "little")
+
+        def observe(layers):
+            layers = [[("usr/bin/synthetic", "file", bytes(elf)), *layers[0]], *layers[1:]]
+            facts = gate.archive_facts(self.layered_module_archive(layers), [],
+                                       read_paths=gate.PERL_MODULE_LOAD_OBSERVATION_PATHS)
+            return gate.perl_module_load_image_observation(facts)
+
+        with patch.object(gate, "PERL_MODULE_LOAD_SHA256", module_digest):
+            valid = observe([[(path, "file", module),
+                              (receipt_path, "file", receipt)]])
+            self.assertTrue(valid["expected_final_footprint_observed"])
+            self.assertFalse(valid["runtime_resolution_observed"])
+            self.assertFalse(valid["authorizes_exception"])
+            for layers in (
+                [[(path, "file", module + b"tampered"),
+                  (receipt_path, "file", receipt)]],
+                [[(path, "file", module),
+                  (receipt_path, "file", receipt.replace(b"Module-Load-0.40",
+                                                        b"Module-Load-0.39"))]],
+                [[(path, "file", module), (receipt_path, "file", receipt)],
+                 [("usr/local/share/perl/5.40.1/Module/.wh.Load.pm", "file", b"")]],
+                [[("opt/Load.pm", "file", module),
+                  (path, "symlink", "/opt/Load.pm"),
+                  (receipt_path, "file", receipt)]],
+            ):
+                with self.subTest(layers=layers):
+                    self.assertFalse(observe(layers)["expected_final_footprint_observed"])
+
     def test_final_module_observation_bounds_links_and_preserves_hardlink_inode(self):
         path = "/usr/share/perl5/Pod/Text.pm"
         chain = [(f"opt/link-{index}", "symlink", f"/opt/link-{index + 1}")
@@ -864,6 +907,10 @@ class ImageScanPolicyTests(TestCase):
         self.assertEqual(diagnostic["schema"], "pamolive.exact-image-module-paths/2")
         self.assertFalse(diagnostic["runtime_absence_proven"])
         self.assertFalse(diagnostic["authorizes_exception"])
+        perl_observation = result["perl_module_load_image_observation"]
+        self.assertEqual(perl_observation["image_config_id"], self.config_id)
+        self.assertFalse(perl_observation["expected_final_footprint_observed"])
+        self.assertFalse(perl_observation["authorizes_exception"])
         self.assertNotIn("expat_binding", result)
 
         self.os["matches"] = [
