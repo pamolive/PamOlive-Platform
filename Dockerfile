@@ -1,5 +1,10 @@
 ARG LIBPQ_DEBIAN_VERSION=17.12-0+deb13u1
 ARG JANSSON_DEBIAN_VERSION=2.14-2+b3
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS perl-module-load-source
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY deploy/perl_module_load_source.py /opt/pamolive-perl/perl_module_load_source.py
+RUN python -I -B -S /opt/pamolive-perl/perl_module_load_source.py /opt/pamolive-perl/source
+
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS ncurses-materials
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpg=2.4.7-21+deb13u1+b5 && rm -rf /var/lib/apt/lists/*
 WORKDIR /source
@@ -174,6 +179,10 @@ RUN --network=none test "$(dpkg-query --show --showformat='${Version}' ncurses-b
     && test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2+pamolive1' \
     && echo '06a15e9ba1dfbe0f1223e10292f0220a9d98d3c3577cd27b025e7c15ab275b39  /usr/bin/infocmp' | sha256sum --check --status \
     && rm /tmp/pamolive-ncurses-bin.deb
+COPY --from=perl-module-load-source /opt/pamolive-perl/source/Load.pm /usr/local/share/perl/5.40.1/Module/Load.pm
+COPY --from=perl-module-load-source /opt/pamolive-perl/source/receipt.json /usr/share/pamolive/perl-module-load/receipt.json
+RUN --network=none perl -MModule::Load -e 'die unless $Module::Load::VERSION eq "0.40" && $INC{"Module/Load.pm"} eq "/usr/local/share/perl/5.40.1/Module/Load.pm"' \
+    && echo '9e5fdc4a9afe31243056c69a9bd1e6b642181697c9ea54e4c2f04b4d6d5f35a8  /usr/local/share/perl/5.40.1/Module/Load.pm' | sha256sum --check --status
 COPY --from=freerdp-builder /opt/pamolive-freerdp/lib /opt/pamolive-freerdp/lib
 COPY --from=freerdp-builder /opt/pamolive-freerdp/share/pamolive-freerdp /opt/pamolive-freerdp/share/pamolive-freerdp
 COPY --from=guacd-builder /opt/pamolive-guac /opt/pamolive-guac
@@ -192,6 +201,7 @@ RUN --network=none export PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHEC
 COPY manage.py pyproject.toml README.md LICENSE .env.example ./
 COPY config/ ./config/
 COPY deploy/ ./deploy/
+RUN --network=none perl deploy/check_perl_module_load.pl
 COPY docs/ ./docs/
 COPY examples/ ./examples/
 COPY integrations/ ./integrations/
