@@ -36,6 +36,7 @@ jobs:
             --target sqlite-qualification --output "type=local,dest=$evidence" \
             --file "$context/qualification/sqlite_trixie_build/Dockerfile" "$context"
           cmp <(find "$evidence" -mindepth 1 -printf '%f\n' | LC_ALL=C sort) - <<'EXPECTED'
+          adversarial-summary.txt
           baseline-abi.json
           baseline-smoke.json
           candidate-abi.json

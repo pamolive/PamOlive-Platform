@@ -30,15 +30,25 @@ the installed ELF SHA-256 is
 `ea8c19763fc1c5274dc694388c2da8b30cc9784608856604f5fa159c4605ed01`.
 The product candidate checks both pins before and after installing the package
 and rechecks the library loaded by an unprivileged process in the exact CI
-image. The product image CI remains necessary before integration into PR #157.
+image. The [product CI at `bc3ec28`](https://github.com/pamolive/PamOlive-Platform/actions/runs/50887136218)
+passed the exact-image runtime check and PostgreSQL regressions (2,072 passed,
+42 skipped). Its image policy scan still rejected the same 37 findings as the
+PR #157 baseline (2 Critical and 35 High), including six SQLite High findings.
+The scanner does not infer a resolved Debian finding from this locally rebuilt
+package. The release gate remains closed.
 
 The qualification compares a synthetic database written by Trixie's
 `3.46.1` with reads and writes by the candidate, checks FTS5 and SESSION,
 compares the `_sqlite3` and `liblastlog2` ABI, and records the package and ELF
 SHA-256 values. These checks do not yet demonstrate that each adversarial
 input is rejected or admit any scanner finding. The resulting evidence must
-be independently reviewed before policy disposition. No finding is waived by
-this workflow.
+be independently reviewed before policy disposition. A follow-up source
+qualification applies the upstream FTS5 test hunks in the test stage and runs
+six upstream test files against the patched source's `testfixture`. The
+`fts5content.test` hunk from `028c36f` does not apply to Debian's 3.55.0
+preimage and is excluded explicitly; this limits coverage of that patch. The
+test stage does not alter the Debian package recipe or the product image. No
+finding is waived by this workflow.
 
 References: [Debian source tracker](https://security-tracker.debian.org/tracker/source-package/sqlite3),
 [official SQLite Git mirror](https://github.com/sqlite/sqlite).

@@ -1,0 +1,58 @@
+#!/bin/sh
+set -eu
+
+cd /opt/sqlite-build/tree
+patches=/opt/sqlite-inputs/patches
+
+# Apply only the upstream regression tests after building the pinned package.
+# fts5content.test does not apply to Debian's 3.55.0 source and is excluded.
+git apply --check \
+  --include=ext/fts5/test/fts5aux.test \
+  --include=ext/fts5/test/fts5corrupt3.test \
+  "$patches/3504ed01978e059f6cdc1610d91e6ce77b59cd2b.patch"
+git apply --whitespace=nowarn \
+  --include=ext/fts5/test/fts5aux.test \
+  --include=ext/fts5/test/fts5corrupt3.test \
+  "$patches/3504ed01978e059f6cdc1610d91e6ce77b59cd2b.patch"
+
+git apply --check \
+  --include=ext/fts5/test/fts5aux.test \
+  --include=ext/fts5/test/fts5corrupt3.test \
+  --include=ext/fts5/test/fts5corrupt5.test \
+  --include=ext/fts5/test/fts5misc.test \
+  "$patches/028c36f0c9d947aae67fe00aa37b7464c6596d7a.patch"
+git apply --whitespace=nowarn \
+  --include=ext/fts5/test/fts5aux.test \
+  --include=ext/fts5/test/fts5corrupt3.test \
+  --include=ext/fts5/test/fts5corrupt5.test \
+  --include=ext/fts5/test/fts5misc.test \
+  "$patches/028c36f0c9d947aae67fe00aa37b7464c6596d7a.patch"
+
+for patch in \
+  2e21a28e8d6f579abceae3e995797a866e83356e \
+  2f98790dd224128726c92a5771334d50fbab5f3a; do
+  git apply --check --include='ext/fts5/test/*.test' "$patches/$patch.patch"
+  git apply --whitespace=nowarn --include='ext/fts5/test/*.test' "$patches/$patch.patch"
+done
+
+make -C debian/8.6 -j2 testfixture
+
+summary=/opt/sqlite-build/adversarial-summary.txt
+: > "$summary"
+for test in \
+  fts5aux \
+  fts5corrupt3 \
+  fts5corrupt5 \
+  fts5corruptD \
+  fts5misc \
+  fts5secure; do
+  log="/opt/sqlite-build/$test.log"
+  if ! timeout 180 debian/8.6/testfixture "ext/fts5/test/$test.test" > "$log" 2>&1; then
+    tail -n 40 "$log"
+    exit 1
+  fi
+  result=$(grep -E '0 errors out of [1-9][0-9]* tests' "$log" | tail -n 1)
+  test -n "$result"
+  printf '%s: %s\n' "$test" "$result" >> "$summary"
+done
+cat "$summary"

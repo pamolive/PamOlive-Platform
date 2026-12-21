@@ -19,6 +19,10 @@ WORKDIR /opt/sqlite-build/tree
 ENV HOME=/opt/sqlite-build LC_ALL=C.UTF-8
 RUN --network=none dpkg-checkbuilddeps && dpkg-buildpackage -b -us -uc -j2
 
+FROM toolchain AS adversarial
+COPY qualification/sqlite_trixie_build/adversarial.sh /opt/sqlite-inputs/
+RUN --network=none sh /opt/sqlite-inputs/adversarial.sh
+
 FROM trixie AS runtime
 RUN apt-get update && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends --no-remove \
@@ -58,3 +62,4 @@ RUN --network=none set -eu; \
 
 FROM scratch AS sqlite-qualification
 COPY --from=candidate /evidence/ /
+COPY --from=adversarial /opt/sqlite-build/adversarial-summary.txt /adversarial-summary.txt
