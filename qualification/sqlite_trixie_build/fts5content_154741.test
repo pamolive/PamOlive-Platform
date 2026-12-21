@@ -1,0 +1,28 @@
+# Adapted from the fts5content.test hunk of upstream SQLite commit
+# 028c36f0c9d947aae67fe00aa37b7464c6596d7a. Debian's 3.55.0 test
+# preimage ends at test 10.8, so the upstream hunk cannot apply verbatim.
+source /opt/sqlite-build/tree/ext/fts5/test/fts5_common.tcl
+set testprefix fts5content_154741
+ifcapable !fts5 { error "FTS5 required for CVE-2026-154741 qualification" }
+
+reset_db
+set ::nOnce 0
+proc once {} { expr {[incr ::nOnce]==1} }
+db func once once
+do_execsql_test 15.1 {
+  PRAGMA trusted_schema = on;
+  CREATE VIRTUAL TABLE b1 USING fts5(x);
+  INSERT INTO b1 VALUES(1);
+  CREATE VIEW v1 AS
+    SELECT 1 AS id,
+           CASE WHEN once() THEN highlight(b1.x, 0, printf('%04100d', x), ']')
+                ELSE 'alpha' END AS body
+    FROM b1;
+  CREATE VIRTUAL TABLE a1 USING fts5(body, content=v1, content_rowid=id);
+  INSERT INTO a1(rowid, body) VALUES(1, 'alpha');
+}
+do_catchsql_test 15.2 {
+  SELECT body FROM a1('alpha');
+} {1 {no such cursor}}
+
+finish_test

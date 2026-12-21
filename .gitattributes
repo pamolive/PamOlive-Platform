@@ -70,3 +70,4 @@ deploy/expat_apt/code-pins.json -text whitespace=cr-at-eol
 
 # Preserve the reviewed read-only origin helper source and its exact pins.
 qualification/build_origin/** -text whitespace=cr-at-eol
+deploy/sqlite-rebuild/patches/*.patch -whitespace

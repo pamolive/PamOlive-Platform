@@ -86,6 +86,24 @@ WORKDIR /opt/cairo-build/tree
 ENV HOME=/opt/cairo-build LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=parallel=2
 RUN --network=none sh /opt/cairo-inputs/materials.sh build
 
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS sqlite-trixie-source
+RUN test "$(dpkg --print-architecture)" = amd64 && test -s /usr/share/keyrings/debian-archive-keyring.gpg
+COPY deploy/sqlite-rebuild/source-apt.conf deploy/sqlite-rebuild/sid.sources deploy/sqlite-rebuild/materials.sh /opt/sqlite-inputs/
+WORKDIR /opt/sqlite-source
+RUN sh /opt/sqlite-inputs/materials.sh acquire
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS sqlite-trixie-package
+COPY --chmod=0444 deploy/sqlite-rebuild/materials.sh deploy/sqlite-rebuild/source.sha256 deploy/sqlite-rebuild/patched-source.sha256 deploy/sqlite-rebuild/prepare.py /opt/sqlite-inputs/
+COPY --chmod=0444 deploy/sqlite-rebuild/patches.sha256 /opt/sqlite-inputs/
+COPY --chmod=0444 deploy/sqlite-rebuild/patches/ /opt/sqlite-inputs/patches/
+RUN sh /opt/sqlite-inputs/materials.sh toolchain
+COPY --from=sqlite-trixie-source /opt/sqlite-source/ /opt/sqlite-build/
+RUN --network=none sh /opt/sqlite-inputs/materials.sh prepare
+USER 65534:65534
+WORKDIR /opt/sqlite-build/tree
+ENV HOME=/opt/sqlite-build LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=parallel=2
+RUN --network=none dpkg-checkbuilddeps && dpkg-buildpackage -b -us -uc -j2
+
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS sasl-trixie-source
 RUN test "$(dpkg --print-architecture)" = amd64 && test -s /usr/share/keyrings/debian-archive-keyring.gpg
 COPY deploy/sasl-rebuild/forky.sources deploy/sasl-rebuild/source-apt.conf deploy/sasl-rebuild/source.sha256 deploy/sasl-rebuild/materials.sh /opt/sasl-inputs/
@@ -293,6 +311,14 @@ RUN --network=none --mount=from=util-linux-trixie-export,source=/evidence,target
     && rm /tmp/privileged-before.json /tmp/privileged-after.json \
     && install -d -m 0755 /usr/share/pamolive/util-linux-trixie \
     && install -m 0444 deploy/util-linux-trixie-backport/qualification.json /usr/share/pamolive/util-linux-trixie/qualification.json
+RUN --network=none --mount=from=sqlite-trixie-package,source=/opt/sqlite-build,target=/packages,ro \
+    package='/packages/libsqlite3-0_3.55.0-1~pamolive13u2_amd64.deb' \
+    && python -I -B -S deploy/sqlite-rebuild/check_runtime.py --package "$package" \
+    && dpkg --install "$package" \
+    && test -z "$(dpkg --audit)" \
+    && dpkg --verify libsqlite3-0 \
+    && python -I -B -S deploy/sqlite-rebuild/check_runtime.py
+
 RUN python deploy/native_inventory.py --capture --output /opt/pamolive-native-manifest.json
 RUN python deploy/krb5_official.py verify --output /tmp/krb5-verification.json && rm /tmp/krb5-verification.json
 RUN python manage.py collectstatic --noinput
@@ -303,6 +329,7 @@ CMD ["python", "deploy/runtime.py"]
 
 # Recheck active files after all product APT/Python installs, before the clean snapshot.
 RUN --network=none python -I -B -S /usr/local/libexec/pamolive-expat4/verify_runtime.py /usr/share/pamolive/expat4/runtime-product && find /usr/share/pamolive/expat4 -type d -exec chmod 0755 {} + && find /usr/share/pamolive/expat4 -type f -exec chmod 0444 {} +
+RUN --network=none python -I -B -S /app/deploy/sqlite-rebuild/check_runtime.py
 
 FROM scratch AS runtime-copy
 # No --chown/--chmod: retain stage numeric ownership, modes and symlink nodes.
