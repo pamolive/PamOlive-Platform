@@ -183,9 +183,9 @@ IDENTITY_FIELDS = ("dev", "ino", "mode", "uid", "gid", "nlink", "size", "mtime_n
 
 
 # Finite current-profile policy: never parse arbitrary future .dockerignore rules.
-PROFILE_ID = "pamolive-current-dockerignore-typed-dirs-v3"
-DOCKERIGNORE_SHA = "d32bde625dfb2cd0706640e45eb36476ce39f6bb34bc46a834115ddc5d40bfdd"
-DOCKERFILE_SHA = "a1ef926ec640f62f5c4590909569d03c4337b61d12a2c2c343d143968cadfd66"
+PROFILE_ID = "pamolive-current-dockerignore-typed-dirs-v4"
+DOCKERIGNORE_SHA = "2e88d081ee888a300d867a3e993e6d70ef3c2d2e6b8bee946715d27b112d7950"
+DOCKERFILE_SHA = "64a3cfd3fbbc61e4a114021f6edcf5989c44b9f34527ba4121c24461bf9c8f49"
 ROOT_FILES = frozenset(
     {
         "Dockerfile",
@@ -221,6 +221,8 @@ ROOT_DIRS = frozenset(
     }
 )
 QUALIFICATION_FILES = frozenset({
+    "qualification/acl_source/acquire-public.sh",
+    "qualification/acl_source/build-package.sh",
     "qualification/krb5_trixie_backport/materials.sh",
     "qualification/krb5_trixie_backport/source.sha256",
     "qualification/krb5_trixie_backport/test-patch.sha256",
@@ -233,6 +235,7 @@ QUALIFICATION_FILES = frozenset({
 })
 QUALIFICATION_DIRS = frozenset({
     "qualification",
+    "qualification/acl_source",
     "qualification/krb5_trixie_backport",
     "qualification/debian_138_refresh",
 })
