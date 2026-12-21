@@ -13,6 +13,9 @@ et le module pur Perl extrait (SHA-256
 sont épinglés. Le lecteur contrôle le nom, la version, la licence et le
 remplacement de la substitution `\s*\z` par `\s+\z`. Seul `YAML.pm` est copié
 dans la zone locale de Perl ; un reçu public conserve les empreintes.
+Le fichier source Debian `libcpan-meta-yaml-perl_0.021-1.dsc` publie la même
+empreinte SHA-256 pour son archive amont de 50 885 octets. Cette corroboration
+n'est pas une vérification de signature dans la construction actuelle.
 
 La construction hors réseau vérifie la version 0.021, le chemin effectivement
 chargé par `perl -MCPAN::Meta::YAML` et l'empreinte du fichier installé. La CI
@@ -28,4 +31,5 @@ Un scanner fondé sur la version du paquet peut donc continuer à signaler le
 constat. Aucune exception ni modification des seuils du scan n'en découle.
 
 Références : [suivi Debian](https://security-tracker.debian.org/tracker/CVE-2026-148636),
-[distribution amont](https://metacpan.org/release/ETHER/CPAN-Meta-YAML-0.021).
+[distribution amont](https://metacpan.org/release/ETHER/CPAN-Meta-YAML-0.021),
+[source Debian](https://deb.debian.org/debian/pool/main/libc/libcpan-meta-yaml-perl/libcpan-meta-yaml-perl_0.021-1.dsc).
