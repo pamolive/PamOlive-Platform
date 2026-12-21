@@ -8,7 +8,6 @@ from unittest import TestCase
 
 from deploy import perl_module_binding as binding
 
-
 IMAGE = "sha256:" + "a" * 64
 ARCHIVE = "b" * 64
 ROOTS = ["/usr/share/perl5", "/etc/perl"]

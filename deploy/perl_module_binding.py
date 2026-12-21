@@ -7,9 +7,7 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
-from pathlib import PurePosixPath
-
+from pathlib import Path, PurePosixPath
 
 SCHEMA = "pamolive.perl-module-binding/1"
 SUFFIXES = (
