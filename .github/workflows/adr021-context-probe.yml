@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      BUILD_CONTEXT_SHA256: 958667b217baf42a9989e80a301b7383ca9f83f489858b8eafd25c14cc7b7b94
+      BUILD_CONTEXT_SHA256: b562225a68c4493b045f2e1097881301b8d68bd059b2695bf2407cc21a9d8a67
     steps:
       - name: Receive the exact source revision
         timeout-minutes: 1

@@ -46,6 +46,24 @@ RUN --network=none install -m 0755 /python-xml-build/pyexpat.cpython-312-x86_64-
 RUN --network=none python -I -B -S /opt/expat4/abi_gate.py capture /usr/share/pamolive/expat4/after && python -I -B -S /opt/expat4/abi_gate.py compare /expat-before.json /usr/share/pamolive/expat4/after/ABI.json
 RUN --network=none python -I -B -S /opt/expat4/qualify_linux.py /expat-materials /expat-tests
 
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS cairo-trixie-source
+RUN test "$(dpkg --print-architecture)" = amd64 \
+    && test -s /usr/share/keyrings/debian-archive-keyring.gpg
+COPY deploy/cairo-headless/trixie.sources deploy/cairo-headless/source-apt.conf deploy/cairo-headless/source.sha256 deploy/cairo-headless/materials.sh /opt/cairo-inputs/
+WORKDIR /opt/cairo-source
+RUN sh /opt/cairo-inputs/materials.sh acquire
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS cairo-trixie-package
+COPY --chmod=0444 deploy/cairo-headless/source.sha256 deploy/cairo-headless/prepare.py deploy/cairo-headless/disabled-exports.txt deploy/cairo-headless/materials.sh /opt/cairo-inputs/
+RUN sh /opt/cairo-inputs/materials.sh toolchain
+WORKDIR /opt/cairo-build
+COPY --from=cairo-trixie-source /opt/cairo-source/ ./
+RUN --network=none sh /opt/cairo-inputs/materials.sh prepare
+USER 65534:65534
+WORKDIR /opt/cairo-build/tree
+ENV HOME=/opt/cairo-build LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=parallel=2
+RUN --network=none sh /opt/cairo-inputs/materials.sh build
+
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-official
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ca-certificates gpgv debian-archive-keyring && rm -rf /var/lib/apt/lists/*
 COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
@@ -86,7 +104,20 @@ RUN --network=none dpkg --install /tmp/expat-sdk/*.deb && rm -r /tmp/expat-sdk
 
 FROM expat-sdk AS freerdp-builder
 ARG JANSSON_DEBIAN_VERSION
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential cmake pkg-config curl ca-certificates gnupg patchelf libssl-dev zlib1g-dev libjpeg62-turbo-dev libjansson-dev=${JANSSON_DEBIAN_VERSION} patch libicu-dev liburiparser-dev libcairo2-dev
+COPY --chmod=0444 deploy/cairo-headless/materials.sh deploy/cairo-headless/package.sha256 /opt/cairo-inputs/
+RUN --mount=from=cairo-trixie-package,source=/opt/cairo-build,target=/packages,ro \
+    cairo='1.18.4-1+pamolive13u1' \
+    && sh /opt/cairo-inputs/materials.sh verify-packages /packages \
+    && apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends --no-remove \
+      build-essential cmake pkg-config curl ca-certificates gnupg patchelf \
+      libssl-dev zlib1g-dev libjpeg62-turbo-dev libjansson-dev=${JANSSON_DEBIAN_VERSION} \
+      patch libicu-dev liburiparser-dev \
+      "/packages/libcairo2_${cairo}_amd64.deb" \
+      "/packages/libcairo2-dev_${cairo}_amd64.deb" \
+      "/packages/libcairo-gobject2_${cairo}_amd64.deb" \
+      "/packages/libcairo-script-interpreter2_${cairo}_amd64.deb" \
+    && test "$(dpkg-query -W -f='${Version}' libcairo2-dev)" = "$cairo"
 COPY --from=krb5-official /packages/runtime /tmp/pamolive-krb5-runtime
 COPY --from=krb5-official /packages/sdk /tmp/pamolive-krb5-sdk
 RUN apt-get install -y --no-install-recommends /tmp/pamolive-krb5-runtime/*.deb /tmp/pamolive-krb5-sdk/*.deb && rm -r /tmp/pamolive-krb5-runtime /tmp/pamolive-krb5-sdk && rm -rf /var/lib/apt/lists/*
@@ -99,7 +130,12 @@ RUN sh /build-freerdp.sh
 
 FROM freerdp-builder AS guacd-builder
 ENV PKG_CONFIG_PATH=/opt/pamolive-freerdp/lib/pkgconfig LD_LIBRARY_PATH=/opt/pamolive-freerdp/lib
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends libtool-bin libcairo2-dev libpng-dev libpango1.0-dev libssh2-1-dev uuid-dev && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends --no-remove \
+      libtool-bin libcairo2-dev=1.18.4-1+pamolive13u1 libpng-dev \
+      libpango1.0-dev libssh2-1-dev uuid-dev \
+    && test "$(dpkg-query -W -f='${Version}' libcairo2)" = '1.18.4-1+pamolive13u1' \
+    && rm -rf /var/lib/apt/lists/*
 COPY deploy/build-guacd.sh /build-guacd.sh
 COPY deploy/guacd-deny-rdp-redirection.patch /guacd-deny-rdp-redirection.patch
 COPY deploy/guacd-freerdp3-gdi-lifecycle.patch /guacd-freerdp3-gdi-lifecycle.patch
@@ -118,7 +154,19 @@ RUN --network=none export PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHEC
 FROM expat-runtime AS runtime-build
 ARG JANSSON_DEBIAN_VERSION
 ARG LIBPQ_DEBIAN_VERSION
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends libcairo2 libpng16-16t64 libjpeg62-turbo libpango-1.0-0 libpangocairo-1.0-0 libssh2-1t64 libssl3t64 libjansson4=${JANSSON_DEBIAN_VERSION} libkrb5-3 libgssapi-krb5-2 libicu76 liburiparser1 zlib1g fonts-dejavu-core libldap2 libsasl2-2 libpq5=${LIBPQ_DEBIAN_VERSION} && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0444 deploy/cairo-headless/materials.sh deploy/cairo-headless/package.sha256 /opt/cairo-inputs/
+RUN --mount=from=cairo-trixie-package,source=/opt/cairo-build,target=/packages,ro \
+    cairo='1.18.4-1+pamolive13u1' \
+    && sh /opt/cairo-inputs/materials.sh verify-packages /packages \
+    && apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends --no-remove \
+      "/packages/libcairo2_${cairo}_amd64.deb" libpng16-16t64 \
+      libjpeg62-turbo libpango-1.0-0 libpangocairo-1.0-0 libssh2-1t64 \
+      libssl3t64 libjansson4=${JANSSON_DEBIAN_VERSION} libkrb5-3 \
+      libgssapi-krb5-2 libicu76 liburiparser1 zlib1g fonts-dejavu-core \
+      libldap2 libsasl2-2 libpq5=${LIBPQ_DEBIAN_VERSION} \
+    && test "$(dpkg-query -W -f='${Version}' libcairo2)" = "$cairo" \
+    && rm -rf /opt/cairo-inputs /var/lib/apt/lists/*
 COPY --from=ncurses-source-builder /work/build/ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb /tmp/pamolive-ncurses-bin.deb
 RUN --network=none test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2' \
     && echo 'd2ea7bb3f4a482e5f6162c4d9f9b120615da766952c309799c1416bea5f61090  /tmp/pamolive-ncurses-bin.deb' | sha256sum --check --status \
