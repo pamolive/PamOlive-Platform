@@ -163,6 +163,33 @@ class RuntimeEnvironmentTests(TestCase):
                 with self.subTest(path=path), self.assertRaises(RuntimeError):
                     probe.check_mounts(text, processes=self.init_processes(), supervisor="2")
 
+    def test_startup_checks_actual_proc_mounts_before_services(self):
+        root = b"Uid:\t0 0 0 0\nGid:\t0 0 0 0\nNoNewPrivs:\t1\n"
+        sources = {
+            "/proc/1/status": root + b"PPid:\t0\n",
+            "/proc/1/cmdline": b"/sbin/docker-init\0--\0python\0deploy/runtime.py\0",
+            "/proc/2/status": root + b"PPid:\t1\n",
+            "/proc/2/cmdline": b"python\0deploy/runtime.py\0",
+            "/proc/self/mountinfo": self.init_mounts().encode(),
+        }
+
+        def read_source(path, maximum):
+            raw = sources[path.as_posix()]
+            self.assertLessEqual(len(raw), maximum)
+            return raw
+
+        with (
+            self.init_files(),
+            patch.object(probe.os, "getpid", return_value=2),
+            patch.object(probe, "read_bounded", side_effect=read_source),
+        ):
+            probe.check_startup_mounts()
+            sources["/proc/self/mountinfo"] += (
+                b"4 1 0:4 / /usr/share/perl5/Module ro - tmpfs tmpfs rw\n"
+            )
+            with self.assertRaisesRegex(RuntimeError, "runtime_shadow_mount"):
+                probe.check_startup_mounts()
+
     def application(self):
         return application_environment(
             {
@@ -496,10 +523,12 @@ class RuntimeEnvironmentTests(TestCase):
             patch.object(os, "geteuid", return_value=0, create=True),
             patch.object(runtime, "children", []),
             patch.object(runtime, "stopping", False),
+            patch.object(probe, "check_startup_mounts") as mount_profile,
             patch("signal.signal"),
             patch.object(runtime.subprocess, "Popen", return_value=child) as launch,
         ):
             self.assertEqual(runtime.main(), 1)
+        mount_profile.assert_called_once_with()
         self.assertEqual(launch.call_count, 3)
         actual_web = list(launch.call_args_list[1].args[0])
         # The supervisor uses sys.executable; this pure test also runs on Windows.
@@ -518,6 +547,22 @@ class RuntimeEnvironmentTests(TestCase):
                 self.assertEqual(
                     set(call.kwargs["env"]), {"PATH", "LANG", "LD_LIBRARY_PATH", "PYTHONUNBUFFERED"}
                 )
+
+    def test_supervisor_refuses_mount_failure_before_any_child(self):
+        environment = self.application()
+        environment["SECRET_KEY"] = "s" * 64
+        environment["PAMOLIVE_ENCRYPTION_KEY"] = "e" * 64
+        with (
+            patch.object(os, "environ", environment),
+            patch.object(os, "geteuid", return_value=0, create=True),
+            patch.object(
+                probe, "check_startup_mounts", side_effect=RuntimeError("runtime_shadow_mount")
+            ),
+            patch.object(runtime.subprocess, "Popen") as launch,
+            self.assertRaisesRegex(RuntimeError, "runtime_shadow_mount"),
+        ):
+            runtime.main()
+        launch.assert_not_called()
 
     def test_importing_both_modules_performs_no_runtime_or_network_actions(self):
         root = Path(__file__).resolve().parents[1]

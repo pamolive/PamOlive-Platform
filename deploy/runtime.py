@@ -159,6 +159,12 @@ def main():
     if os.geteuid() != 0:
         raise SystemExit("Le superviseur doit pouvoir démarrer ses deux utilisateurs isolés.")
     web_env = application_environment(os.environ)
+    try:
+        from deploy.check_runtime import check_startup_mounts
+    except ModuleNotFoundError:
+        # python deploy/runtime.py starts with deploy/ as sys.path[0].
+        from check_runtime import check_startup_mounts
+    check_startup_mounts()
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)

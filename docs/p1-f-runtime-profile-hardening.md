@@ -112,6 +112,18 @@ un montage racine `ro`, et un superbloc `ro` ne masque pas un montage racine
 `rw`. Les lectures `/proc`, environnements et montages sont bornées.
 La sonde termine par le contrôle HTTP de santé existant.
 
+Le superviseur applique désormais cette même politique de montages **avant** de
+lancer web, jobs et le moteur natif. Il lit uniquement les statuts et commandes
+de PID1 et de son propre PID, ainsi que son `mountinfo` borné. L'identité de
+Docker init, la racine en lecture seule, le tmpfs attendu et l'absence de
+montage masquant `/usr`, `/app` ou leurs ancêtres sont vérifiés par
+`check_mounts()`. Un profil de lancement incompatible échoue avant l'ouverture
+des services. La sonde complète continue de vérifier ensuite les processus et
+environnements effectifs ; ce nouveau contrôle ne délivre aucune disposition
+pour les CVE Perl du scanner. Il suppose que l'image et le code du superviseur
+exécuté sont ceux qui ont été qualifiés ; un administrateur de l'hôte capable
+de remplacer ce code avant son exécution reste hors de cette garantie.
+
 ### Init Docker et frontière de confiance hôte
 
 L’essai effectif B3r5-r2 du14novembre a révélé un refus de la sonde sur le
