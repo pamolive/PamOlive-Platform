@@ -12,8 +12,9 @@ et le module pur Perl extrait (SHA-256
 `9e5fdc4a9afe31243056c69a9bd1e6b642181697c9ea54e4c2f04b4d6d5f35a8`)
 sont épinglés. Le script contrôle aussi le nom, la version et la licence
 `perl_5` de la distribution. Seul `Load.pm` est copié dans la zone locale
-standard de Perl ; le téléchargement et l'extraction ne sont pas présents
-dans l'image finale. Un reçu public dans
+standard de Perl. L'archive n'est pas copiée dans l'image finale ; le script
+de recette reste présent sous `/app/deploy`, avec les autres sources de
+déploiement, sans être invoqué au lancement. Un reçu public dans
 `/usr/share/pamolive/perl-module-load/receipt.json` conserve les empreintes.
 
 La construction hors réseau vérifie le SHA-256 du fichier installé, sa version
