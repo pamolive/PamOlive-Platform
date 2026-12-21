@@ -5,7 +5,7 @@
   "deploy/native_inventory.py": "0ae411ff3971470b7d62aba8d27bf307e948258aac2853ed82fdddcf8edd20c1",
   "deploy/native_sbom.py": "4e577c124b5899fdd458466fd33d9f4d75075c173366c02d95ac5f73a6158075",
   "deploy/qualify_image_scan.py": "9abac78e740dacf7988feed73d81cabca735971fc2aaf2506ffc99240109f449",
-  "Dockerfile": "e41461e45cc90008ff1cf2dcb1a744a71e71f9b4303e4352e84b12bbd1882a85",
+  "Dockerfile": "8d065b5696f670a55b128aa7d84e3084b746248882a8abaf00837b088c701f13",
   "tests/fixtures/json_backend_reference.c": "20219f982f64dee9338fc86b141fe77bc19db5692f7abf687963031f9790bb6f",
   "tests/fixtures/winpr_jansson_regression.c": "94c6ed39e585ab8014904d0fc297da0873a2823450f82cb0c38e141af96f0482",
   "tests/test_jansson_image_absence.py": "cb0de8537f143d10a0067fce9cf9d6de9e4090f80c9d23a7bc5286361b261738",
