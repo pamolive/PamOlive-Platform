@@ -1,5 +1,6 @@
 """Verify the installed SASL libraries and their native consumers without connecting."""
 
+import ctypes
 import json
 import os
 import subprocess
@@ -79,6 +80,55 @@ def assert_dependency(checks, path, soname):
     checks.require(soname in dynamic["needed"], "native_dependency_missing")
 
 
+def check_digestmd5_unavailable(checks, core):
+    """Ask the loaded client library to select the forbidden mechanism."""
+    library = ctypes.CDLL(str(core))
+    initialize = library.sasl_client_init
+    initialize.argtypes = [ctypes.c_void_p]
+    initialize.restype = ctypes.c_int
+    result = initialize(None)
+    checks.require(result in (0, -4), "sasl_client_init")
+    if result == -4:  # SASL_NOMECH: no client mechanisms were loaded.
+        library.sasl_done()
+        return result
+
+    connection = ctypes.c_void_p()
+    create = library.sasl_client_new
+    create.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+                       ctypes.c_char_p, ctypes.c_void_p, ctypes.c_uint,
+                       ctypes.POINTER(ctypes.c_void_p)]
+    create.restype = ctypes.c_int
+    start = library.sasl_client_start
+    start.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p,
+                      ctypes.POINTER(ctypes.c_char_p), ctypes.POINTER(ctypes.c_uint),
+                      ctypes.POINTER(ctypes.c_char_p)]
+    start.restype = ctypes.c_int
+    dispose = library.sasl_dispose
+    dispose.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+    dispose.restype = None
+    done = library.sasl_done
+    done.argtypes = []
+    done.restype = None
+    try:
+        result = create(b"ldap", b"directory.invalid", None, None, None, 0,
+                        ctypes.byref(connection))
+        checks.require(result in (0, -4), "sasl_client_new")
+        if result == -4:
+            return result
+        output = ctypes.c_char_p()
+        length = ctypes.c_uint()
+        mechanism = ctypes.c_char_p()
+        result = start(connection, b"DIGEST-MD5", None,
+                       ctypes.byref(output), ctypes.byref(length),
+                       ctypes.byref(mechanism))
+        checks.require(result == -4, "digestmd5_mechanism_available")
+        return result
+    finally:
+        if connection.value:
+            dispose(ctypes.byref(connection))
+        done()
+
+
 def check_mappings(checks, paths):
     expected = {path.name.split(".", 1)[0]: path for path in paths}
     identities = {prefix: path.stat() for prefix, path in expected.items()}
@@ -119,6 +169,7 @@ def collect(checks):
     libraries = check_packages(checks)
     core = Path(libraries[CORE.name]["path"])
     db = Path(libraries[DB.name]["path"])
+    mechanism_status = check_digestmd5_unavailable(checks, core)
     ldap = checks.trusted_file(LDAP, prefix=SYSTEM)
     pq = checks.trusted_file(PQ, prefix=SYSTEM)
     platlib = Path(sysconfig.get_path("platlib"))
@@ -154,6 +205,7 @@ def collect(checks):
         "libldap": str(ldap),
         "libpq": str(pq),
         "digestmd5_plugin_absent": True,
+        "digestmd5_client_status": mechanism_status,
     }
 
 

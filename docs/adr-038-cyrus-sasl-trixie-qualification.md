@@ -74,6 +74,42 @@ Le scan et les avis courants restent évalués sur l'image finale.
 La CI doit reprendre, sur la nouvelle archive exacte, l'inventaire des deux
 ELF et de leurs propriétaires, la liaison `_ldap`/Psycopg C, un simple bind
 LDAP avec StartTLS et un échange PostgreSQL TLS/SCRAM sur pairs synthétiques.
-Le scan complet demeure inchangé et doit prouver la disparition du constat
-SASL sans nouveau blocage. Les essais et la revue ancienne ne qualifient pas
-automatiquement cette image ; aucune promotion n'est autorisée par cet ADR.
+Le scan complet demeure inchangé. Les essais et la revue ancienne ne qualifient
+pas automatiquement cette image ; aucune promotion n'est autorisée par cet ADR.
+
+## Résultat de la réintégration
+
+La [CI 50696037150](https://github.com/pamolive/PamOlive-Platform/actions/runs/50696037150)
+au commit `3550f28` a passé 2 056 tests PostgreSQL (42 ignorés), 145 tests
+d'annuaire, le build et les contrôles de paquets, d'ELF chargés, LDAP StartTLS
+et PostgreSQL TLS/SCRAM sur l'image exacte. Son
+[artefact de scan](https://github.com/pamolive/PamOlive-Platform/actions/runs/50696037150/artifacts/17395157760)
+relie l'archive `sha256:00f77315f29d9537102269f5eee7459a88b5f368055536dbcdb06ef829a1bd3d`
+à la configuration `sha256:59b4947132981071b6658331372b01239a36df9d3f4844ef903bedf90739f550`
+(`linux/amd64`). Le runtime contient les deux paquets reconstruits
+`2.1.28+dfsg1-12~pamolive13u1`, dont les octets ELF attendus, et aucun paquet
+général `libsasl2-modules` ni fichier `libdigestmd5*` dans les répertoires
+contrôlés.
+
+Le contrôle runtime suivant appelle aussi l'API cliente de la bibliothèque
+chargée avec la liste de mécanismes `DIGEST-MD5` et exige `SASL_NOMECH`. Il
+détecte ainsi un mécanisme disponible même si son fichier a été renommé dans
+les deux répertoires modules contrôlés. Cette observation isolée ne couvre pas
+une injection de modules par montage ou par changement du profil de lancement.
+
+La politique refuse toujours 37 entrées, dont `CVE-2026-107161`. Le groupe
+SASL a changé d'empreinte avec la version ; les 36 autres identités sont
+inchangées. Debian classe encore Trixie comme vulnérable, alors que le
+correctif source `-12` est reconnu pour Forky/Sid. Le suffixe `~pamolive13u1`
+est antérieur à `-12` dans l'ordre des versions Debian ; le remplacer pour
+modifier uniquement l'attribution du scanner ne prouverait aucune correction.
+Le patch source cible `plugins/digestmd5.c` et son test adversarial Debian
+nécessite `libsasl2-modules`, absent de l'image produit. La présence du patch,
+l'absence du module et les échanges LDAP/PostgreSQL sont trois preuves
+distinctes. Une décision de portée exige encore une revue indépendante et une
+règle d'admission liée à l'archive et au profil de montage. Le chemin actuel
+`fixed_by_backport` est réservé à un ancien cas Kerberos et l'autorité de
+construction de la recette ADR-021 reste refusée par
+`recipe_build_authority_unavailable` ; cette qualification SASL ne peut pas
+être convertie en exception par simple ajout de JSON ou de noms de relecteurs.
+Le gate reste fermé.
