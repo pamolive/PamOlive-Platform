@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 SOURCE_VERSION = "3.55.0-1"
-VERSION = f"{SOURCE_VERSION}~pamolive13u1"
+VERSION = f"{SOURCE_VERSION}~pamolive13u2"
 
 
 def tune(root):
@@ -29,9 +29,9 @@ def tune(root):
     prefix = (
         f"sqlite3 ({VERSION}) trixie; urgency=medium\n\n"
         "  * Rebuild for Trixie with its Tcl 9.0 SDK.\n"
-        "  * Backport four pinned upstream FTS5 security commits.\n\n"
+        "  * Backport one pinned SQLite core pointer fix and four FTS5 security commits.\n\n"
         " -- PamOlive Build <pamolive-automation@users.noreply.github.com>"
-        "  Mon, 23 Nov 2026 00:00:00 +0000\n\n"
+        "  Mon, 21 Dec 2026 00:00:00 +0000\n\n"
     ).encode("ascii")
     updated[changelog] = prefix + original
     for path, contents in updated.items():

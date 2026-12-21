@@ -23,6 +23,10 @@ case "${1-}" in
     (cd /opt/sqlite-inputs/patches && sha256sum --check --strict ../patches.sha256)
     dpkg-source -x sqlite3_3.55.0-1.dsc tree
     cd tree
+    git apply --check --include='src/vdbeapi.c' \
+      /opt/sqlite-inputs/patches/64d79a5962b8ab0dbc77526a41efdc3002c740b6.patch
+    git apply --whitespace=nowarn --include='src/vdbeapi.c' \
+      /opt/sqlite-inputs/patches/64d79a5962b8ab0dbc77526a41efdc3002c740b6.patch
     for patch in \
       3504ed01978e059f6cdc1610d91e6ce77b59cd2b \
       028c36f0c9d947aae67fe00aa37b7464c6596d7a \

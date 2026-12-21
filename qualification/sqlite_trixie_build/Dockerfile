@@ -40,17 +40,17 @@ RUN --network=none mkdir -m 0755 /baseline \
  && python -I -B /opt/sqlite-checks/abi.py baseline > /baseline/abi.json
 
 FROM runtime AS candidate
-COPY --from=toolchain /opt/sqlite-build/libsqlite3-0_3.55.0-1~pamolive13u1_amd64.deb /tmp/
+COPY --from=toolchain /opt/sqlite-build/libsqlite3-0_3.55.0-1~pamolive13u2_amd64.deb /tmp/
 COPY --from=baseline /baseline/ /baseline/
 RUN --network=none set -eu; \
-    package=/tmp/libsqlite3-0_3.55.0-1~pamolive13u1_amd64.deb; \
+    package=/tmp/libsqlite3-0_3.55.0-1~pamolive13u2_amd64.deb; \
     test "$(dpkg-deb -f "$package" Package)" = libsqlite3-0; \
     test "$(dpkg-deb -f "$package" Source)" = sqlite3; \
-    test "$(dpkg-deb -f "$package" Version)" = '3.55.0-1~pamolive13u1'; \
+    test "$(dpkg-deb -f "$package" Version)" = '3.55.0-1~pamolive13u2'; \
     test "$(dpkg-deb -f "$package" Architecture)" = amd64; \
     dpkg --install "$package"; \
     test -z "$(dpkg --audit)"; \
-    test "$(dpkg-query -W -f='${Version}' libsqlite3-0)" = '3.55.0-1~pamolive13u1'; \
+    test "$(dpkg-query -W -f='${Version}' libsqlite3-0)" = '3.55.0-1~pamolive13u2'; \
     dpkg --verify libsqlite3-0; \
     mkdir -m 0755 /evidence; \
     dpkg-query -W -f='${Package}|${Source}|${Version}|${Architecture}|${Status}\n' libsqlite3-0 > /evidence/candidate-runtime.txt; \

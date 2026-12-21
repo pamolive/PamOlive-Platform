@@ -7,6 +7,10 @@ patches=/opt/sqlite-inputs/patches
 
 # Apply only the upstream regression tests after building the pinned package.
 # fts5content.test does not apply to Debian's 3.55.0 source and is excluded.
+git apply --check --include=ext/rtree/rtreeE.test \
+  "$patches/64d79a5962b8ab0dbc77526a41efdc3002c740b6.patch"
+git apply --whitespace=nowarn --include=ext/rtree/rtreeE.test \
+  "$patches/64d79a5962b8ab0dbc77526a41efdc3002c740b6.patch"
 git apply --check \
   --include=ext/fts5/test/fts5aux.test \
   --include=ext/fts5/test/fts5corrupt3.test \
@@ -43,15 +47,18 @@ summary=/opt/sqlite-build/adversarial-summary.txt
 : > "$summary"
 sha256sum debian/8.6/fts5.c >> "$summary"
 failures=0
-for test in \
-  fts5aux \
-  fts5corrupt3 \
-  fts5corrupt5 \
-  fts5corruptD \
-  fts5misc \
-  fts5secure; do
+for source in \
+  ext/rtree/rtreeE.test \
+  ext/fts5/test/fts5aux.test \
+  ext/fts5/test/fts5corrupt3.test \
+  ext/fts5/test/fts5corrupt5.test \
+  ext/fts5/test/fts5corruptD.test \
+  ext/fts5/test/fts5misc.test \
+  ext/fts5/test/fts5secure.test; do
+  test=${source##*/}
+  test=${test%.test}
   log="/opt/sqlite-build/$test.log"
-  if timeout 180 debian/8.6/testfixture "ext/fts5/test/$test.test" > "$log" 2>&1; then
+  if timeout 180 debian/8.6/testfixture "$source" > "$log" 2>&1; then
     result=$(grep -E '0 errors out of [1-9][0-9]* tests' "$log" | tail -n 1)
     if [ -n "$result" ]; then
       printf '%s: %s\n' "$test" "$result" >> "$summary"

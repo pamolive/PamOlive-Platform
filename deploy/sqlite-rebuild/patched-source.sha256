@@ -4,3 +4,4 @@
 feec7cac35969e1614c154f71865b5206efe804c9932aa573240e16a495bd21c  ext/fts5/fts5Int.h
 5af01ac83d1eccb04bab4713b7fbdcaebf1349f50245e9b632051defc6dcb049  ext/fts5/fts5_config.c
 e73efb77ceedeecb251067e643e78bafd974f9f7e3045e2887e0061d1030cf26  ext/fts5/fts5_expr.c
+e00aed442fa8977bae5706fdc1e824d7e81c5e2d257e1f41da515a35bbed1140  src/vdbeapi.c
