@@ -1908,12 +1908,12 @@ class RootAptCacheTests(unittest.TestCase):
                         if failure == "simulation":
                             raise ValueError("command_UNKNOWN")
                         return (
-                            b"Inst google-chrome-stable (159.0.8154.58-1)\n"
-                            b"Conf google-chrome-stable (159.0.8154.58-1)\n"
+                            b"Inst google-chrome-stable (159.0.8154.112-1)\n"
+                            b"Conf google-chrome-stable (159.0.8154.112-1)\n"
                         )
                     return b""
                 events.append("query")
-                return b"google-chrome-stable\n159.0.8154.58-1\namd64\ninstall ok installed\n"
+                return b"google-chrome-stable\n159.0.8154.112-1\namd64\ninstall ok installed\n"
 
         def copy(private, source, expected):
             events.append("copy")

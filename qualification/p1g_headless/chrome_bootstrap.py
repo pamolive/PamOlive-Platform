@@ -19,7 +19,7 @@ ROOT = HERE.parents[1]
 TARGET = Path("/opt/google/chrome/chrome")
 PIN_PATH = "qualification/p1g_headless/chrome-bootstrap-pins.json"
 ROOT_INTERPRETER = "/usr/bin/python3.12"
-ROOT_CACHE_BASENAME = "google-chrome-stable_159.0.8154.58-1_amd64.deb"
+ROOT_CACHE_BASENAME = "google-chrome-stable_159.0.8154.112-1_amd64.deb"
 ROOT_INTERPRETER_SCHEMA = "pamolive.chrome-root-interpreter/1"
 INSTALLED_SCHEMA = "pamolive.chrome-bootstrap/3"
 ROOT_FLAGS = {
@@ -366,12 +366,12 @@ def root_cache_copy(private, source, expected):
     need(
         os.getuid() == os.geteuid() == 0
         and expected["Package"] == "google-chrome-stable"
-        and expected["Version"] == "159.0.8154.58-1"
+        and expected["Version"] == "159.0.8154.112-1"
         and expected["Architecture"] == "amd64"
         and expected["Filename"] == "pool/main/g/google-chrome-stable/" + ROOT_CACHE_BASENAME
-        and expected["Size"] == "151925020"
+        and expected["Size"] == "151773312"
         and expected["SHA256"]
-        == "5ab9d93f3a84a2b1d9b5f40ef0561a5f67a242c073988054654f97ba2fa98e9a",
+        == "41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84",
         "apt_cache_package",
     )
     cache, package = root_cache_paths(private)

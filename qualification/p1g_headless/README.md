@@ -13,9 +13,9 @@ the same-repository PR also runs the six disposable SCIM journeys, the native
 SSH fixture and the separate RDP fixture on distinct test databases. A green
 job without those named steps is not a qualification of the combined path.
 These receipts do not qualify a production image.
-The December 12, 2026 Chrome metadata refresh pins the vendor-signed Release,
+The December 21, 2026 Chrome metadata refresh pins the vendor-signed Release,
 its detached signature, the Release-bound Packages index, and the exact
-`159.0.8154.58-1` amd64 package. The existing Google public key and selected
+`159.0.8154.112-1` amd64 package. The existing Google public key and selected
 signer are unchanged. The seven-day Release freshness check remains mandatory;
 this candidate must be refreshed and rerun if that window expires before CI.
 The locked Playwright 1.65.2 Linux wheel contains a 150,348,872-byte Node
