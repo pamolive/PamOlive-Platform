@@ -691,25 +691,15 @@ jobs:
           report="$proof/perl-module-runtime.json"
           test -f "$metadata" && test -f "$proof/policy-result.json" && test -f "$script"
           test ! -e "$raw" && test ! -e "$report"
-          image_id=$(python - "$metadata" <<'PY'
-          import json
-          import re
-          import sys
-          from pathlib import Path
-
-          value = json.loads(Path(sys.argv[1]).read_bytes())["image_id"]
-          if not isinstance(value, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
-              raise SystemExit(1)
-          print(value)
-          PY
-          )
-          test "$(docker image inspect --format '{{.Id}}' "$image_id")" = "$image_id"
+          image_ref=$(python -m deploy.qualified_image verified-loaded-id \
+            "$RUNNER_TEMP/pamolive-qualified-image" --revision "$GITHUB_SHA")
+          test "$(docker image inspect --format '{{.Id}}' "$image_ref")" = "$image_ref"
           timeout --signal=TERM --kill-after=5s 30s docker run --rm -i --pull never \
             --no-healthcheck --user 65534:65534 --network none --cpus 1 \
             --memory 128m --memory-swap 128m --pids-limit 32 --cap-drop ALL \
             --security-opt no-new-privileges --read-only \
             --tmpfs /tmp:size=8m,mode=1777,noexec,nosuid,nodev \
-            --entrypoint python "$image_id" -I -B -S - < "$script" > "$raw"
+            --entrypoint python "$image_ref" -I -B -S - < "$script" > "$raw"
           python - "$metadata" "$raw" "$report" "$script" <<'PY'
           import hashlib
           import json
