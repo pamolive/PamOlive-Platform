@@ -184,11 +184,15 @@ class RuntimeEnvironmentTests(TestCase):
             patch.object(probe, "read_bounded", side_effect=read_source),
         ):
             probe.check_startup_mounts()
-            sources["/proc/self/mountinfo"] += (
-                b"4 1 0:4 / /usr/share/perl5/Module ro - tmpfs tmpfs rw\n"
-            )
-            with self.assertRaisesRegex(RuntimeError, "runtime_shadow_mount"):
-                probe.check_startup_mounts()
+            for target in ("/usr/share/perl5/Module", "/etc/perl/Module"):
+                sources["/proc/self/mountinfo"] = (
+                    self.init_mounts()
+                    + f"4 1 0:4 / {target} ro - tmpfs tmpfs ro\n"
+                ).encode()
+                with self.subTest(target=target), self.assertRaisesRegex(
+                    RuntimeError, "runtime_shadow_mount"
+                ):
+                    probe.check_startup_mounts()
 
     def application(self):
         return application_environment(
@@ -415,6 +419,18 @@ class RuntimeEnvironmentTests(TestCase):
         ):
             added = f"3 1 0:3 / {target} rw - tmpfs tmpfs rw,size=1024k\n"
             with self.subTest(target=target), self.assertRaises(RuntimeError):
+                probe.check_mounts(self.mounts() + added)
+
+    def test_perl_inc_mount_cannot_replace_module_load(self):
+        for target in (
+            "/etc/perl",
+            "/etc/perl/Module",
+            "/etc/perl/Module/Load.pm",
+        ):
+            added = f"3 1 0:3 / {target} ro - tmpfs tmpfs ro,size=1024k\n"
+            with self.subTest(target=target), self.assertRaisesRegex(
+                RuntimeError, "runtime_shadow_mount"
+            ):
                 probe.check_mounts(self.mounts() + added)
 
     def services(self):
