@@ -169,7 +169,8 @@ Le scope SBOM déclaré couvre applications et composants natifs explicitement i
 Le résultat du gate conserve le constat historique `targeted_module_path_observations`
 (schéma `/1`, noms littéraux de toutes les couches). Le champ supplémentaire
 `targeted_module_final_observations` (schéma `/2`) examine uniquement les chemins
-`Pod/Text.pm` et `Archive/Tar.pm` sous une liste finie de racines déclarées. Il
+`Pod/Text.pm`, `Archive/Tar.pm`, `Module/Load.pm` et `CPAN/Meta/YAML.pm`
+sous une liste finie de racines déclarées. Il
 reconstitue les nœuds finaux après remplacements, whiteouts et répertoires opaques,
 puis résout au plus 16 liens symboliques, sans extraction ni accès au système hôte.
 Un lien cassé, cyclique, remontant au-delà de `/` ou une écriture ambiguë sous un lien
@@ -184,7 +185,11 @@ démarrage ne sont pas établis. Les deux champs `runtime_absence_proven` et
 modifie ni le verdict, ni les seuils, ni les dispositions VEX. Avant toute
 exception fondée sur une absence de code, il faut mesurer `@INC` dans l'image
 qualifiée, lier cette mesure au digest et borner les volumes/configurations de
-déploiement.
+déploiement. La CI sonde désormais `@INC` et `Module::Load` dans un conteneur
+isolé lancé depuis l'image exacte, puis lie chemin, version et empreinte du
+module au diagnostic de l'archive. Cette liaison est une preuve de couverture
+pour cette configuration d'essai : les montages d'une instance réelle ne sont
+pas évalués et aucun verdict ni seuil du scan n'est modifié.
 
 Reprise ADR-021 : `python -m unittest tests.test_build_recipe tests.test_image_scan_policy tests.test_krb5_inventory` couvre79 tests synthétiques, dont18 de recette et42 de politique. Les nouveaux cas couvrent source/workflow suivi ajouté-retiré-modifié, diagnostics devenus suivis, liens Git Windows, preuves fixes omises, variation honnête des logs, ABI altérée, archive changée entre passes, contexte/config d'un autre sujet,27 consommateurs GCC réellement relus et seulement quatre sorties C variables, assets fermés, ordre/count/digests raw/gzip, padding changé, gzip tronqué, métadonnées étendues et sparse. Aucun scanner, image, réseau, binaire Linux ou base n'est exécuté par cette suite. Le paragraphe suivant conserve la mesure historique du gate avant ADR-021.
 
