@@ -37,9 +37,12 @@ for patch in \
 done
 
 make -C debian/8.6 -j2 testfixture
+grep -q 'FTS5_CURSOR_PTR' debian/8.6/fts5.c
 
 summary=/opt/sqlite-build/adversarial-summary.txt
 : > "$summary"
+sha256sum debian/8.6/fts5.c >> "$summary"
+failures=0
 for test in \
   fts5aux \
   fts5corrupt3 \
@@ -48,20 +51,31 @@ for test in \
   fts5misc \
   fts5secure; do
   log="/opt/sqlite-build/$test.log"
-  if ! timeout 180 debian/8.6/testfixture "ext/fts5/test/$test.test" > "$log" 2>&1; then
-    tail -n 40 "$log"
-    exit 1
+  if timeout 180 debian/8.6/testfixture "ext/fts5/test/$test.test" > "$log" 2>&1; then
+    result=$(grep -E '0 errors out of [1-9][0-9]* tests' "$log" | tail -n 1)
+    if [ -n "$result" ]; then
+      printf '%s: %s\n' "$test" "$result" >> "$summary"
+      continue
+    fi
   fi
-  result=$(grep -E '0 errors out of [1-9][0-9]* tests' "$log" | tail -n 1)
-  test -n "$result"
-  printf '%s: %s\n' "$test" "$result" >> "$summary"
+  failures=$((failures + 1))
+  printf '%s: FAILED\n' "$test" >> "$summary"
+  tail -n 40 "$log"
 done
 log=/opt/sqlite-build/fts5content_154741.log
-if ! timeout 180 debian/8.6/testfixture /opt/sqlite-inputs/fts5content_154741.test > "$log" 2>&1; then
+if timeout 180 debian/8.6/testfixture /opt/sqlite-inputs/fts5content_154741.test > "$log" 2>&1; then
+  result=$(grep -E '0 errors out of [1-9][0-9]* tests' "$log" | tail -n 1)
+  if [ -n "$result" ]; then
+    printf 'fts5content_154741: %s\n' "$result" >> "$summary"
+  else
+    failures=$((failures + 1))
+    printf 'fts5content_154741: FAILED\n' >> "$summary"
+    tail -n 40 "$log"
+  fi
+else
+  failures=$((failures + 1))
+  printf 'fts5content_154741: FAILED\n' >> "$summary"
   tail -n 40 "$log"
-  exit 1
 fi
-result=$(grep -E '0 errors out of [1-9][0-9]* tests' "$log" | tail -n 1)
-test -n "$result"
-printf 'fts5content_154741: %s\n' "$result" >> "$summary"
 cat "$summary"
+test "$failures" -eq 0
