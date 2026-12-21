@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 
@@ -62,14 +63,19 @@ def candidates():
 
 def main():
     module = importlib.util.find_spec('_sqlite3')
+    stdlib = importlib.util.find_spec('sqlite3')
     result = {
         'schema': 'pamolive.sqlite-runtime-diagnostic/1',
         'diagnostic_only': True,
         'authorizes_exception': False,
         'release_qualified': False,
         'image_config_id': os.environ.get('PAMOLIVE_CONFIG_ID'),
-        'package': command(['dpkg-query', '-W', '-f=${Package} ${Version} ${Status}\n', 'libsqlite3-0'], 10),
+        'package': command(
+            ['dpkg-query', '-W', '-f=${Package} ${Version} ${Status}\n', 'libsqlite3-0'], 10
+        ),
         'module_path': module.origin if module else None,
+        'stdlib_path': stdlib.origin if stdlib else None,
+        'cli_path': shutil.which('sqlite3'),
         'apt_purge_simulation': command(['apt-get', '-s', 'purge', 'libsqlite3-0'], 30),
         'inventory': candidates(),
     }
