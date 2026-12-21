@@ -409,7 +409,7 @@ CLI_PAIRS = frozenset(
     (package, prefix + version)
     for package, versions in (
         ("github.com/containerd/containerd/v2", ("2.2.3", "2.4.2")),
-        ("containerd", ("2.4.2",)),
+        ("containerd", ("2.4.2", "2.4.3")),
         ("containerd.io", ("2.4.2",)),
     )
     for version in versions
