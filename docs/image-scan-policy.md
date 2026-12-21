@@ -184,14 +184,16 @@ donne `indeterminate`. `absent` signifie seulement qu'aucun nœud n'est présent
 ce chemin déclaré dans l'image examinée. Les hardlinks déjà établis conservent
 leur présence après la suppression de leur nom source.
 
-Ce diagnostic n'est **pas** une preuve d'absence à l'exécution : la liste `@INC`
-effective de Perl, `PERL5LIB`, les volumes et les injections possibles au
-démarrage ne sont pas établis. Les deux champs `runtime_absence_proven` et
-`authorizes_exception` restent `false` pour tous les états. Ce résultat ne
-modifie ni le verdict, ni les seuils, ni les dispositions VEX. Avant toute
-exception fondée sur une absence de code, il faut mesurer `@INC` dans l'image
-qualifiée, lier cette mesure au digest et borner les volumes/configurations de
-déploiement.
+Ce diagnostic n'est **pas** une preuve générale d'absence à l'exécution. Un
+probe séparé mesure le `@INC` et les surcharges Perl dans un conteneur isolé de
+l'image qualifiée. `deploy.perl_module_binding` relie ce reçu, les chemins
+finaux inspectés et les métadonnées de l'archive exacte ; il refuse un chemin
+`@INC` non couvert, un chemin manquant ou répété, une surcharge d'environnement
+ou un digest incohérent. Son reçu `perl-module-binding.json` indique la
+couverture sans modifier le verdict. Les volumes, autres profils de lancement
+et injections possibles ne sont pas établis ; `runtime_absence_proven` et
+`authorizes_exception` restent `false`. Une éventuelle exception exige aussi
+un profil de déploiement fermé et une revue indépendante.
 
 Reprise ADR-021 : `python -m unittest tests.test_build_recipe tests.test_image_scan_policy tests.test_krb5_inventory` couvre79 tests synthétiques, dont18 de recette et42 de politique. Les nouveaux cas couvrent source/workflow suivi ajouté-retiré-modifié, diagnostics devenus suivis, liens Git Windows, preuves fixes omises, variation honnête des logs, ABI altérée, archive changée entre passes, contexte/config d'un autre sujet,27 consommateurs GCC réellement relus et seulement quatre sorties C variables, assets fermés, ordre/count/digests raw/gzip, padding changé, gzip tronqué, métadonnées étendues et sparse. Aucun scanner, image, réseau, binaire Linux ou base n'est exécuté par cette suite. Le paragraphe suivant conserve la mesure historique du gate avant ADR-021.
 

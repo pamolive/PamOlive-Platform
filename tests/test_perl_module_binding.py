@@ -1,0 +1,117 @@
+"""Adversarial checks for the exact-image Perl diagnostic coverage binding."""
+
+import copy
+import json
+import tempfile
+from pathlib import Path
+from unittest import TestCase
+
+from deploy import perl_module_binding as binding
+
+
+IMAGE = "sha256:" + "a" * 64
+ARCHIVE = "b" * 64
+ROOTS = ["/usr/share/perl5", "/etc/perl"]
+
+
+def fixtures():
+    metadata = {"schema": "pamolive.qualified-image/1", "image_id": IMAGE,
+                "archive_sha256": ARCHIVE}
+    policy = {
+        "schema": "pamolive.image-scan-result.v1", "config_id": IMAGE,
+        "input_sha256": {"archive": ARCHIVE},
+        "targeted_module_final_observations": {
+            "schema": "pamolive.exact-image-module-paths/2",
+            "scope": "final_nodes_at_declared_image_paths_only",
+            "declared_roots": ROOTS,
+            "runtime_absence_proven": False, "authorizes_exception": False,
+            "checks": [{"path": root + suffix, "status": "absent"}
+                       for root in ROOTS for suffix in binding.SUFFIXES],
+        },
+    }
+    runtime = {
+        "schema": "pamolive.perl-module-runtime-observation.v1",
+        "image_config_id": IMAGE, "archive_sha256": ARCHIVE,
+        "inc_roots": list(reversed(ROOTS)), "inc_complete": True,
+        "perl_health": True, "status_valid": True,
+        "perl_env_override_names": [], "module_load": "absent",
+        "runtime_mounts_assessed": False, "authorizes_exception": False,
+    }
+    return metadata, policy, runtime
+
+
+class PerlModuleBindingTests(TestCase):
+    def test_exact_coverage_binds_archive_config_and_observation_without_waiver(self):
+        report = binding.bind(*fixtures())
+        self.assertEqual(report["inc_roots"], 2)
+        self.assertEqual(report["module_paths"], 8)
+        self.assertTrue(report["path_coverage_complete"])
+        self.assertFalse(report["authorizes_exception"])
+        self.assertFalse(report["runtime_mounts_assessed"])
+
+    def test_wrong_archive_or_config_refused(self):
+        for index, key in ((0, "archive_sha256"), (0, "image_id"),
+                           (1, "config_id"), (2, "archive_sha256"),
+                           (2, "image_config_id")):
+            with self.subTest(index=index, key=key):
+                inputs = list(copy.deepcopy(fixtures()))
+                inputs[index][key] = "c" * 64
+                with self.assertRaises(binding.BindingError):
+                    binding.bind(*inputs)
+
+    def test_incomplete_or_extra_inc_roots_refused(self):
+        for roots in ([ROOTS[0]], ROOTS + ["/opt/perl"], [ROOTS[0], ROOTS[0]],
+                      ["relative", ROOTS[1]], ["/../escape", ROOTS[1]]):
+            with self.subTest(roots=roots):
+                metadata, policy, runtime = copy.deepcopy(fixtures())
+                runtime["inc_roots"] = roots
+                with self.assertRaises(binding.BindingError):
+                    binding.bind(metadata, policy, runtime)
+
+    def test_missing_duplicate_or_unknown_path_refused(self):
+        for edit in (lambda rows: rows.pop(),
+                     lambda rows: rows.__setitem__(0, rows[1]),
+                     lambda rows: rows[0].update(path="/opt/perl/Pod/Text.pm"),
+                     lambda rows: rows[0].update(status="unknown")):
+            metadata, policy, runtime = copy.deepcopy(fixtures())
+            edit(policy["targeted_module_final_observations"]["checks"])
+            with self.assertRaises(binding.BindingError):
+                binding.bind(metadata, policy, runtime)
+
+    def test_runtime_override_or_incomplete_probe_refused(self):
+        for key, value in (("perl_env_override_names", ["PERL5LIB"]),
+                           ("inc_complete", False), ("status_valid", False),
+                           ("perl_health", False), ("authorizes_exception", True)):
+            metadata, policy, runtime = copy.deepcopy(fixtures())
+            runtime[key] = value
+            with self.assertRaises(binding.BindingError):
+                binding.bind(metadata, policy, runtime)
+
+    def test_policy_attempted_exception_refused(self):
+        metadata, policy, runtime = copy.deepcopy(fixtures())
+        policy["targeted_module_final_observations"]["authorizes_exception"] = True
+        with self.assertRaises(binding.BindingError):
+            binding.bind(metadata, policy, runtime)
+
+    def test_duplicate_json_keys_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.json"
+            path.write_text('{"schema":"a","schema":"b"}', encoding="ascii")
+            with self.assertRaises(binding.BindingError):
+                binding.read(path)
+
+    def test_cli_writes_bounded_read_only_diagnostic(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inputs = []
+            for index, value in enumerate(fixtures()):
+                path = root / f"input-{index}.json"
+                path.write_text(json.dumps(value), encoding="ascii")
+                inputs.append(str(path))
+            output = root / "result.json"
+            binding.main(["perl_module_binding", *inputs, str(output)])
+            report = json.loads(output.read_text(encoding="ascii"))
+            self.assertEqual(report["schema"], binding.SCHEMA)
+            self.assertFalse(report["authorizes_exception"])
+            with self.assertRaises(FileExistsError):
+                binding.main(["perl_module_binding", *inputs, str(output)])
