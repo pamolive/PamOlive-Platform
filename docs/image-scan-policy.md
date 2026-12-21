@@ -173,6 +173,8 @@ Le résultat du gate conserve le constat historique `targeted_module_path_observ
 liste finie de racines déclarées. Il reconstitue les nœuds finaux après
 remplacements, whiteouts et répertoires opaques,
 puis résout au plus 16 liens symboliques, sans extraction ni accès au système hôte.
+Le quatrième chemin documente le constat `CVE-2026-148636` attribué à `perl-base` ;
+sa présence ou son absence observée ne modifie aucun blocage.
 Un lien cassé, cyclique, remontant au-delà de `/` ou une écriture ambiguë sous un lien
 donne `indeterminate`. `absent` signifie seulement qu'aucun nœud n'est présent à
 ce chemin déclaré dans l'image examinée. Les hardlinks déjà établis conservent
