@@ -164,6 +164,18 @@ Le scope SBOM déclaré couvre applications et composants natifs explicitement i
 
 ## Tests
 
+### Empreinte util-linux dans l'image exacte
+
+Le champ `util_linux_image_observation` compare le reçu de matériaux, les neuf
+versions dpkg et les neuf ELF attendus avec les fichiers finaux de l'archive
+qualifiée. Les chemins remplacés par lien, masqués par whiteout, les statuts dpkg
+dupliqués et les versions divergentes empêchent le constat positif. Cette
+observation est limitée à l'archive ; elle ne prouve ni la correction de chaque
+CVE ni les montages d'une instance future. Elle porte toujours
+`authorizes_exception=false` et ne modifie aucune décision du gate. Le scan
+de la nouvelle image doit être comparé à celui du commit `501895f` avant toute
+revue de risque.
+
 ### Diagnostic des chemins Perl dans l'image exacte
 
 Le résultat du gate conserve le constat historique `targeted_module_path_observations`

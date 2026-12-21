@@ -192,6 +192,74 @@ class ImageScanPolicyTests(TestCase):
                                          source="ncurses")]
         self.assertFalse(self.evaluate()["passed"])
 
+    def test_util_linux_exact_image_observation_rejects_replacement_and_keeps_gate(self):
+        util = gate.util_linux_trixie_materials
+        paths = {path for group in util.ELF_BY_PACKAGE.values() for path in group}
+        elf = bytearray(64)
+        elf[:6] = b"\x7fELF\x02\x01"
+        elf[18:20] = (62).to_bytes(2, "little")
+        binaries = {path: bytes(elf) + path.encode() for path in paths}
+        reviewed = {"installed_elf_sha256": {
+            path: hashlib.sha256(raw).hexdigest() for path, raw in binaries.items()}}
+        receipt = b"synthetic-qualified-util-materials"
+        status = b"\n\n".join(
+            (f"Package: {name}\nStatus: install ok installed\n"
+             f"Architecture: amd64\nVersion: {util.PACKAGE_VERSIONS[name]}\n").encode()
+            for name in util.RUNTIME_PACKAGES)
+
+        def parse(raw):
+            if raw != receipt:
+                raise ValueError("unreviewed_util_linux_materials")
+            return reviewed
+
+        def observe(*, bad_receipt=False, wrong_version=False, wrong_arch=False,
+                    duplicate=False, changed_elf=False, whiteout=False, symlink=False,
+                    oversized_version=False):
+            observed_status = status
+            if wrong_version:
+                observed_status = observed_status.replace(
+                    f"Version: {util.VERSION}".encode(), b"Version: 2.41.5-old", 1)
+            if wrong_arch:
+                observed_status = observed_status.replace(
+                    b"Architecture: amd64", b"Architecture: arm64", 1)
+            if duplicate:
+                observed_status += b"\n\n" + status.split(b"\n\n", 1)[0]
+            if oversized_version:
+                observed_status = observed_status.replace(
+                    f"Version: {util.VERSION}".encode(),
+                    b"Version: " + b"SECRET_MARKER" * 1000, 1)
+            members = [(util.PATH.lstrip("/"), "file",
+                        b"wrong-receipt" if bad_receipt else receipt),
+                       ("var/lib/dpkg/status", "file", observed_status)]
+            members.extend((path.lstrip("/"), "file",
+                            b"changed-elf" if changed_elf and path == "/usr/bin/nsenter"
+                            else raw) for path, raw in binaries.items())
+            layers = [members]
+            if whiteout:
+                layers.append([("usr/bin/.wh.nsenter", "file", b"")])
+            if symlink:
+                layers.append([("usr/bin/nsenter", "symlink", "unshare")])
+            facts = gate.archive_facts(self.layered_module_archive(layers), [],
+                                       read_paths=gate.UTIL_LINUX_OBSERVATION_PATHS)
+            with patch.object(util, "load_reviewed", return_value=reviewed), \
+                    patch.object(util, "parse", side_effect=parse):
+                return gate.util_linux_image_observation(facts)
+
+        clean = observe()
+        self.assertTrue(clean["expected_final_footprint_observed"])
+        self.assertFalse(clean["authorizes_exception"])
+        self.assertEqual(len(clean["elf"]), len(paths))
+        for options in ({"bad_receipt": True}, {"wrong_version": True},
+                        {"wrong_arch": True}, {"duplicate": True},
+                        {"changed_elf": True}, {"whiteout": True},
+                        {"symlink": True}, {"oversized_version": True}):
+            with self.subTest(**options):
+                self.assertFalse(observe(**options)["expected_final_footprint_observed"])
+        self.assertNotIn("SECRET_MARKER", json.dumps(observe(oversized_version=True)))
+        self.os["matches"] = [self.match("CVE-2026-78408", name="util-linux",
+                                         source="util-linux", state="wont-fix")]
+        self.assertFalse(self.evaluate()["passed"])
+
     def test_digestmd5_literal_path_observation_keeps_hidden_layer_and_gate(self):
         clean = gate.archive_facts(self.layered_module_archive([[]]), [])
         clean_report = gate.sasl_digestmd5_path_observation(clean)

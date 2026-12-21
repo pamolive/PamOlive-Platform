@@ -21,12 +21,19 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 try:
-    from deploy import build_recipe, krb5_inventory, krb5_official, qualified_image
+    from deploy import (
+        build_recipe,
+        krb5_inventory,
+        krb5_official,
+        qualified_image,
+        util_linux_trixie_materials,
+    )
 except ModuleNotFoundError:
     import build_recipe
     import krb5_inventory
     import krb5_official
     import qualified_image
+    import util_linux_trixie_materials
 
 SCHEMA = "pamolive.image-scan-policy.v1"
 TOOL_VERSION = "0.121.3"
@@ -84,6 +91,11 @@ NCURSES_PACKAGES = {
 NCURSES_OBSERVATION_PATHS = (
     NCURSES_INFOCMP, "/var/lib/dpkg/status",
     *(item[1] for item in NCURSES_PACKAGES.values()),
+)
+UTIL_LINUX_OBSERVATION_PATHS = (
+    util_linux_trixie_materials.PATH, "/var/lib/dpkg/status",
+    *(path for paths in util_linux_trixie_materials.ELF_BY_PACKAGE.values()
+      for path in paths),
 )
 PERL_MODULE_LOAD_PATH = "/usr/local/share/perl/5.40.1/Module/Load.pm"
 PERL_MODULE_LOAD_RECEIPT = "/usr/share/pamolive/perl-module-load/receipt.json"
@@ -814,6 +826,105 @@ def ncurses_image_observation(facts):
     }
 
 
+def util_linux_image_observation(facts):
+    """Measure the pinned util-linux footprint in the final image only.
+
+    This does not establish that the backported code fixes a CVE and cannot
+    authorize a scanner disposition without independent source review.
+    """
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict)
+            and isinstance(facts.ambiguous_nodes, set) and
+            isinstance(facts.captured, dict) and isinstance(facts.contents, dict),
+            "util_linux_archive_facts")
+    reviewed = util_linux_trixie_materials.load_reviewed()
+    nodes, captured = facts.final_nodes, facts.captured
+    sorted_paths = sorted(nodes)
+    receipt_path = util_linux_trixie_materials.PATH
+    receipt_raw = captured.get(receipt_path)
+    try:
+        receipt_valid = (nodes.get(receipt_path, {}).get("type") == "file" and
+                         _final_image_path_status(nodes, sorted_paths,
+                                                  facts.ambiguous_nodes,
+                                                  receipt_path) == "present" and
+                         util_linux_trixie_materials.parse(receipt_raw) == reviewed)
+    except (ValueError, TypeError):
+        receipt_valid = False
+
+    raw_status = captured.get("/var/lib/dpkg/status")
+    packages, ambiguous = {}, False
+    try:
+        if not isinstance(raw_status, bytes) or len(raw_status) > 2 * 1024**2:
+            raise ValueError("util_linux_dpkg_status_budget")
+        status = raw_status.decode("utf-8").replace("\r\n", "\n")
+        status_valid = True
+    except (ValueError, UnicodeDecodeError):
+        status, status_valid = "", False
+    wanted = set(util_linux_trixie_materials.RUNTIME_PACKAGES)
+    for paragraph in status.split("\n\n"):
+        fields = {}
+        for line in paragraph.splitlines():
+            if line.startswith((" ", "\t")) or ": " not in line:
+                continue
+            name, value = line.split(": ", 1)
+            if name in fields:
+                ambiguous = True
+            fields[name] = value
+        name = fields.get("Package")
+        if name in wanted:
+            if name in packages:
+                ambiguous = True
+            packages[name] = fields
+    package_versions = {}
+    for name in sorted(wanted):
+        fields = packages.get(name, {})
+        version = fields.get("Version")
+        architecture = fields.get("Architecture")
+        package_versions[name] = {
+            "version": version if version == util_linux_trixie_materials.PACKAGE_VERSIONS[name]
+            else None,
+            "architecture": architecture if architecture == "amd64" else None,
+            "installed": fields.get("Status") == "install ok installed",
+        }
+    versions_match = (status_valid and not ambiguous and
+                      nodes.get("/var/lib/dpkg/status", {}).get("type") == "file" and
+                      _final_image_path_status(nodes, sorted_paths,
+                                               facts.ambiguous_nodes,
+                                               "/var/lib/dpkg/status") == "present" and
+                      all(item == {"version": util_linux_trixie_materials.PACKAGE_VERSIONS[name],
+                                   "architecture": "amd64", "installed": True}
+                          for name, item in package_versions.items()))
+
+    observed = {}
+    for path, expected in sorted(reviewed["installed_elf_sha256"].items()):
+        raw = captured.get(path)
+        digest = hashlib.sha256(raw).hexdigest() if isinstance(raw, bytes) else None
+        observed[path] = {"sha256": digest,
+                          "final_type": nodes.get(path, {}).get("type", "absent"),
+                          "matches_pinned_elf": (
+                              digest == expected and
+                              facts.contents.get(path, {}).get("sha256") == digest and
+                              nodes.get(path, {}).get("type") == "file" and
+                              _final_image_path_status(nodes, sorted_paths,
+                                                       facts.ambiguous_nodes, path) == "present")}
+    return {
+        "schema": "pamolive.util-linux-exact-image-observation.v1",
+        "scope": "final_archive_files_only; runtime_mounts_not_assessed",
+        "receipt_matches_pinned_materials": bool(receipt_valid),
+        "dpkg_status_sha256": hashlib.sha256(raw_status).hexdigest()
+        if isinstance(raw_status, bytes) else None,
+        "dpkg_status_utf8_valid": status_valid,
+        "ambiguous_dpkg_status": ambiguous,
+        "packages": package_versions,
+        "elf": observed,
+        "expected_final_footprint_observed": bool(
+            receipt_valid and versions_match and
+            set(observed) == {path for paths in util_linux_trixie_materials.ELF_BY_PACKAGE.values()
+                              for path in paths}
+            and all(item["matches_pinned_elf"] for item in observed.values())),
+        "authorizes_exception": False,
+    }
+
+
 def sasl_digestmd5_path_observation(facts):
     """Literal archive-name diagnostic only; not plugin reachability proof."""
     require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict),
@@ -1523,12 +1634,18 @@ def main(argv=None):
             )
         result["krb5_official"] = official_krb5
         try:
-            ncurses_facts = archive_facts(
-                archive, [], read_paths=NCURSES_OBSERVATION_PATHS)
-            ncurses_observation = ncurses_image_observation(ncurses_facts)
+            native_facts = archive_facts(
+                archive, [], read_paths=(NCURSES_OBSERVATION_PATHS +
+                                         UTIL_LINUX_OBSERVATION_PATHS))
+            ncurses_observation = ncurses_image_observation(native_facts)
+            util_linux_observation = util_linux_image_observation(native_facts)
         except ScanPolicyError as exc:
             ncurses_observation = {
                 "schema": "pamolive.ncurses-exact-image-observation.v1",
+                "error": str(exc), "expected_final_footprint_observed": False,
+                "authorizes_exception": False}
+            util_linux_observation = {
+                "schema": "pamolive.util-linux-exact-image-observation.v1",
                 "error": str(exc), "expected_final_footprint_observed": False,
                 "authorizes_exception": False}
         verified_archive_sha256 = hash_file(archive)
@@ -1550,6 +1667,8 @@ def main(argv=None):
             "image_config_id": metadata["image_id"]}
         result["ncurses_image_observation"] = {
             **ncurses_observation, "image_config_id": metadata["image_id"]}
+        result["util_linux_image_observation"] = {
+            **util_linux_observation, "image_config_id": metadata["image_id"]}
         result["source_targets"] = {"compiled": compiled_target, "positive": positive_target,
                                     "binding": "fixed read-only CI mounts or identical host paths"}
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
