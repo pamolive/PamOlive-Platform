@@ -238,6 +238,21 @@ class RuntimeEnvironmentTests(TestCase):
                 validate_launch_environment(environment)
         validate_launch_environment({"PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"})
 
+    def test_perl_module_and_interpreter_overrides_are_refused(self):
+        for name, value in (
+            ("PERL5LIB", "/tmp/synthetic"),
+            ("PERLLIB", "/tmp/synthetic"),
+            ("PERL5OPT", "-I/tmp/synthetic"),
+            ("PERL5DB", "synthetic"),
+            ("PERL_USE_UNSAFE_INC", "1"),
+            ("PERL_LOCAL_LIB_ROOT", "/tmp/synthetic"),
+            ("PERL5LIB", ""),
+        ):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                validate_launch_environment({name: value})
+            with self.subTest(name=name), self.assertRaises(SystemExit):
+                application_environment({name: value})
+
     def test_preflight_environment_types_and_safe_values_are_explicit(self):
         for environment in ([], None, {"LANG": None}, {"LANG": 1}):
             with self.subTest(type=type(environment).__name__), self.assertRaises(ValueError):
@@ -284,6 +299,8 @@ class RuntimeEnvironmentTests(TestCase):
             ("DISPLAY", ""),
             ("FONTCONFIG_FILE", "/tmp/f"),
             ("LD_PRELOAD", ""),
+            ("PERL5LIB", "/tmp/synthetic"),
+            ("PERL5OPT", ""),
             ("SASL_PATH", ""),
             ("SASL_PLUGINDIR", "/tmp/synthetic"),
             ("XDG_CONFIG_HOME", "/tmp"),
