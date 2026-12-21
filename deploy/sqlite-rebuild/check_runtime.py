@@ -11,9 +11,9 @@ import subprocess
 from pathlib import Path
 
 PACKAGE = "libsqlite3-0"
-REVISION = "3.55.0-1~pamolive13u1"
-PACKAGE_SHA256 = "48d0d9d81dfc6285bc19b89e744bb18ea95675b76713eb265ab2919ce4d1ed80"
-ELF_SHA256 = "ea8c19763fc1c5274dc694388c2da8b30cc9784608856604f5fa159c4605ed01"
+REVISION = "3.55.0-1~pamolive13u2"
+PACKAGE_SHA256 = "70e39f0588442ce7a31ded0078e11c454d75ce832a3b2b724d571ba8d308d655"
+ELF_SHA256 = "187b9fc12f1f76c151abf7686ea57265405bec6d0ed295d9ec8216eba5841e4f"
 LIBRARY_DIRECTORY = Path("/usr/lib/x86_64-linux-gnu")
 LIBRARY = "libsqlite3.so.3.55.0"
 SONAME = "libsqlite3.so.0"

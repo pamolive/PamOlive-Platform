@@ -312,7 +312,7 @@ RUN --network=none --mount=from=util-linux-trixie-export,source=/evidence,target
     && install -d -m 0755 /usr/share/pamolive/util-linux-trixie \
     && install -m 0444 deploy/util-linux-trixie-backport/qualification.json /usr/share/pamolive/util-linux-trixie/qualification.json
 RUN --network=none --mount=from=sqlite-trixie-package,source=/opt/sqlite-build,target=/packages,ro \
-    package='/packages/libsqlite3-0_3.55.0-1~pamolive13u1_amd64.deb' \
+    package='/packages/libsqlite3-0_3.55.0-1~pamolive13u2_amd64.deb' \
     && python -I -B -S deploy/sqlite-rebuild/check_runtime.py --package "$package" \
     && dpkg --install "$package" \
     && test -z "$(dpkg --audit)" \

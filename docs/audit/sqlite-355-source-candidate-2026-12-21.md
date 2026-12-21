@@ -30,7 +30,7 @@ were byte-identical across the two builds. The resulting package SHA-256 is
 `48d0d9d81dfc6285bc19b89e744bb18ea95675b76713eb265ab2919ce4d1ed80`;
 the installed ELF SHA-256 is
 `ea8c19763fc1c5274dc694388c2da8b30cc9784608856604f5fa159c4605ed01`.
-The product candidate checks both pins before and after installing the package
+The `u1` product candidate checked both pins before and after installing the package
 and rechecks the library loaded by an unprivileged process in the exact CI
 image. The [product CI at `bc3ec28`](https://github.com/pamolive/PamOlive-Platform/actions/runs/50887136218)
 passed the exact-image runtime check and PostgreSQL regressions (2,072 passed,
@@ -43,10 +43,18 @@ That `u1` candidate was superseded after the [upstream adversarial run](https://
 found `fts5aux-18.1.2` returning a value where upstream expected `no such
 cursor`. Review of the upstream commit sequence showed that the FTS5 patch
 depends on the preceding core `sqlite3_result_value()` pointer-copy change.
-The new source candidate has package revision `3.55.0-1~pamolive13u2`; its
-package/ELF hashes and test outcomes must be recorded from a new isolated
-qualification before updating product pins. The `u1` hashes above are only
-historical evidence, not valid pins for `u2`.
+The new source candidate has package revision `3.55.0-1~pamolive13u2`.
+Its [first isolated qualification](https://github.com/pamolive/PamOlive-Platform/actions/runs/50901289345)
+passed the upstream core and FTS5 tests: `rtreeE` (219), `fts5aux` (123),
+`fts5corrupt3` (2,022), `fts5corrupt5` (39), `fts5corruptD` (4),
+`fts5misc` (300), `fts5secure` (3,577) and the adapted
+`fts5content_154741` fixture (3). The `u2` package SHA-256 is
+`70e39f0588442ce7a31ded0078e11c454d75ce832a3b2b724d571ba8d308d655`;
+its installed ELF SHA-256 is
+`187b9fc12f1f76c151abf7686ea57265405bec6d0ed295d9ec8216eba5841e4f`.
+These are now the product pins. The `u1` hashes above are only historical
+evidence, not valid pins for `u2`. A second source qualification attempt and
+the exact product-image CI are pending.
 The [complete `u1` adversarial run](https://github.com/pamolive/PamOlive-Platform/actions/runs/50899485385)
 passed `fts5corrupt3` (2,022 tests), `fts5corrupt5` (39), `fts5corruptD`
 (4), `fts5misc` (300), `fts5secure` (3,577) and the adapted
