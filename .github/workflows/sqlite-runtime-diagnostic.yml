@@ -1,0 +1,77 @@
+name: SQLite runtime diagnostic
+on:
+  push:
+    branches:
+      - agent/acl-240-candidate-20261221
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Seal and verify the committed Docker context
+        run: |
+          umask 022
+          mkdir -m 700 "$RUNNER_TEMP/pamolive-context-input"
+          python -m deploy.build_context --revision "$GITHUB_SHA" \
+            --destination "$RUNNER_TEMP/pamolive-committed-context" \
+            --output "$RUNNER_TEMP/pamolive-committed-context.json" \
+            --sealed-archive "$RUNNER_TEMP/pamolive-context-input/context.tar" \
+            --sealed-receipt "$RUNNER_TEMP/pamolive-context-input/receipt.json"
+          python -m deploy.build_context --revision "$GITHUB_SHA" --probe \
+            --sealed-archive "$RUNNER_TEMP/pamolive-context-input/context.tar" \
+            --sealed-receipt "$RUNNER_TEMP/pamolive-context-input/receipt.json" \
+            --source-manifest "$RUNNER_TEMP/pamolive-committed-context.json" \
+            --probe-receipt "$RUNNER_TEMP/pamolive-context-input/probe.json"
+      - name: Build exact isolated product candidate
+        run: |
+          python -m deploy.build_context --revision "$GITHUB_SHA" \
+            --sealed-archive "$RUNNER_TEMP/pamolive-context-input/context.tar" \
+            --sealed-receipt "$RUNNER_TEMP/pamolive-context-input/receipt.json" \
+            --source-manifest "$RUNNER_TEMP/pamolive-committed-context.json" \
+            --probe-receipt "$RUNNER_TEMP/pamolive-context-input/probe.json" \
+            --build-target production
+      - name: Inventory SQLite without removing any package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sqlite-diagnostic"
+          config_id=$(docker image inspect pamolive-platform:ci --format '{{.Id}}')
+          docker run --rm -i --network none --read-only \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:size=64m,mode=1777 \
+            -e "PAMOLIVE_CONFIG_ID=$config_id" \
+            --entrypoint python pamolive-platform:ci - \
+            < qualification/sqlite_runtime_diagnostic.py \
+            > "$RUNNER_TEMP/sqlite-diagnostic/inventory.json"
+          python - "$RUNNER_TEMP/sqlite-diagnostic/inventory.json" "$config_id" <<'PY'
+          import json, pathlib, sys
+          report = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          assert report['schema'] == 'pamolive.sqlite-runtime-diagnostic/1'
+          assert report['image_config_id'] == sys.argv[2]
+          assert report['diagnostic_only'] is True
+          assert report['authorizes_exception'] is False
+          assert report['release_qualified'] is False
+          assert report['package']['exit_code'] == 0
+          assert report['module_path']
+          assert report['inventory']['soname_markers']
+          PY
+      - name: Retain diagnostic DATA
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sqlite-runtime-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sqlite-diagnostic/inventory.json
+            ${{ runner.temp }}/pamolive-committed-context.json
+            ${{ runner.temp }}/pamolive-context-input/receipt.json
+          if-no-files-found: warn
+          retention-days: 7
