@@ -21,7 +21,9 @@ RUN --network=none sh /opt/sasl-inputs/materials.sh build
 # Diagnostic output only: binary packages from the fixed Debian source before
 # installation or product image qualification. This stage is never a release.
 FROM scratch AS sasl-version-probe
-COPY --from=builder /opt/sasl-build/*.deb /
+COPY --from=builder /opt/sasl-build/libsasl2-2_*_amd64.deb /
+COPY --from=builder /opt/sasl-build/libsasl2-dev_*_amd64.deb /
+COPY --from=builder /opt/sasl-build/libsasl2-modules-db_*_amd64.deb /
 COPY --from=builder /opt/sasl-build/*.buildinfo /
 
 FROM trixie AS runtime
