@@ -30,20 +30,21 @@ jobs:
       - name: Rebuild and probe ACL only in disposable container
         run: |
           set -o pipefail
-          mkdir -m 0700 "$RUNNER_TEMP/acl-work"
+          # Upstream ACL tests switch to synthetic non-root users. The work
+          # directory contains public source only and must be traversable.
+          mkdir -m 0755 "$RUNNER_TEMP/acl-work"
           cleanup() {
             if [ -s "$RUNNER_TEMP/acl-cid" ]; then
               docker rm -f "$(cat "$RUNNER_TEMP/acl-cid")" >/dev/null 2>&1 || true
             fi
           }
           trap cleanup EXIT
-          # Upstream root tests exercise su/setuid transitions; this disposable,
-          # network-isolated builder needs those transitions to test the package.
           timeout 3600 docker run --cidfile "$RUNNER_TEMP/acl-cid" --rm \
             --network none --cpus=2 --memory=6g \
             --memory-swap=6g --pids-limit=256 --cap-drop=ALL \
             --cap-add=CHOWN --cap-add=FOWNER --cap-add=DAC_OVERRIDE \
             --cap-add=SETUID --cap-add=SETGID \
+            --security-opt no-new-privileges \
             --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
             --volume "$GITHUB_WORKSPACE:/source:ro" \
             --volume "$RUNNER_TEMP/acl-materials:/materials:ro" \

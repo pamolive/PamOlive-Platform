@@ -20,7 +20,9 @@ if [ -n "${DEB_BUILD_OPTIONS:-}" ] || [ -n "${DEB_BUILD_PROFILES:-}" ]; then
     echo "inherited Debian build options or profiles are forbidden" >&2
     exit 2
 fi
-mkdir -m 0700 "$workdir"
+# Public source and fixtures are traversed by upstream tests as synthetic
+# non-root users. The parent bind mount is likewise mode 0755.
+mkdir -m 0755 "$workdir"
 trap 'chown -R "$HOST_UID:$HOST_GID" /work/acl' EXIT
 keyrings="$materials/keyring-extract/usr/share/keyrings"
 (cd "$materials" && sha256sum --check <<'HASHES'
