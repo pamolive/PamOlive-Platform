@@ -191,14 +191,6 @@ module au diagnostic de l'archive. Cette liaison est une preuve de couverture
 pour cette configuration d'essai : les montages d'une instance réelle ne sont
 pas évalués et aucun verdict ni seuil du scan n'est modifié.
 
-Le diagnostic `cpan_meta_yaml_image_observation` mesure séparément les octets
-du module `CPAN::Meta::YAML` 0.021 et son reçu dans l'archive finale. Il refuse
-un remplacement, un lien ou une disparition du module attendu. La même sonde
-isolée vérifie ensuite le chemin, la version et l'empreinte réellement chargés
-via `@INC` et lie cette mesure à l'archive. Les montages d'une instance réelle
-restent hors de cette mesure ; elle n'autorise aucune exception pour
-`CVE-2026-148636`.
-
 Reprise ADR-021 : `python -m unittest tests.test_build_recipe tests.test_image_scan_policy tests.test_krb5_inventory` couvre79 tests synthétiques, dont18 de recette et42 de politique. Les nouveaux cas couvrent source/workflow suivi ajouté-retiré-modifié, diagnostics devenus suivis, liens Git Windows, preuves fixes omises, variation honnête des logs, ABI altérée, archive changée entre passes, contexte/config d'un autre sujet,27 consommateurs GCC réellement relus et seulement quatre sorties C variables, assets fermés, ordre/count/digests raw/gzip, padding changé, gzip tronqué, métadonnées étendues et sparse. Aucun scanner, image, réseau, binaire Linux ou base n'est exécuté par cette suite. Le paragraphe suivant conserve la mesure historique du gate avant ADR-021.
 
 `python -m unittest tests.test_image_scan_policy` : **39/39 en1,119s**, aucun skip, Ruff réussi. Les données sont entièrement synthétiques, sans Grype exécuté, réseau, Docker ou base de données. Le test CLI complet construit un petit bundle avec labels/révision/config cohérents et vérifie aussi le rejet d’un scanner altéré. Les contre-exemples incluent Critical, High corrigible, High non trié, nouvelles identités/versions/distributions, mauvais scope, filtres/VEX/suppressions, contrôle positif manquant, base périmée/mixte/future, configuration incohérente, preuves modifiées/expirées, output existant et archives à deux/trois layers avec suppressions et ancêtres remplacés. Les cas ajoutés couvrent les deux dispositions GCC et les quatre paquets réels du groupe (un paquet inconnu est refusé), leur portée stricte, date future/expiration, preuves de source/build, sentinelle typée, ajout/retrait/modification de code et d'alias, hardlink survivant à son origine, refus des réécritures ambiguës et ordre des whiteouts/opaque dans une même couche.

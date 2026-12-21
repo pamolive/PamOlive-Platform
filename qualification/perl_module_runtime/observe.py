@@ -10,7 +10,6 @@ from pathlib import Path, PurePosixPath
 SCHEMA = "pamolive.perl-module-runtime-observation.v1"
 PACKAGES = ("perl-base", "perl-modules-5.40", "perl", "libperl5.40")
 MODULE_PATH = "/usr/local/share/perl/5.40.1/Module/Load.pm"
-CPAN_META_YAML_PATH = "/usr/local/share/perl/5.40.1/CPAN/Meta/YAML.pm"
 INC_SCRIPT = 'for my $root (@INC) { print ref($root) ? "ref\\n" : unpack("H*", $root) . "\\n" }'
 MODULE_SCRIPT = (
     'my $ok = eval { require Module::Load; 1 }; '
@@ -21,11 +20,6 @@ MODULE_SCRIPT = (
 IDENTITY_SCRIPT = (
     'require Module::Load; '
     'print unpack("H*", $INC{"Module/Load.pm"}), "\\n", $Module::Load::VERSION, "\\n"'
-)
-CPAN_META_YAML_IDENTITY_SCRIPT = (
-    'require CPAN::Meta::YAML; '
-    'print unpack("H*", $INC{"CPAN/Meta/YAML.pm"}), "\\n", '
-    '$CPAN::Meta::YAML::VERSION, "\\n"'
 )
 
 
@@ -90,17 +84,17 @@ def parse_status(raw):
     return {name: found.get(name) for name in PACKAGES}, True
 
 
-def read_identity(raw, expected_path, expected_version):
+def module_identity(raw):
     if not isinstance(raw, bytes) or len(raw) > 1024:
         return None
     lines = raw.splitlines()
-    if len(lines) != 2 or lines[1] != expected_version.encode("ascii"):
+    if len(lines) != 2 or lines[1] != b"0.40":
         return None
     try:
         path = bytes.fromhex(lines[0].decode("ascii")).decode("ascii")
     except (UnicodeError, ValueError):
         return None
-    if path != expected_path:
+    if path != MODULE_PATH:
         return None
     candidate = Path(path)
     try:
@@ -111,16 +105,7 @@ def read_identity(raw, expected_path, expected_version):
         return None
     if not 0 < len(data) <= 16384:
         return None
-    return {"path": path, "version": expected_version,
-            "sha256": hashlib.sha256(data).hexdigest()}
-
-
-def module_identity(raw):
-    return read_identity(raw, MODULE_PATH, "0.40")
-
-
-def cpan_meta_yaml_identity(raw):
-    return read_identity(raw, CPAN_META_YAML_PATH, "0.021")
+    return {"path": path, "version": "0.40", "sha256": hashlib.sha256(data).hexdigest()}
 
 
 def main():
@@ -133,8 +118,6 @@ def main():
     identity = module_identity(command(IDENTITY_SCRIPT)) if module == "present" else None
     if module == "present" and identity is None:
         module = "indeterminate"
-    cpan_identity = (cpan_meta_yaml_identity(command(CPAN_META_YAML_IDENTITY_SCRIPT))
-                     if health else None)
     status_path = Path("/var/lib/dpkg/status")
     try:
         size = status_path.stat().st_size
@@ -147,7 +130,6 @@ def main():
         "perl_health": health,
         "module_load": module,
         "module_load_identity": identity,
-        "cpan_meta_yaml_identity": cpan_identity,
         "inc_roots": inc,
         "inc_complete": inc_complete,
         "perl_env_override_names": perl_env,

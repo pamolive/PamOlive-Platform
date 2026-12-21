@@ -691,49 +691,6 @@ class ImageScanPolicyTests(TestCase):
                 with self.subTest(layers=layers):
                     self.assertFalse(observe(layers)["expected_final_footprint_observed"])
 
-    def test_cpan_meta_yaml_exact_archive_receipt_rejects_replacement(self):
-        module = b"$CPAN::Meta::YAML::VERSION = '0.021';\n1;\n"
-        module_digest = hashlib.sha256(module).hexdigest()
-        receipt = json.dumps({
-            "schema": "pamolive.cpan-meta-yaml-source.v1",
-            "source": gate.CPAN_META_YAML_SOURCE,
-            "distribution": "CPAN-Meta-YAML-0.021",
-            "archive_sha256": gate.CPAN_META_YAML_ARCHIVE_SHA256,
-            "module_sha256": module_digest,
-        }).encode()
-        path = gate.CPAN_META_YAML_PATH.lstrip("/")
-        receipt_path = gate.CPAN_META_YAML_RECEIPT.lstrip("/")
-        elf = bytearray(64)
-        elf[:6] = b"\x7fELF\x02\x01"
-        elf[18:20] = (62).to_bytes(2, "little")
-
-        def observe(layers):
-            layers = [[("usr/bin/synthetic", "file", bytes(elf)), *layers[0]], *layers[1:]]
-            facts = gate.archive_facts(self.layered_module_archive(layers), [],
-                                       read_paths=gate.CPAN_META_YAML_OBSERVATION_PATHS)
-            return gate.cpan_meta_yaml_image_observation(facts)
-
-        with patch.object(gate, "CPAN_META_YAML_SHA256", module_digest):
-            valid = observe([[(path, "file", module),
-                              (receipt_path, "file", receipt)]])
-            self.assertTrue(valid["expected_final_footprint_observed"])
-            self.assertFalse(valid["runtime_resolution_observed"])
-            self.assertFalse(valid["authorizes_exception"])
-            for layers in (
-                [[(path, "file", module + b"tampered"),
-                  (receipt_path, "file", receipt)]],
-                [[(path, "file", module),
-                  (receipt_path, "file", receipt.replace(b"CPAN-Meta-YAML-0.021",
-                                                        b"CPAN-Meta-YAML-0.020"))]],
-                [[(path, "file", module), (receipt_path, "file", receipt)],
-                 [("usr/local/share/perl/5.40.1/CPAN/Meta/.wh.YAML.pm", "file", b"")]],
-                [[("opt/YAML.pm", "file", module),
-                  (path, "symlink", "/opt/YAML.pm"),
-                  (receipt_path, "file", receipt)]],
-            ):
-                with self.subTest(layers=layers):
-                    self.assertFalse(observe(layers)["expected_final_footprint_observed"])
-
     def test_final_module_observation_bounds_links_and_preserves_hardlink_inode(self):
         path = "/usr/share/perl5/Pod/Text.pm"
         chain = [(f"opt/link-{index}", "symlink", f"/opt/link-{index + 1}")

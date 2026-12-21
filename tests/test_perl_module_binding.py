@@ -39,18 +39,6 @@ def fixtures():
             "runtime_resolution_observed": False,
             "authorizes_exception": False,
         },
-        "cpan_meta_yaml_image_observation": {
-            "schema": "pamolive.cpan-meta-yaml-exact-image-observation.v1",
-            "scope": "final_archive_file_and_receipt_only",
-            "image_config_id": IMAGE,
-            "module_path": binding.CPAN_META_YAML_PATH,
-            "module_sha256": binding.CPAN_META_YAML_SHA256,
-            "module_matches_pinned_source": True,
-            "receipt_matches_pinned_source": True,
-            "expected_final_footprint_observed": True,
-            "runtime_resolution_observed": False,
-            "authorizes_exception": False,
-        },
     }
     runtime = {
         "schema": "pamolive.perl-module-runtime-observation.v1",
@@ -60,9 +48,6 @@ def fixtures():
         "perl_env_override_names": [], "module_load": "present",
         "module_load_identity": {"path": binding.MODULE_PATH, "version": "0.40",
                                  "sha256": binding.MODULE_SHA256},
-        "cpan_meta_yaml_identity": {"path": binding.CPAN_META_YAML_PATH,
-                                    "version": "0.021",
-                                    "sha256": binding.CPAN_META_YAML_SHA256},
         "runtime_mounts_assessed": False, "authorizes_exception": False,
     }
     return metadata, policy, runtime
@@ -77,7 +62,6 @@ class PerlModuleBindingTests(TestCase):
         self.assertFalse(report["authorizes_exception"])
         self.assertFalse(report["runtime_mounts_assessed"])
         self.assertTrue(report["module_load_matches_archive"])
-        self.assertTrue(report["cpan_meta_yaml_matches_archive"])
 
     def test_wrong_archive_or_config_refused(self):
         for index, key in ((0, "archive_sha256"), (0, "image_id"),
@@ -128,26 +112,6 @@ class PerlModuleBindingTests(TestCase):
             with self.subTest(field=field):
                 metadata, policy, runtime = copy.deepcopy(fixtures())
                 policy["perl_module_load_image_observation"][field] = value
-                with self.assertRaises(binding.BindingError):
-                    binding.bind(metadata, policy, runtime)
-
-    def test_cpan_replacement_receipt_or_runtime_mismatch_refused(self):
-        for field, value in (("module_sha256", "c" * 64),
-                             ("module_matches_pinned_source", False),
-                             ("receipt_matches_pinned_source", False),
-                             ("expected_final_footprint_observed", False),
-                             ("image_config_id", "sha256:" + "c" * 64),
-                             ("authorizes_exception", True)):
-            with self.subTest(field=field):
-                metadata, policy, runtime = copy.deepcopy(fixtures())
-                policy["cpan_meta_yaml_image_observation"][field] = value
-                with self.assertRaises(binding.BindingError):
-                    binding.bind(metadata, policy, runtime)
-        for field, value in (("path", "/tmp/YAML.pm"), ("version", "0.020"),
-                             ("sha256", "d" * 64)):
-            with self.subTest(field=field):
-                metadata, policy, runtime = copy.deepcopy(fixtures())
-                runtime["cpan_meta_yaml_identity"][field] = value
                 with self.assertRaises(binding.BindingError):
                     binding.bind(metadata, policy, runtime)
         for field, value in (("path", "/tmp/Load.pm"), ("version", "0.39"),

@@ -4,8 +4,6 @@ FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY deploy/perl_module_load_source.py /opt/pamolive-perl/perl_module_load_source.py
 RUN python -I -B -S /opt/pamolive-perl/perl_module_load_source.py /opt/pamolive-perl/source
-COPY deploy/perl_cpan_meta_yaml_source.py /opt/pamolive-perl/perl_cpan_meta_yaml_source.py
-RUN python -I -B -S /opt/pamolive-perl/perl_cpan_meta_yaml_source.py /opt/pamolive-perl/cpan-meta-yaml
 
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS ncurses-materials
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpg=2.4.7-21+deb13u1+b5 && rm -rf /var/lib/apt/lists/*
@@ -183,12 +181,8 @@ RUN --network=none test "$(dpkg-query --show --showformat='${Version}' ncurses-b
     && rm /tmp/pamolive-ncurses-bin.deb
 COPY --from=perl-module-load-source /opt/pamolive-perl/source/Load.pm /usr/local/share/perl/5.40.1/Module/Load.pm
 COPY --from=perl-module-load-source /opt/pamolive-perl/source/receipt.json /usr/share/pamolive/perl-module-load/receipt.json
-COPY --from=perl-module-load-source /opt/pamolive-perl/cpan-meta-yaml/YAML.pm /usr/local/share/perl/5.40.1/CPAN/Meta/YAML.pm
-COPY --from=perl-module-load-source /opt/pamolive-perl/cpan-meta-yaml/receipt.json /usr/share/pamolive/cpan-meta-yaml/receipt.json
 RUN --network=none perl -MModule::Load -e 'die unless $Module::Load::VERSION eq "0.40" && $INC{"Module/Load.pm"} eq "/usr/local/share/perl/5.40.1/Module/Load.pm"' \
     && echo '9e5fdc4a9afe31243056c69a9bd1e6b642181697c9ea54e4c2f04b4d6d5f35a8  /usr/local/share/perl/5.40.1/Module/Load.pm' | sha256sum --check --status
-RUN --network=none perl -MCPAN::Meta::YAML -e 'die unless $CPAN::Meta::YAML::VERSION eq "0.021" && $INC{"CPAN/Meta/YAML.pm"} eq "/usr/local/share/perl/5.40.1/CPAN/Meta/YAML.pm"' \
-    && echo '0adc8e641a3b126b977b17c938a0b49e89935d8453880f012ca5c551c0b0060f  /usr/local/share/perl/5.40.1/CPAN/Meta/YAML.pm' | sha256sum --check --status
 COPY --from=freerdp-builder /opt/pamolive-freerdp/lib /opt/pamolive-freerdp/lib
 COPY --from=freerdp-builder /opt/pamolive-freerdp/share/pamolive-freerdp /opt/pamolive-freerdp/share/pamolive-freerdp
 COPY --from=guacd-builder /opt/pamolive-guac /opt/pamolive-guac

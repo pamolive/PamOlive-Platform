@@ -12,8 +12,6 @@ from pathlib import Path, PurePosixPath
 SCHEMA = "pamolive.perl-module-binding/1"
 MODULE_PATH = "/usr/local/share/perl/5.40.1/Module/Load.pm"
 MODULE_SHA256 = "9e5fdc4a9afe31243056c69a9bd1e6b642181697c9ea54e4c2f04b4d6d5f35a8"
-CPAN_META_YAML_PATH = "/usr/local/share/perl/5.40.1/CPAN/Meta/YAML.pm"
-CPAN_META_YAML_SHA256 = "0adc8e641a3b126b977b17c938a0b49e89935d8453880f012ca5c551c0b0060f"
 SUFFIXES = (
     "/Pod/Text.pm", "/Archive/Tar.pm", "/Module/Load.pm",
     "/CPAN/Meta/YAML.pm",
@@ -82,22 +80,6 @@ def bind(metadata, policy, runtime):
     require(isinstance(identity, dict) and identity == {
         "path": MODULE_PATH, "version": "0.40", "sha256": MODULE_SHA256,
     }, "repair_runtime_identity")
-    cpan_repair = policy.get("cpan_meta_yaml_image_observation")
-    require(isinstance(cpan_repair, dict) and
-            cpan_repair.get("schema") == "pamolive.cpan-meta-yaml-exact-image-observation.v1" and
-            cpan_repair.get("scope") == "final_archive_file_and_receipt_only" and
-            cpan_repair.get("image_config_id") == image_id and
-            cpan_repair.get("module_path") == CPAN_META_YAML_PATH and
-            cpan_repair.get("module_sha256") == CPAN_META_YAML_SHA256 and
-            cpan_repair.get("module_matches_pinned_source") is True and
-            cpan_repair.get("receipt_matches_pinned_source") is True and
-            cpan_repair.get("expected_final_footprint_observed") is True and
-            cpan_repair.get("runtime_resolution_observed") is False and
-            cpan_repair.get("authorizes_exception") is False, "cpan_archive_identity")
-    cpan_identity = runtime.get("cpan_meta_yaml_identity")
-    require(isinstance(cpan_identity, dict) and cpan_identity == {
-        "path": CPAN_META_YAML_PATH, "version": "0.021", "sha256": CPAN_META_YAML_SHA256,
-    }, "cpan_runtime_identity")
     checks = diagnostic.get("checks")
     expected = {root + suffix for root in roots for suffix in SUFFIXES}
     require(isinstance(checks, list) and len(checks) == len(expected) and
@@ -115,8 +97,6 @@ def bind(metadata, policy, runtime):
         "module_load": runtime["module_load"],
         "module_load_sha256": MODULE_SHA256,
         "module_load_matches_archive": True,
-        "cpan_meta_yaml_sha256": CPAN_META_YAML_SHA256,
-        "cpan_meta_yaml_matches_archive": True,
         "authorizes_exception": False,
     }
 
