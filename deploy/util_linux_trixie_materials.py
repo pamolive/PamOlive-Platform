@@ -11,7 +11,7 @@ from pathlib import Path
 from deploy.native_package_materials import verify_archives
 
 PATH = "/usr/share/pamolive/util-linux-trixie/qualification.json"
-SHA256 = "3f3f7f7cf518fa613a836699b4f74d753e2b5f0be04e44c45463aa4a78a6ad8c"
+SHA256 = "9017296ecc8b94573a37470a22a690db032f5150764b19be9ba94b1f33233ba8"
 VERSION = "2.41.5-0+deb13u1+pamolive1"
 RUNTIME_PACKAGES = (
     "bsdutils", "libblkid1", "liblastlog2-2", "libmount1", "libsmartcols1",

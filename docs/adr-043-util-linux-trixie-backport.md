@@ -11,6 +11,16 @@ le scan de l'image exacte doivent être rejoués sur ce port avant toute
 décision de politique ou fusion. La vérification de CVE-2026-78409 reste une
 analyse de code ciblée et exige une nouvelle revue indépendante.
 
+Les deux tentatives du [build source courant](https://github.com/pamolive/PamOlive-Platform/actions/runs/50833324523)
+ont produit les mêmes neuf archives, les mêmes observations de commandes et
+de bibliothèques, et ont terminé la suite Debian avec 337 tests passés (les
+cas ignorés et connus restent consignés). Huit archives correspondent aux
+anciens pins. `util-linux.deb` et trois commandes ont changé ; les nouveaux
+octets reproductibles sont liés à l'artefact de la deuxième tentative dans
+`qualification.json`. La différence avec l'ancienne qualification reste à
+expliquer par une revue des dépendances de compilation et du contenu ELF.
+Le build produit et le scan exact de cette révision ne sont pas encore validés.
+
 Le scan de l'image `b588ae0` signale quatre groupes High pour le paquet
 source `util-linux`, installé depuis Debian Trixie en
 `2.41.5-0+deb13u1`. Deux groupes concernent libmount, un groupe concerne
