@@ -37,6 +37,12 @@ PR #157 baseline (2 Critical and 35 High), including six SQLite High findings.
 The scanner does not infer a resolved Debian finding from this locally rebuilt
 package. The release gate remains closed.
 
+SQLite classifies CVE-2026-119586 as a `.recover` shell issue, outside the
+core library. The product runtime check now refuses an installed `sqlite3`
+shell package or executable in the usual system paths and `PATH`; this still
+needs an exact-image CI result and an independent scope review. Runtime mounts
+are outside this image-file check.
+
 The qualification compares a synthetic database written by Trixie's
 `3.46.1` with reads and writes by the candidate, checks FTS5 and SESSION,
 compares the `_sqlite3` and `liblastlog2` ABI, and records the package and ELF
@@ -46,9 +52,11 @@ be independently reviewed before policy disposition. A follow-up source
 qualification applies the upstream FTS5 test hunks in the test stage and runs
 six upstream test files against the patched source's `testfixture`. The
 `fts5content.test` hunk from `028c36f` does not apply to Debian's 3.55.0
-preimage and is excluded explicitly; this limits coverage of that patch. The
-test stage does not alter the Debian package recipe or the product image. No
-finding is waived by this workflow.
+preimage and is excluded explicitly. Its two upstream test cases are adapted
+unchanged in meaning into a separate Tcl fixture and run with the same
+`testfixture`; this avoids silently dropping CVE-2026-154741 coverage. The
+test stage does not alter the Debian package recipe or the product image.
+No finding is waived by this workflow.
 
 References: [Debian source tracker](https://security-tracker.debian.org/tracker/source-package/sqlite3),
 [official SQLite Git mirror](https://github.com/sqlite/sqlite).

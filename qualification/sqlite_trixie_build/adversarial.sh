@@ -3,6 +3,7 @@ set -eu
 
 cd /opt/sqlite-build/tree
 patches=/opt/sqlite-inputs/patches
+(cd "$patches" && sha256sum --check --strict ../patches.sha256)
 
 # Apply only the upstream regression tests after building the pinned package.
 # fts5content.test does not apply to Debian's 3.55.0 source and is excluded.
@@ -55,4 +56,12 @@ for test in \
   test -n "$result"
   printf '%s: %s\n' "$test" "$result" >> "$summary"
 done
+log=/opt/sqlite-build/fts5content_154741.log
+if ! timeout 180 debian/8.6/testfixture /opt/sqlite-inputs/fts5content_154741.test > "$log" 2>&1; then
+  tail -n 40 "$log"
+  exit 1
+fi
+result=$(grep -E '0 errors out of [1-9][0-9]* tests' "$log" | tail -n 1)
+test -n "$result"
+printf 'fts5content_154741: %s\n' "$result" >> "$summary"
 cat "$summary"

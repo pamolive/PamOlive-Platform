@@ -5,6 +5,7 @@ import ctypes
 import hashlib
 import json
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -42,6 +43,21 @@ def verify_package(path):
 
 
 def verify_runtime():
+    # CVE-2026-119586 concerns the sqlite3 shell's .recover dot-command,
+    # not libsqlite3. Refuse an image that contains the affected shell.
+    cli = subprocess.run(
+        ("/usr/bin/dpkg-query", "-W", "-f=${Status}", "sqlite3"),
+        capture_output=True, check=False, timeout=5,
+    )
+    require(
+        cli.returncode != 0 or cli.stdout != b"install ok installed",
+        "sqlite_cli_package",
+    )
+    require(
+        not any(os.path.lexists(path) for path in ("/usr/bin/sqlite3", "/usr/local/bin/sqlite3"))
+        and shutil.which("sqlite3") is None,
+        "sqlite_cli_executable",
+    )
     identity = subprocess.check_output(
         (
             "/usr/bin/dpkg-query", "-W",
@@ -80,6 +96,7 @@ def verify_runtime():
         "package_sha256": PACKAGE_SHA256,
         "elf_sha256": ELF_SHA256,
         "sqlite_version": sqlite3.sqlite_version,
+        "sqlite_cli_absent": True,
     }
 
 

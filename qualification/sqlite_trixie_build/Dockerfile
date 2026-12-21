@@ -20,7 +20,9 @@ ENV HOME=/opt/sqlite-build LC_ALL=C.UTF-8
 RUN --network=none dpkg-checkbuilddeps && dpkg-buildpackage -b -us -uc -j2
 
 FROM toolchain AS adversarial
-COPY qualification/sqlite_trixie_build/adversarial.sh /opt/sqlite-inputs/
+COPY --chown=65534:65534 --chmod=0644 qualification/sqlite_trixie_build/adversarial.sh qualification/sqlite_trixie_build/fts5content_154741.test /opt/sqlite-inputs/
+COPY --chown=65534:65534 --chmod=0644 deploy/sqlite-rebuild/patches.sha256 /opt/sqlite-inputs/
+COPY --chown=65534:65534 --chmod=0644 deploy/sqlite-rebuild/patches/ /opt/sqlite-inputs/patches/
 RUN --network=none sh /opt/sqlite-inputs/adversarial.sh
 
 FROM trixie AS runtime
