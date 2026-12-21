@@ -86,6 +86,32 @@ WORKDIR /opt/sasl-build/tree
 ENV HOME=/opt/sasl-build LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=parallel=2
 RUN --network=none sh /opt/sasl-inputs/materials.sh build
 
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS util-linux-trixie-package
+COPY --chmod=0444 deploy/util-linux-trixie-backport/materials.sh deploy/util-linux-trixie-backport/source.sha256 deploy/util-linux-trixie-backport/patches.sha256 deploy/util-linux-trixie-backport/preimage.sha256 deploy/util-linux-trixie-backport/postimage.sha256 deploy/util-linux-trixie-backport/setarch-buildkit-test.patch /opt/util-linux-inputs/
+RUN test "$(dpkg --print-architecture)" = amd64 \
+    && test -s /usr/share/keyrings/debian-archive-keyring.pgp \
+    && chmod 0755 /opt/util-linux-inputs \
+    && sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources \
+    && grep -Fxq 'Types: deb deb-src' /etc/apt/sources.list.d/debian.sources \
+    && apt-get -o APT::Update::Error-Mode=any update \
+    && apt-get install -y --no-install-recommends --no-remove build-essential fakeroot quilt curl ca-certificates \
+    && apt-get build-dep -y --arch-only --no-install-recommends 'util-linux=2.41.5-0+deb13u1' \
+    && install -d -m 0755 -o _apt /work
+WORKDIR /work
+RUN sh /opt/util-linux-inputs/materials.sh acquire \
+    && chown -R 65534:65534 /work \
+    && rm -rf /var/lib/apt/lists/*
+ENV HOME=/work
+USER 65534:65534
+RUN --network=none sh /opt/util-linux-inputs/materials.sh build
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS util-linux-trixie-export
+COPY --chmod=0444 deploy/util-linux-trixie-backport/materials.sh /opt/util-linux-inputs/materials.sh
+RUN install -d -m 0755 -o 65534 -g 65534 /evidence && chmod 0755 /opt/util-linux-inputs
+USER 65534:65534
+RUN --network=none --mount=from=util-linux-trixie-package,source=/work,target=/packages,ro \
+    sh /opt/util-linux-inputs/materials.sh export
+
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-official
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ca-certificates gpgv debian-archive-keyring && rm -rf /var/lib/apt/lists/*
 COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
@@ -234,6 +260,16 @@ COPY templates/ ./templates/
 COPY tests/ ./tests/
 COPY third_party/ ./third_party/
 RUN --network=none python -I -B deploy/ncurses-remediation/verify-runtime.py
+RUN --network=none --mount=from=util-linux-trixie-export,source=/evidence,target=/packages,ro \
+    python -B -m deploy.util_linux_trixie_materials --directory /packages \
+    && python -B -m deploy.util_linux_trixie_materials --privilege-profile > /tmp/privileged-before.json \
+    && sh deploy/util-linux-trixie-backport/materials.sh install \
+    && apt-get check \
+    && python -B -m deploy.util_linux_trixie_materials --privilege-profile > /tmp/privileged-after.json \
+    && cmp /tmp/privileged-before.json /tmp/privileged-after.json \
+    && rm /tmp/privileged-before.json /tmp/privileged-after.json \
+    && install -d -m 0755 /usr/share/pamolive/util-linux-trixie \
+    && install -m 0444 deploy/util-linux-trixie-backport/qualification.json /usr/share/pamolive/util-linux-trixie/qualification.json
 RUN python deploy/native_inventory.py --capture --output /opt/pamolive-native-manifest.json
 RUN python deploy/krb5_official.py verify --output /tmp/krb5-verification.json && rm /tmp/krb5-verification.json
 RUN python manage.py collectstatic --noinput
