@@ -176,6 +176,20 @@ CVE ni les montages d'une instance future. Elle porte toujours
 de la nouvelle image doit être comparé à celui du commit `501895f` avant toute
 revue de risque.
 
+### Empreinte ACL dans l'image exacte
+
+Le champ `acl_image_observation` lit le paquet public `libacl1 2.4.0-1`
+conservé dans l'image et exige son SHA-256 épinglé. Un parseur borné de l'archive
+Debian extrait le seul ELF `libacl.so.1.2.2400` et son lien SONAME. L'observation
+compare leurs octets aux fichiers finaux, vérifie le statut dpkg et relève
+l'absence du paquet et des commandes `acl` dans l'archive. Les remplacements,
+whiteouts, liens ambigus et statuts dupliqués font échouer le constat positif.
+Le paquet conservé est public ; ce reçu ne prouve ni les montages d'une instance
+future ni l'absence de tout appel vulnérable. Il porte toujours
+`authorizes_exception=false` et ne change pas la décision du scan. Les deux
+avis ACL exigent une revue AppSec individuelle de la source, du profil d'appel
+et de l'image exacte.
+
 ### Diagnostic des chemins Perl dans l'image exacte
 
 Le résultat du gate conserve le constat historique `targeted_module_path_observations`

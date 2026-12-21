@@ -32,7 +32,7 @@ jobs:
         shell: bash
     env:
       DOCKER_BUILDKIT: '1'
-      SOURCE_LIST_SHA256: eaced7bbded5d3e2cea8a81a884570f5cdd3c4a07471355e64bf5dc7115cec35
+      SOURCE_LIST_SHA256: 09cadf78c954f078069b9fbd3a908c8779751cc99ded50fcd6ac147c33253bbd
       PAIR_LIST_SHA256: 0d013773b69583d5b44e7d5a5cdc48c0f9ee534a568b6fafa3ea7af24bdd148b
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0

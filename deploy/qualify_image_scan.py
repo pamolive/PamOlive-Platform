@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 
 try:
     from deploy import (
+        acl_image,
         build_recipe,
         krb5_inventory,
         krb5_official,
@@ -29,6 +30,7 @@ try:
         util_linux_trixie_materials,
     )
 except ModuleNotFoundError:
+    import acl_image
     import build_recipe
     import krb5_inventory
     import krb5_official
@@ -96,6 +98,10 @@ UTIL_LINUX_OBSERVATION_PATHS = (
     util_linux_trixie_materials.PATH, "/var/lib/dpkg/status",
     *(path for paths in util_linux_trixie_materials.ELF_BY_PACKAGE.values()
       for path in paths),
+)
+ACL_OBSERVATION_PATHS = (
+    acl_image.PACKAGE_PATH, acl_image.ELF_PATH, acl_image.SONAME_PATH,
+    "/var/lib/dpkg/status",
 )
 PERL_MODULE_LOAD_PATH = "/usr/local/share/perl/5.40.1/Module/Load.pm"
 PERL_MODULE_LOAD_RECEIPT = "/usr/share/pamolive/perl-module-load/receipt.json"
@@ -925,6 +931,96 @@ def util_linux_image_observation(facts):
     }
 
 
+def acl_image_observation(facts):
+    """Bind the final libacl ELF to the exact pinned package, without disposition."""
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict)
+            and isinstance(facts.ambiguous_nodes, set) and
+            isinstance(facts.captured, dict) and isinstance(facts.contents, dict),
+            "acl_archive_facts")
+    nodes, ambiguous, captured = facts.final_nodes, facts.ambiguous_nodes, facts.captured
+    sorted_paths = sorted(nodes)
+
+    package_raw = captured.get(acl_image.PACKAGE_PATH)
+    package_hash_matches = (isinstance(package_raw, bytes) and
+                            hashlib.sha256(package_raw).hexdigest() == acl_image.PACKAGE_SHA256)
+    try:
+        expected_elf = acl_image.package_elf(package_raw)
+    except (ValueError, TypeError):
+        expected_elf = None
+    package_matches = (expected_elf is not None and
+                       nodes.get(acl_image.PACKAGE_PATH, {}).get("type") == "file" and
+                       _final_image_path_status(nodes, sorted_paths, ambiguous,
+                                                acl_image.PACKAGE_PATH) == "present" and
+                       facts.contents.get(acl_image.PACKAGE_PATH, {}).get("sha256") ==
+                       acl_image.PACKAGE_SHA256)
+
+    elf_raw = captured.get(acl_image.ELF_PATH)
+    elf_hash = hashlib.sha256(elf_raw).hexdigest() if isinstance(elf_raw, bytes) else None
+    elf_matches = (expected_elf is not None and elf_raw == expected_elf and
+                   nodes.get(acl_image.ELF_PATH, {}).get("type") == "file" and
+                   _final_image_path_status(nodes, sorted_paths, ambiguous,
+                                            acl_image.ELF_PATH) == "present" and
+                   facts.contents.get(acl_image.ELF_PATH, {}).get("sha256") == elf_hash)
+    soname = nodes.get(acl_image.SONAME_PATH, {})
+    soname_matches = (soname.get("type") == "symlink" and
+                      soname.get("target") == acl_image.ELF_PATH.rsplit("/", 1)[-1] and
+                      _final_image_path_status(nodes, sorted_paths, ambiguous,
+                                               acl_image.SONAME_PATH) == "present")
+
+    raw_status = captured.get("/var/lib/dpkg/status")
+    status_valid = isinstance(raw_status, bytes) and len(raw_status) <= 2 * 1024**2
+    try:
+        status = raw_status.decode("utf-8").replace("\r\n", "\n") if status_valid else ""
+    except UnicodeDecodeError:
+        status, status_valid = "", False
+    packages, duplicate = {}, False
+    for paragraph in status.split("\n\n"):
+        fields = {}
+        for line in paragraph.splitlines():
+            if line.startswith((" ", "\t")) or ": " not in line:
+                continue
+            name, value = line.split(": ", 1)
+            if name in fields:
+                duplicate = True
+            fields[name] = value
+        name = fields.get("Package")
+        if name in {"libacl1", "acl"}:
+            if name in packages:
+                duplicate = True
+            packages[name] = fields
+    lib = packages.get("libacl1", {})
+    version_matches = (status_valid and not duplicate and
+                       nodes.get("/var/lib/dpkg/status", {}).get("type") == "file" and
+                       _final_image_path_status(nodes, sorted_paths, ambiguous,
+                                                "/var/lib/dpkg/status") == "present" and
+                       lib.get("Version") == acl_image.VERSION and
+                       lib.get("Architecture") == "amd64" and
+                       lib.get("Status") == "install ok installed")
+    cli_names = {"getfacl", "setfacl", "chacl"}
+    cli_package_absent = packages.get("acl", {}).get("Status") != "install ok installed"
+    cli_paths_absent = (all(PurePosixPath(path).name not in cli_names for path in nodes)
+                        and all(PurePosixPath(path).name not in cli_names for path in ambiguous))
+    return {
+        "schema": "pamolive.acl-exact-image-observation.v1",
+        "scope": "final_archive_files_only; runtime_mounts_not_assessed",
+        "package_sha256": hashlib.sha256(package_raw).hexdigest()
+        if isinstance(package_raw, bytes) else None,
+        "package_hash_matches": bool(package_hash_matches),
+        "package_content_matches": bool(package_matches),
+        "elf_sha256": elf_hash,
+        "elf_matches_package": bool(elf_matches),
+        "soname_matches_package": bool(soname_matches),
+        "dpkg_status_valid": bool(status_valid and not duplicate),
+        "libacl_version_matches": bool(version_matches),
+        "acl_cli_package_absent": bool(cli_package_absent),
+        "acl_cli_paths_absent": bool(cli_paths_absent),
+        "expected_final_footprint_observed": bool(
+            package_matches and elf_matches and soname_matches and version_matches and
+            cli_package_absent and cli_paths_absent),
+        "authorizes_exception": False,
+    }
+
+
 def sasl_digestmd5_path_observation(facts):
     """Literal archive-name diagnostic only; not plugin reachability proof."""
     require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict),
@@ -1636,9 +1732,11 @@ def main(argv=None):
         try:
             native_facts = archive_facts(
                 archive, [], read_paths=(NCURSES_OBSERVATION_PATHS +
-                                         UTIL_LINUX_OBSERVATION_PATHS))
+                                         UTIL_LINUX_OBSERVATION_PATHS +
+                                         ACL_OBSERVATION_PATHS))
             ncurses_observation = ncurses_image_observation(native_facts)
             util_linux_observation = util_linux_image_observation(native_facts)
+            acl_observation = acl_image_observation(native_facts)
         except ScanPolicyError as exc:
             ncurses_observation = {
                 "schema": "pamolive.ncurses-exact-image-observation.v1",
@@ -1646,6 +1744,10 @@ def main(argv=None):
                 "authorizes_exception": False}
             util_linux_observation = {
                 "schema": "pamolive.util-linux-exact-image-observation.v1",
+                "error": str(exc), "expected_final_footprint_observed": False,
+                "authorizes_exception": False}
+            acl_observation = {
+                "schema": "pamolive.acl-exact-image-observation.v1",
                 "error": str(exc), "expected_final_footprint_observed": False,
                 "authorizes_exception": False}
         verified_archive_sha256 = hash_file(archive)
@@ -1669,6 +1771,8 @@ def main(argv=None):
             **ncurses_observation, "image_config_id": metadata["image_id"]}
         result["util_linux_image_observation"] = {
             **util_linux_observation, "image_config_id": metadata["image_id"]}
+        result["acl_image_observation"] = {
+            **acl_observation, "image_config_id": metadata["image_id"]}
         result["source_targets"] = {"compiled": compiled_target, "positive": positive_target,
                                     "binding": "fixed read-only CI mounts or identical host paths"}
         with os.fdopen(fd, "w", encoding="utf-8") as stream:

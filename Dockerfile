@@ -245,13 +245,12 @@ RUN --network=none test "$(dpkg-query --show --showformat='${Version}' ncurses-b
     && test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2+pamolive1' \
     && echo '06a15e9ba1dfbe0f1223e10292f0220a9d98d3c3577cd27b025e7c15ab275b39  /usr/bin/infocmp' | sha256sum --check --status \
     && rm /tmp/pamolive-ncurses-bin.deb
-COPY --from=acl-source-builder /work/acl/libacl1_2.4.0-1_amd64.deb /tmp/pamolive-libacl1.deb
+COPY --chmod=0444 --from=acl-source-builder /work/acl/libacl1_2.4.0-1_amd64.deb /usr/share/pamolive/acl-source/libacl1_2.4.0-1_amd64.deb
 RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libacl1)" = '2.3.2-2+b1' \
-    && echo 'c85883275271abecdeb11843d40a94ce27f546d1467abfc5bee32c05e42236ff  /tmp/pamolive-libacl1.deb' | sha256sum --check --status \
-    && dpkg --install /tmp/pamolive-libacl1.deb \
+    && echo 'c85883275271abecdeb11843d40a94ce27f546d1467abfc5bee32c05e42236ff  /usr/share/pamolive/acl-source/libacl1_2.4.0-1_amd64.deb' | sha256sum --check --status \
+    && dpkg --install /usr/share/pamolive/acl-source/libacl1_2.4.0-1_amd64.deb \
     && test "$(dpkg-query --show --showformat='${Version}' libacl1)" = '2.4.0-1' \
-    && dpkg --verify libacl1 \
-    && rm /tmp/pamolive-libacl1.deb
+    && dpkg --verify libacl1
 COPY --from=perl-module-load-source /opt/pamolive-perl/source/Load.pm /usr/local/share/perl/5.40.1/Module/Load.pm
 COPY --from=perl-module-load-source /opt/pamolive-perl/source/receipt.json /usr/share/pamolive/perl-module-load/receipt.json
 RUN --network=none perl -MModule::Load -e 'die unless $Module::Load::VERSION eq "0.40" && $INC{"Module/Load.pm"} eq "/usr/local/share/perl/5.40.1/Module/Load.pm"' \

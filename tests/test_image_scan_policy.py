@@ -260,6 +260,90 @@ class ImageScanPolicyTests(TestCase):
                                          source="util-linux", state="wont-fix")]
         self.assertFalse(self.evaluate()["passed"])
 
+    def test_acl_package_binds_final_elf_without_waiving_findings(self):
+        from deploy import acl_image as acl
+
+        elf = bytearray(64)
+        elf[:6] = b"\x7fELF\x02\x01"
+        elf[18:20] = (62).to_bytes(2, "little")
+        elf = bytes(elf)
+
+        def tar_xz(members):
+            output = io.BytesIO()
+            with tarfile.open(fileobj=output, mode="w:xz") as stream:
+                for name, kind, value in members:
+                    item = tarfile.TarInfo(name)
+                    if kind == "file":
+                        item.size = len(value)
+                        stream.addfile(item, io.BytesIO(value))
+                    else:
+                        item.type = tarfile.SYMTYPE
+                        item.linkname = value
+                        stream.addfile(item)
+            return output.getvalue()
+
+        def ar_member(name, content):
+            fields = (f"{name}/".ljust(16) + "0".ljust(12) + "0".ljust(6) +
+                      "0".ljust(6) + "100644".ljust(8) + str(len(content)).ljust(10))
+            return fields.encode("ascii") + b"`\n" + content + (b"\n" if len(content) % 2 else b"")
+
+        package = b"!<arch>\n" + b"".join((
+            ar_member("debian-binary", b"2.0\n"),
+            ar_member("control.tar.xz", tar_xz([])),
+            ar_member("data.tar.xz", tar_xz([
+                ("." + acl.ELF_PATH, "file", elf),
+                ("." + acl.SONAME_PATH, "symlink", acl.ELF_PATH.rsplit("/", 1)[-1]),
+            ])),
+        ))
+        package_hash = hashlib.sha256(package).hexdigest()
+        status = (f"Package: libacl1\nStatus: install ok installed\n"
+                  f"Architecture: amd64\nVersion: {acl.VERSION}\n").encode()
+
+        def observe(*, changed_package=False, changed_elf=False, whiteout=False,
+                    linked_package=False, wrong_soname=False, duplicate_status=False,
+                    cli_installed=False, cli_file=False):
+            observed_status = status
+            if duplicate_status:
+                observed_status += b"\n" + status
+            if cli_installed:
+                observed_status += (b"\nPackage: acl\nStatus: install ok installed\n"
+                                    b"Architecture: amd64\nVersion: 2.4.0-1\n")
+            members = [
+                (acl.PACKAGE_PATH.lstrip("/"), "file",
+                 package + b"tampered" if changed_package else package),
+                (acl.ELF_PATH.lstrip("/"), "file", elf[:-1] + b"x" if changed_elf else elf),
+                (acl.SONAME_PATH.lstrip("/"), "symlink",
+                 "other-library" if wrong_soname else acl.ELF_PATH.rsplit("/", 1)[-1]),
+                ("var/lib/dpkg/status", "file", observed_status),
+            ]
+            if cli_file:
+                members.append(("usr/bin/setfacl", "file", b"synthetic"))
+            layers = [members]
+            if whiteout:
+                layers.append([("usr/share/pamolive/acl-source/.wh."
+                                "libacl1_2.4.0-1_amd64.deb", "file", b"")])
+            if linked_package:
+                layers.append([(acl.PACKAGE_PATH.lstrip("/"), "symlink", "/tmp/replaced")])
+            facts = gate.archive_facts(self.layered_module_archive(layers), [],
+                                       read_paths=gate.ACL_OBSERVATION_PATHS)
+            with patch.object(acl, "PACKAGE_SHA256", package_hash):
+                return gate.acl_image_observation(facts)
+
+        clean = observe()
+        self.assertTrue(clean["expected_final_footprint_observed"])
+        self.assertFalse(clean["authorizes_exception"])
+        self.assertEqual(clean["elf_sha256"], hashlib.sha256(elf).hexdigest())
+        for options in ({"changed_package": True}, {"changed_elf": True},
+                        {"whiteout": True}, {"linked_package": True},
+                        {"wrong_soname": True}, {"duplicate_status": True},
+                        {"cli_installed": True}, {"cli_file": True}):
+            with self.subTest(**options):
+                self.assertFalse(observe(**options)["expected_final_footprint_observed"])
+        self.os["matches"] = [self.match(cve, name="libacl1", version=acl.VERSION,
+                                         source="acl", state="wont-fix")
+                              for cve in ("CVE-2026-54369", "CVE-2026-54370")]
+        self.assertFalse(self.evaluate()["passed"])
+
     def test_digestmd5_literal_path_observation_keeps_hidden_layer_and_gate(self):
         clean = gate.archive_facts(self.layered_module_archive([[]]), [])
         clean_report = gate.sasl_digestmd5_path_observation(clean)

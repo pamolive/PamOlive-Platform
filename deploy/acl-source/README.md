@@ -3,7 +3,8 @@
 This candidate rebuilds Debian `acl 2.4.0-1` for the Trixie product image.
 The signed `.dsc`, its three source components and the Debian keyring are
 SHA-256 pinned. The source signature is verified before and after transfer to
-the offline builder. Only `libacl1` is copied into the runtime image. The
+the offline builder. Only `libacl1` is installed in the runtime image; its
+public `.deb` is retained there for exact archive verification. The
 package SHA-256 must equal the result of the independent feasibility run
 [`50739553739`](https://github.com/pamolive/PamOlive-Platform/actions/runs/50739553739):
 `c85883275271abecdeb11843d40a94ce27f546d1467abfc5bee32c05e42236ff`.
