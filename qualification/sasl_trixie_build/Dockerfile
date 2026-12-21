@@ -45,7 +45,7 @@ COPY --from=baseline /evidence/baseline.json /evidence/baseline.json
 COPY --chmod=0444 deploy/sasl-rebuild/materials.sh deploy/sasl-rebuild/package.sha256 /opt/sasl-inputs/
 RUN --network=none --mount=from=builder,source=/opt/sasl-build,target=/packages,ro \
     set -eu; \
-    version='2.1.28+dfsg1-12~pamolive13u1'; \
+    version='2.1.28+dfsg1-12+pamolive13u1'; \
     sh /opt/sasl-inputs/materials.sh install-runtime /packages; \
     for package in libsasl2-2 libsasl2-modules-db; do \
       path="/packages/${package}_${version}_amd64.deb"; \
@@ -57,7 +57,7 @@ RUN --network=none --mount=from=builder,source=/opt/sasl-build,target=/packages,
     done; \
     install -m 0444 "/packages/cyrus-sasl2_${version}_amd64.buildinfo" /evidence/buildinfo
 USER 65534:65534
-RUN --network=none python -I -B -S /opt/sasl-checks/check.py runtime 2.1.28+dfsg1-12~pamolive13u1 > /evidence/candidate.json \
+RUN --network=none python -I -B -S /opt/sasl-checks/check.py runtime 2.1.28+dfsg1-12+pamolive13u1 > /evidence/candidate.json \
  && python -I -B -S /opt/sasl-checks/check.py compare /evidence > /evidence/qualification.json
 
 FROM scratch AS sasl-qualification

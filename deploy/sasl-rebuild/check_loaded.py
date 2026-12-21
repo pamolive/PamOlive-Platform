@@ -10,7 +10,7 @@ from importlib.machinery import ExtensionFileLoader
 from pathlib import Path
 
 SCHEMA = "pamolive.sasl-runtime/1"
-VERSION = "2.1.28+dfsg1-12~pamolive13u1"
+VERSION = "2.1.28+dfsg1-12+pamolive13u1"
 SYSTEM = Path("/usr/lib/x86_64-linux-gnu")
 CORE = SYSTEM / "libsasl2.so.2"
 DB = SYSTEM / "sasl2/libsasldb.so.2"

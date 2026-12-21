@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 BASELINE = "2.1.28+dfsg1-9"
-CANDIDATE = "2.1.28+dfsg1-12~pamolive13u1"
+CANDIDATE = "2.1.28+dfsg1-12+pamolive13u1"
 LIBDIR = Path("/usr/lib/x86_64-linux-gnu")
 CORE = LIBDIR / "libsasl2.so.2"
 DB = LIBDIR / "sasl2" / "libsasldb.so.2"
