@@ -173,6 +173,10 @@ Le résultat du gate conserve le constat historique `targeted_module_path_observ
 liste finie de racines déclarées. Il reconstitue les nœuds finaux après
 remplacements, whiteouts et répertoires opaques,
 puis résout au plus 16 liens symboliques, sans extraction ni accès au système hôte.
+Les neuf racines déclarées correspondent au `@INC` par défaut observé dans
+l'image de laboratoire SASL au reçu de configuration
+`sha256:6f9228a3ced8a45e87791ef865a78a020a035600aa0afec88ee5d42f08d43c0e` ;
+cette correspondance doit être remesurée pour chaque image candidate.
 Le quatrième chemin documente le constat `CVE-2026-148636` attribué à `perl-base` ;
 sa présence ou son absence observée ne modifie aucun blocage.
 Un lien cassé, cyclique, remontant au-delà de `/` ou une écriture ambiguë sous un lien

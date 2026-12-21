@@ -650,6 +650,22 @@ class ImageScanPolicyTests(TestCase):
                 self.assertEqual(result["blockers"][0]["finding"]["vulnerability_id"],
                                  "CVE-2026-148636")
 
+    def test_declared_perl_roots_cover_observed_default_inc_without_waiver(self):
+        observed_inc = {
+            "/etc/perl", "/usr/local/lib/x86_64-linux-gnu/perl/5.40.1",
+            "/usr/local/share/perl/5.40.1", "/usr/lib/x86_64-linux-gnu/perl5/5.40",
+            "/usr/share/perl5", "/usr/lib/x86_64-linux-gnu/perl-base",
+            "/usr/lib/x86_64-linux-gnu/perl/5.40", "/usr/share/perl/5.40",
+            "/usr/local/lib/site_perl",
+        }
+        self.assertEqual(set(gate.DECLARED_PERL_IMAGE_ROOTS), observed_inc)
+        facts = gate.archive_facts(self.layered_module_archive([[]]), [])
+        result = gate.targeted_module_final_observations(
+            facts, roots=gate.DECLARED_PERL_IMAGE_ROOTS)
+        self.assertEqual(len(result["checks"]), 4 * len(observed_inc))
+        self.assertFalse(result["runtime_absence_proven"])
+        self.assertFalse(result["authorizes_exception"])
+
     def test_module_load_critical_observation_never_grants_exception(self):
         path = "/usr/share/perl5/Module/Load.pm"
         direct = [[("usr/share/perl5/Module/Load.pm", "file", b"synthetic")]]

@@ -69,11 +69,14 @@ TARGETED_MODULE_SUFFIXES = (
     "/Pod/Text.pm", "/Archive/Tar.pm", "/Module/Load.pm", "/CPAN/Meta/YAML.pm",
 )
 DECLARED_PERL_IMAGE_ROOTS = (
+    "/etc/perl",
     "/usr/share/perl5", "/usr/share/perl/5.40",
     "/usr/lib/x86_64-linux-gnu/perl-base",
     "/usr/lib/x86_64-linux-gnu/perl/5.40",
+    "/usr/lib/x86_64-linux-gnu/perl5/5.40",
     "/usr/local/share/perl/5.40.1",
     "/usr/local/lib/x86_64-linux-gnu/perl/5.40.1",
+    "/usr/local/lib/site_perl",
 )
 NCURSES_INFOCMP = "/usr/bin/infocmp"
 NCURSES_INFOCMP_SHA256 = (
