@@ -114,3 +114,18 @@ class PerlModuleBindingTests(TestCase):
             self.assertFalse(report["authorizes_exception"])
             with self.assertRaises(FileExistsError):
                 binding.main(["perl_module_binding", *inputs, str(output)])
+
+    def test_rejected_receipt_does_not_leave_empty_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            values = list(copy.deepcopy(fixtures()))
+            values[2]["inc_roots"] = [ROOTS[0]]
+            inputs = []
+            for index, value in enumerate(values):
+                path = root / f"input-{index}.json"
+                path.write_text(json.dumps(value), encoding="ascii")
+                inputs.append(str(path))
+            output = root / "result.json"
+            with self.assertRaises(binding.BindingError):
+                binding.main(["perl_module_binding", *inputs, str(output)])
+            self.assertFalse(output.exists())

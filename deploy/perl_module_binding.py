@@ -101,9 +101,10 @@ def main(argv):
     require(len(argv) == 5, "arguments")
     metadata, policy, runtime = (read(path) for path in argv[1:4])
     output = Path(argv[4])
+    receipt = bind(metadata, policy, runtime)
     os.umask(0o077)
     with output.open("x", encoding="ascii") as stream:
-        json.dump(bind(metadata, policy, runtime), stream,
+        json.dump(receipt, stream,
                   sort_keys=True, separators=(",", ":"))
         stream.write("\n")
 
