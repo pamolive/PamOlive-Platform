@@ -94,7 +94,7 @@ class ToolCompatibilityTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "MISSING")
         self.assertNotIn("SYNTHETIC_PRIVATE", str(caught.exception))
 
-    def test_exact_reviewed_242_cli_reaches_plugins_but_not_243_or_suffix(self):
+    def test_upstream_module_242_reaches_plugins_but_243_and_suffix_do_not(self):
         for version, expected in (
             ("v2.4.2", "COMPLETE"),
             ("2.4.2", "COMPLETE"),
