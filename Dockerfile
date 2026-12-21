@@ -1,5 +1,22 @@
 ARG LIBPQ_DEBIAN_VERSION=17.12-0+deb13u1
 ARG JANSSON_DEBIAN_VERSION=2.14-2+b3
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS acl-materials
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpgv && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY qualification/acl_source/acquire-public.sh /source/qualification/acl_source/acquire-public.sh
+RUN sh qualification/acl_source/acquire-public.sh /materials
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS acl-source-builder
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential debhelper gettext libattr1-dev dpkg-dev fakeroot gpgv binutils acl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY --from=acl-materials /materials /materials
+COPY qualification/acl_source/build-package.sh /source/qualification/acl_source/build-package.sh
+RUN --network=none mkdir -m 0755 /work \
+    && sh qualification/acl_source/build-package.sh /materials /work/acl
+
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS ncurses-materials
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpg=2.4.7-21+deb13u1+b5 && rm -rf /var/lib/apt/lists/*
 WORKDIR /source
@@ -233,6 +250,13 @@ RUN --network=none test "$(dpkg-query --show --showformat='${Version}' ncurses-b
     && test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2+pamolive1' \
     && echo '06a15e9ba1dfbe0f1223e10292f0220a9d98d3c3577cd27b025e7c15ab275b39  /usr/bin/infocmp' | sha256sum --check --status \
     && rm /tmp/pamolive-ncurses-bin.deb
+COPY --from=acl-source-builder /work/acl/libacl1_2.4.0-1_amd64.deb /tmp/pamolive-libacl1.deb
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libacl1)" = '2.3.2-2+b1' \
+    && echo 'c85883275271abecdeb11843d40a94ce27f546d1467abfc5bee32c05e42236ff  /tmp/pamolive-libacl1.deb' | sha256sum --check --status \
+    && dpkg --install /tmp/pamolive-libacl1.deb \
+    && test "$(dpkg-query --show --showformat='${Version}' libacl1)" = '2.4.0-1' \
+    && dpkg --verify libacl1 \
+    && rm /tmp/pamolive-libacl1.deb
 COPY --from=freerdp-builder /opt/pamolive-freerdp/lib /opt/pamolive-freerdp/lib
 COPY --from=freerdp-builder /opt/pamolive-freerdp/share/pamolive-freerdp /opt/pamolive-freerdp/share/pamolive-freerdp
 COPY --from=guacd-builder /opt/pamolive-guac /opt/pamolive-guac

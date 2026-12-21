@@ -26,6 +26,10 @@ qualification/**
 qualification/krb5_trixie_backport/**
 !qualification/debian_138_refresh/
 qualification/debian_138_refresh/**
+!qualification/acl_source/
+qualification/acl_source/**
+!qualification/acl_source/acquire-public.sh
+!qualification/acl_source/build-package.sh
 !qualification/krb5_trixie_backport/materials.sh
 !qualification/krb5_trixie_backport/source.sha256
 !qualification/krb5_trixie_backport/test-patch.sha256
