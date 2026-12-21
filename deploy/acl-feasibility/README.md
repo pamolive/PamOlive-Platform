@@ -16,6 +16,14 @@ inside that disposable container. It checks the `libacl.so.1` SONAME, new
 symbols, a synthetic ACL round trip and `tar --acls` archive/restore. Package
 hashes and bounded logs are retained for seven days as diagnostic data.
 
+The upstream suite is run separately after the package build. This Docker
+laboratory cannot reproduce its expectation that opening a fabricated block
+device fails with `ENXIO`: the device cgroup refuses it with `EPERM`. Debian's
+default `/bin/sh` also lacks the suite's `shopt` built-in. The diagnostic only
+accepts the exact observed result (13 pass, 2 expected failures, 1 environment
+failure); it records `upstream_test_suite_passed=false`. A full upstream suite
+in a suitable isolated VM remains necessary before considering release.
+
 A passing run demonstrates build and basic compatibility only. It does not
 reproduce the symlink race, prove all callers safe, qualify the product image,
 or change the 37 scanner blockers. A later product candidate would require

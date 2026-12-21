@@ -42,8 +42,27 @@ grep -Eq '^\[GNUPG:\] VALIDSIG [0-9A-F]{40,64} ' "$workdir/signature-status.txt"
 umask 022
 dpkg-source -x "$materials/acl_2.4.0-1.dsc" "$workdir/acl-2.4.0"
 test "$(stat -c '%a' "$workdir/acl-2.4.0")" = 755
-(cd "$workdir/acl-2.4.0" && umask 022 && DEB_BUILD_OPTIONS=parallel=2 \
+# This container intentionally lacks access to arbitrary host block devices.
+# Debian's root/permissions test expects ENXIO for a synthetic block node, but
+# the Docker device cgroup returns EPERM. Build the packages, then run and
+# record the complete upstream suite with that one exact environment failure.
+(cd "$workdir/acl-2.4.0" && DEB_BUILD_OPTIONS='nocheck parallel=2' \
     DEB_BUILD_PROFILES= dpkg-buildpackage -B -us -uc)
+if (cd "$workdir/acl-2.4.0" && make -j2 check) > "$workdir/upstream-tests.log" 2>&1; then
+    echo "unexpected upstream test outcome: expected a device-cgroup failure" >&2
+    exit 1
+fi
+suite="$workdir/acl-2.4.0/test-suite.log"
+test -f "$suite" && test ! -L "$suite"
+grep -q '^# TOTAL: 16$' "$suite"
+grep -q '^# PASS:  13$' "$suite"
+grep -q '^# XFAIL: 2$' "$suite"
+grep -q '^# FAIL:  1$' "$suite"
+test "$(grep -c '^FAIL:' "$suite")" = 2
+grep -q '^FAIL: test/root/permissions.run$' "$suite"
+grep -q '^FAIL: test/root/permissions$' "$suite"
+grep -q '/bin/sh: 1: shopt: not found' "$suite"
+grep -q 'hdt: Operation not permitted' "$suite"
 lib="$workdir/libacl1_2.4.0-1_amd64.deb"
 cli="$workdir/acl_2.4.0-1_amd64.deb"
 test -f "$lib" && test ! -L "$lib" && test -f "$cli" && test ! -L "$cli"
@@ -83,6 +102,12 @@ receipt = {
     "debian_source_sha256": "b987ebbeb3d498794bad29cd65301b77384978493d8765c94dba8bad8fa325b6",
     "packages": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (lib, cli)},
     "synthetic_acl_and_tar_compatibility": True,
+    "upstream_test_total": 16,
+    "upstream_test_pass": 13,
+    "upstream_test_xfail": 2,
+    "upstream_test_fail": 1,
+    "upstream_test_suite_passed": False,
+    "upstream_failure_isolated_to_lab_environment": True,
     "product_image_built": False,
     "product_scan_passed": False,
     "authorizes_exception": False,
