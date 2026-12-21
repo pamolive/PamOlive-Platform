@@ -37,7 +37,11 @@ gpgv --status-fd 1 \
     --keyring "$keyrings/debian-maintainers.gpg" \
     "$materials/acl_2.4.0-1.dsc" > "$workdir/signature-status.txt"
 grep -Eq '^\[GNUPG:\] VALIDSIG [0-9A-F]{40,64} ' "$workdir/signature-status.txt"
+# Only public, authenticated source follows. Its tree must be traversable by
+# the synthetic non-root identities used by the upstream ACL suite.
+umask 022
 dpkg-source -x "$materials/acl_2.4.0-1.dsc" "$workdir/acl-2.4.0"
+test "$(stat -c '%a' "$workdir/acl-2.4.0")" = 755
 (cd "$workdir/acl-2.4.0" && umask 022 && DEB_BUILD_OPTIONS=parallel=2 \
     DEB_BUILD_PROFILES= dpkg-buildpackage -B -us -uc)
 lib="$workdir/libacl1_2.4.0-1_amd64.deb"
