@@ -43,7 +43,7 @@ jobs:
             --cap-add=CHOWN --cap-add=FOWNER --cap-add=DAC_OVERRIDE \
             --cap-add=SETUID --cap-add=SETGID \
             --security-opt no-new-privileges \
-            --tmpfs /tmp:rw,nosuid,nodev,size=1g \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g \
             --volume "$GITHUB_WORKSPACE:/source:ro" \
             --volume "$RUNNER_TEMP/acl-materials:/materials:ro" \
             --volume "$RUNNER_TEMP/acl-work:/work:rw" \
