@@ -169,6 +169,19 @@ def prepare_output(path, uid, *, pre_mounted=False):
     return output
 
 
+def write_local_changelog(source):
+    """Apply the production Debian version prefix before building either tree."""
+    changelog = Path(source) / "debian/changelog"
+    old = read(changelog, 1024**2)
+    prefix = (
+        f"expat ({VERSION}) trixie; urgency=high\n\n"
+        "  * Local reconstruction of authenticated 2.10.0 plus seven explicit "
+        "security backports.\n\n"
+        " -- PamOlive Build <build@example.invalid>  Sun, 06 Dec 2026 00:00:00 +0000\n\n"
+    ).encode()
+    changelog.write_bytes(prefix + old)
+
+
 def main(materials, output, *, pre_mounted=False):
     materials = Path(materials).resolve()
     need(read("/usr/lib/os-release", 32768).find(b"VERSION_CODENAME=trixie\n") >= 0, "trixie_only")
@@ -207,15 +220,7 @@ def main(materials, output, *, pre_mounted=False):
     short_read_backport = apply_short_read_backport(
         source, output / "SHORT-READ-BACKPORT.json", debian=True
     )
-    changelog = source / "debian/changelog"
-    old = read(changelog, 1024**2)
-    prefix = (
-        f"expat ({VERSION}) trixie; urgency=high\n\n"
-        "  * Local reconstruction of authenticated 2.10.0 plus seven explicit "
-        "security backports.\n\n"
-        " -- PamOlive Build <build@example.invalid>  Sun, 06 Dec 2026 00:00:00 +0000\n\n"
-    ).encode()
-    changelog.write_bytes(prefix + old)
+    write_local_changelog(source)
     build_package(source, output / "build")
     # Packages are already built; only srcw/tests is ported. No library ABI,
     # allocator, case registration or installed artifact is changed by this step.

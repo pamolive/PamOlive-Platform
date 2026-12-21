@@ -326,6 +326,9 @@ class SynologyPreparationTests(TestCase):
             ("LD_LIBRARY_PATH", "/tmp"),
             ("PYTHONPATH", "/tmp"),
             ("PYTHONHOME", "/tmp"),
+            ("PERL5LIB", "/tmp/synthetic-modules"),
+            ("PERL5OPT", "-I/tmp/synthetic-modules"),
+            ("PERLLIB", ""),
             ("LC_ALL", "fr_FR.UTF-8"),
             ("FONTCONFIG_FILE", "/tmp/fonts.conf"),
             ("FONTCONFIG_PATH", "/tmp"),
@@ -475,7 +478,8 @@ class PureRuntimeProfileTests(TestCase):
             ],
         }
         validate_image_runtime(config)
-        for name in ("LD_FUTURE_FLAG", "PYTHONINSPECT", "XDG_UNKNOWN", "FONTCONFIG_UNKNOWN",
+        for name in ("LD_FUTURE_FLAG", "PYTHONINSPECT", "PERL5LIB", "PERL5OPT",
+                     "XDG_UNKNOWN", "FONTCONFIG_UNKNOWN",
                      "SASL_PATH", "SASL_CONF_PATH", "SASL_CONFDIR", "SASL_PLUGINDIR",
                      "SASL_DBNAME"):
             with self.subTest(name=name), self.assertRaises(ValueError):

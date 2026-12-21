@@ -130,7 +130,7 @@ claims and all product or publication authority false.
 
 For a reproducible same-revision GitHub observation, run
 `python -m deploy.expat_github_artifacts --comparison-run-id ID --product-run-id ID
---revision FULL_MAIN_SHA --output NEW_REPORT.json` with an authenticated `gh`
+--revision FULL_SHA --output NEW_REPORT.json` with an authenticated `gh`
 session. This fetches the two exact run records and artifact listings from the
 repository API, rejects wrong workflow/event/branch/attempt/repository links,
 compares the complete downloaded ZIP digests with GitHub's artifact metadata,
@@ -141,3 +141,9 @@ publication. The output records this API and ZIP correlation while leaving
 `publication_authorized` false. GitHub API metadata is a transport trust
 assumption, not a signed build attestation or proof that the collector's
 sources caused the product binaries.
+
+The default branch is `main`. For the reviewed candidate branch only, add
+`--branch agent/expat-causal-proof-20261209` and dispatch the Expat workflow on
+that exact branch revision. The branch route executes the two builds and byte
+comparison but cannot execute the main-only attestation job. The correlation
+receipt names the selected branch and remains diagnostic.

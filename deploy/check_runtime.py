@@ -269,6 +269,28 @@ def check_mounts(text, *, processes=None, supervisor=None):
     )
 
 
+def check_startup_mounts():
+    """Apply the effective mount policy before the supervisor starts children."""
+    supervisor = str(os.getpid())
+    require(supervisor != "1", "runtime_init_missing")
+    processes = {}
+    for pid in ("1", supervisor):
+        directory = Path("/proc") / pid
+        fields = process_fields(read_bounded(directory / "status", 65536).decode())
+        command = [
+            part.decode("ascii", errors="replace")
+            for part in read_bounded(directory / "cmdline", 65536).split(b"\0")
+            if part
+        ]
+        require(command, "runtime_startup_command")
+        processes[pid] = (fields, command)
+    check_mounts(
+        read_bounded(Path("/proc/self/mountinfo"), 1024 * 1024).decode(),
+        processes=processes,
+        supervisor=supervisor,
+    )
+
+
 def check_service_commands(processes, supervisor):
     """Require all three actual supervised services, not merely matching UIDs."""
     found = set()

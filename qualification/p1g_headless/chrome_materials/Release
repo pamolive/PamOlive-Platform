@@ -3,28 +3,28 @@ Label: Google
 Suite: stable
 Codename: stable
 Version: 1.0
-Date: Sat, 05 Dec 2026 09:09:10 UTC
+Date: Mon, 21 Dec 2026 08:56:05 UTC
 Architectures: amd64 arm64
 Components: main
 Description: Google chrome-linux software repository
 MD5Sum:
- 99a1012a29e3b3c12b99ecbefc35ea03 6207 main/binary-amd64/Packages
- 18d14d185ba79f5d5f8f1f2f0ad4586d 1401 main/binary-amd64/Packages.gz
+ 77c78892203cfa98c505084a181bfedc 6207 main/binary-amd64/Packages
+ 43a8f10ae1aadd3acc9e8951bd2f567d 1406 main/binary-amd64/Packages.gz
  156e5ea7a0c6bed5973a68a45e546dc9 151 main/binary-amd64/Release
- d779636a6fca31d505d33f4d4507224c 6207 main/binary-arm64/Packages
- a18da17c1edfb4cdfb869b9c745cfefc 1407 main/binary-arm64/Packages.gz
+ 9d167fcf986ca8de999011c64ace475b 6207 main/binary-arm64/Packages
+ e5102e8f97508f92939524c9ee05ec8d 1404 main/binary-arm64/Packages.gz
  fa9332f7f48fabf2a9015ece5b110dd6 151 main/binary-arm64/Release
 SHA1:
- f406621bb2c469955e599df345a125d96272af20 6207 main/binary-amd64/Packages
- 3519cb684c12d3827aed9eb9243befc94c7c04b5 1401 main/binary-amd64/Packages.gz
+ b42dcebf02a8bf6209da274fe79dab6486cba489 6207 main/binary-amd64/Packages
+ 8bcbe0e73fa65980f3afe44e0ff5a44c9994434b 1406 main/binary-amd64/Packages.gz
  0f4348c2d4d7cc1f8e59b5934d87f1ca872f6e34 151 main/binary-amd64/Release
- ef2c046dc1788b8fef817a3bf299023524ff4133 6207 main/binary-arm64/Packages
- 49e6f6a916749454aa47d03868b63b97f65cb2e6 1407 main/binary-arm64/Packages.gz
+ 980172711907a96152f0f44cd12ad7b2bc554c47 6207 main/binary-arm64/Packages
+ 36d6a3ad0aeed282aa1b405336f2a026e22b7ede 1404 main/binary-arm64/Packages.gz
  1192bce6bc4c2f641a0287ad41c6bd47e7b2e81d 151 main/binary-arm64/Release
 SHA256:
- 9559ae117bec867a9bb3d61dbfe38a497b5fb9fb728ef9e052afa6332ff7ec43 6207 main/binary-amd64/Packages
- 1a62a4d3ec487c89f1ea181045b9aecac451e92e88ffd918157eee11962da5ab 1401 main/binary-amd64/Packages.gz
+ 3bd7d190946849b2962dcd5c83418b90f1eceb10e336dfc901e31f4712434ba8 6207 main/binary-amd64/Packages
+ 9749d527d872aca57613abb16c5a6c1781c2afacab480dee295ae92931f1fb75 1406 main/binary-amd64/Packages.gz
  c1e3c9318381862306adcdc4fd4fe2d85be8aa4c4f3dcbb40fce80413f588286 151 main/binary-amd64/Release
- b205443cf5f27d8bed05a38279537d6d6021bf28406ff3aa5394ac0e8cbe7dc0 6207 main/binary-arm64/Packages
- 7b56603c8f36843d7f494c6484b6c60f6d69816c20c75d33f336b042f335d5f9 1407 main/binary-arm64/Packages.gz
+ 9495307b83c861f4c48f8df7f9092aa010a4961e03a79741c8e8d356ae6f4788 6207 main/binary-arm64/Packages
+ ab3b059e6e80f3f38986b2b83b4ee40c19a4c47bf3f7b55c499716e36cadd514 1404 main/binary-arm64/Packages.gz
  0146ffd3e2f8867413c78a453f9fdf691a39b0c205f8d3f152c555cb2040c7da 151 main/binary-arm64/Release

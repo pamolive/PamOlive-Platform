@@ -65,6 +65,8 @@ Les preuves locales doivent rester dans des chemins du dépôt contrôlés, avec
 
 Une classification « composant absent » ne s’étend pas aux fonctions présentes du même paquet ; « profil réduit » n’est pas « non affecté ». Les propositions de triage restent bloquantes tant qu’elles n’ont pas de preuves suffisantes et de contre-revue. La politique initiale ne contient aucune exemption, même pour les candidats de clôture proposés dans `docs/p1-f-os-high-triage.md`.
 
+Les avis Critical [CVE-2026-151128](https://security-tracker.debian.org/tracker/CVE-2026-151128) et [CVE-2026-151129](https://security-tracker.debian.org/tracker/CVE-2026-151129) sont attribués par le scan au paquet source `perl` via `perl-base`, mais visent `Module::Load`. Le résultat enregistre désormais les chemins `/Module/Load.pm` dans tous les layers et aux racines Perl déclarées de l’image finale. Cette observation ne prouve ni l’absence dans tout `@INC` ni l’absence de montage au runtime ; elle ne change pas le refus inconditionnel des Critical. Une revue de l’image exacte et des consommateurs reste nécessaire avant de choisir une correction du paquet ou une évolution explicite de la politique.
+
 ### Backport Kerberos distinct d'une absence de chemin
 
 `fixed_by_backport` est réservé au scope OS, source krb5, CVE-2026-119079 et aux quatre paquets Debian locaux de version exacte définis dans `krb5_inventory`. L'entrée doit référencer un inventaire revu dans `local_evidence`, à la même empreinte SHA. Le gate valide son contrat typé puis exige exactement les conditions générées par cet inventaire : manifeste, provenance, toutes les preuves et les quatre ELF de l'archive qualifiée. Les versions, sources, patch MIT, ABI et résultats ASN.1 ne peuvent être remplacés par une absence supposée d'atteignabilité. Les Critical et High avec correctif distribué disponible restent bloquants.
@@ -162,12 +164,39 @@ Le scope SBOM déclaré couvre applications et composants natifs explicitement i
 
 ## Tests
 
+### Empreinte util-linux dans l'image exacte
+
+Le champ `util_linux_image_observation` compare le reçu de matériaux, les neuf
+versions dpkg et les neuf ELF attendus avec les fichiers finaux de l'archive
+qualifiée. Les chemins remplacés par lien, masqués par whiteout, les statuts dpkg
+dupliqués et les versions divergentes empêchent le constat positif. Cette
+observation est limitée à l'archive ; elle ne prouve ni la correction de chaque
+CVE ni les montages d'une instance future. Elle porte toujours
+`authorizes_exception=false` et ne modifie aucune décision du gate. Le scan
+de la nouvelle image doit être comparé à celui du commit `501895f` avant toute
+revue de risque.
+
+### Empreinte ACL dans l'image exacte
+
+Le champ `acl_image_observation` lit le paquet public `libacl1 2.4.0-1`
+conservé dans l'image et exige son SHA-256 épinglé. Un parseur borné de l'archive
+Debian extrait le seul ELF `libacl.so.1.2.2400` et son lien SONAME. L'observation
+compare leurs octets aux fichiers finaux, vérifie le statut dpkg et relève
+l'absence du paquet et des commandes `acl` dans l'archive. Les remplacements,
+whiteouts, liens ambigus et statuts dupliqués font échouer le constat positif.
+Le paquet conservé est public ; ce reçu ne prouve ni les montages d'une instance
+future ni l'absence de tout appel vulnérable. Il porte toujours
+`authorizes_exception=false` et ne change pas la décision du scan. Les deux
+avis ACL exigent une revue AppSec individuelle de la source, du profil d'appel
+et de l'image exacte.
+
 ### Diagnostic des chemins Perl dans l'image exacte
 
 Le résultat du gate conserve le constat historique `targeted_module_path_observations`
 (schéma `/1`, noms littéraux de toutes les couches). Le champ supplémentaire
 `targeted_module_final_observations` (schéma `/2`) examine uniquement les chemins
-`Pod/Text.pm` et `Archive/Tar.pm` sous une liste finie de racines déclarées. Il
+`Pod/Text.pm`, `Archive/Tar.pm`, `Module/Load.pm` et `CPAN/Meta/YAML.pm`
+sous une liste finie de racines déclarées. Il
 reconstitue les nœuds finaux après remplacements, whiteouts et répertoires opaques,
 puis résout au plus 16 liens symboliques, sans extraction ni accès au système hôte.
 Un lien cassé, cyclique, remontant au-delà de `/` ou une écriture ambiguë sous un lien
@@ -182,7 +211,15 @@ démarrage ne sont pas établis. Les deux champs `runtime_absence_proven` et
 modifie ni le verdict, ni les seuils, ni les dispositions VEX. Avant toute
 exception fondée sur une absence de code, il faut mesurer `@INC` dans l'image
 qualifiée, lier cette mesure au digest et borner les volumes/configurations de
-déploiement.
+déploiement. La CI sonde désormais `@INC` et `Module::Load` dans un conteneur
+isolé lancé depuis l'image exacte, puis lie chemin, version et empreinte du
+module au diagnostic de l'archive. Cette liaison est une preuve de couverture
+pour cette configuration d'essai : les montages d'une instance réelle ne sont
+pas évalués et aucun verdict ni seuil du scan n'est modifié.
+Le reçu de liaison exige désormais `absent` aux racines `@INC` observées pour
+`Pod/Text.pm`, `Archive/Tar.pm` et `CPAN/Meta/YAML.pm`. Une présence ou une
+résolution indéterminée fait échouer la liaison ; cette preuve reste limitée à
+l'archive exacte et n'autorise aucune exception de politique.
 
 Reprise ADR-021 : `python -m unittest tests.test_build_recipe tests.test_image_scan_policy tests.test_krb5_inventory` couvre79 tests synthétiques, dont18 de recette et42 de politique. Les nouveaux cas couvrent source/workflow suivi ajouté-retiré-modifié, diagnostics devenus suivis, liens Git Windows, preuves fixes omises, variation honnête des logs, ABI altérée, archive changée entre passes, contexte/config d'un autre sujet,27 consommateurs GCC réellement relus et seulement quatre sorties C variables, assets fermés, ordre/count/digests raw/gzip, padding changé, gzip tronqué, métadonnées étendues et sparse. Aucun scanner, image, réseau, binaire Linux ou base n'est exécuté par cette suite. Le paragraphe suivant conserve la mesure historique du gate avant ADR-021.
 

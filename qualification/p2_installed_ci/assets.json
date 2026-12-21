@@ -15,7 +15,7 @@
     },
     "entrypoint.py": {
       "bytes": 13129,
-      "sha256": "02150a10eae8d07dfac6e7918eb8f9b5f8213a975ac568185e85bbb598d1193d"
+      "sha256": "5f3eb70a257b37c090374c660eaa72870a024910b2fb8163c9b894be64fd1aa9"
     },
     "legacy_controller.py": {
       "bytes": 29843,
@@ -23,15 +23,15 @@
     },
     "materials-plan.json": {
       "bytes": 7787,
-      "sha256": "9984894027d99aa19b51625f1f73ee106272635120d832d7d1fede94243b9d74"
+      "sha256": "3b842f541a88d5a4aca045b20528ef6411e92b4afc7f1398c7a31be78ed9bce4"
     },
     "pins.json": {
       "bytes": 1631,
-      "sha256": "e603616cd4788f12f22dc271234e49252f47b4e82b0b5e7ef8b7e19fc1594441"
+      "sha256": "1936ef7bf62634c4f48b6c6a89cc47b73a5bb889ce6d1764c22a0f5ea8ac7fde"
     },
     "selected-inputs.json": {
       "bytes": 86630,
-      "sha256": "4cc42e3973cca72f9d542013cc7b0e01232a2e9a03272b3c5826531bff68827b"
+      "sha256": "0e79b9ea451265fcdffb11a53a08a69e20f6a47bb91051cd95b59e9e4e8998d3"
     }
   },
   "schema": "pamolive.p2-installed-ci-assets/1"

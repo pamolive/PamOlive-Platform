@@ -192,6 +192,158 @@ class ImageScanPolicyTests(TestCase):
                                          source="ncurses")]
         self.assertFalse(self.evaluate()["passed"])
 
+    def test_util_linux_exact_image_observation_rejects_replacement_and_keeps_gate(self):
+        util = gate.util_linux_trixie_materials
+        paths = {path for group in util.ELF_BY_PACKAGE.values() for path in group}
+        elf = bytearray(64)
+        elf[:6] = b"\x7fELF\x02\x01"
+        elf[18:20] = (62).to_bytes(2, "little")
+        binaries = {path: bytes(elf) + path.encode() for path in paths}
+        reviewed = {"installed_elf_sha256": {
+            path: hashlib.sha256(raw).hexdigest() for path, raw in binaries.items()}}
+        receipt = b"synthetic-qualified-util-materials"
+        status = b"\n\n".join(
+            (f"Package: {name}\nStatus: install ok installed\n"
+             f"Architecture: amd64\nVersion: {util.PACKAGE_VERSIONS[name]}\n").encode()
+            for name in util.RUNTIME_PACKAGES)
+
+        def parse(raw):
+            if raw != receipt:
+                raise ValueError("unreviewed_util_linux_materials")
+            return reviewed
+
+        def observe(*, bad_receipt=False, wrong_version=False, wrong_arch=False,
+                    duplicate=False, changed_elf=False, whiteout=False, symlink=False,
+                    oversized_version=False):
+            observed_status = status
+            if wrong_version:
+                observed_status = observed_status.replace(
+                    f"Version: {util.VERSION}".encode(), b"Version: 2.41.5-old", 1)
+            if wrong_arch:
+                observed_status = observed_status.replace(
+                    b"Architecture: amd64", b"Architecture: arm64", 1)
+            if duplicate:
+                observed_status += b"\n\n" + status.split(b"\n\n", 1)[0]
+            if oversized_version:
+                observed_status = observed_status.replace(
+                    f"Version: {util.VERSION}".encode(),
+                    b"Version: " + b"SECRET_MARKER" * 1000, 1)
+            members = [(util.PATH.lstrip("/"), "file",
+                        b"wrong-receipt" if bad_receipt else receipt),
+                       ("var/lib/dpkg/status", "file", observed_status)]
+            members.extend((path.lstrip("/"), "file",
+                            b"changed-elf" if changed_elf and path == "/usr/bin/nsenter"
+                            else raw) for path, raw in binaries.items())
+            layers = [members]
+            if whiteout:
+                layers.append([("usr/bin/.wh.nsenter", "file", b"")])
+            if symlink:
+                layers.append([("usr/bin/nsenter", "symlink", "unshare")])
+            facts = gate.archive_facts(self.layered_module_archive(layers), [],
+                                       read_paths=gate.UTIL_LINUX_OBSERVATION_PATHS)
+            with patch.object(util, "load_reviewed", return_value=reviewed), \
+                    patch.object(util, "parse", side_effect=parse):
+                return gate.util_linux_image_observation(facts)
+
+        clean = observe()
+        self.assertTrue(clean["expected_final_footprint_observed"])
+        self.assertFalse(clean["authorizes_exception"])
+        self.assertEqual(len(clean["elf"]), len(paths))
+        for options in ({"bad_receipt": True}, {"wrong_version": True},
+                        {"wrong_arch": True}, {"duplicate": True},
+                        {"changed_elf": True}, {"whiteout": True},
+                        {"symlink": True}, {"oversized_version": True}):
+            with self.subTest(**options):
+                self.assertFalse(observe(**options)["expected_final_footprint_observed"])
+        self.assertNotIn("SECRET_MARKER", json.dumps(observe(oversized_version=True)))
+        self.os["matches"] = [self.match("CVE-2026-78408", name="util-linux",
+                                         source="util-linux", state="wont-fix")]
+        self.assertFalse(self.evaluate()["passed"])
+
+    def test_acl_package_binds_final_elf_without_waiving_findings(self):
+        from deploy import acl_image as acl
+
+        elf = bytearray(64)
+        elf[:6] = b"\x7fELF\x02\x01"
+        elf[18:20] = (62).to_bytes(2, "little")
+        elf = bytes(elf)
+
+        def tar_xz(members):
+            output = io.BytesIO()
+            with tarfile.open(fileobj=output, mode="w:xz") as stream:
+                for name, kind, value in members:
+                    item = tarfile.TarInfo(name)
+                    if kind == "file":
+                        item.size = len(value)
+                        stream.addfile(item, io.BytesIO(value))
+                    else:
+                        item.type = tarfile.SYMTYPE
+                        item.linkname = value
+                        stream.addfile(item)
+            return output.getvalue()
+
+        def ar_member(name, content):
+            fields = (f"{name}/".ljust(16) + "0".ljust(12) + "0".ljust(6) +
+                      "0".ljust(6) + "100644".ljust(8) + str(len(content)).ljust(10))
+            return fields.encode("ascii") + b"`\n" + content + (b"\n" if len(content) % 2 else b"")
+
+        package = b"!<arch>\n" + b"".join((
+            ar_member("debian-binary", b"2.0\n"),
+            ar_member("control.tar.xz", tar_xz([])),
+            ar_member("data.tar.xz", tar_xz([
+                ("." + acl.ELF_PATH, "file", elf),
+                ("." + acl.SONAME_PATH, "symlink", acl.ELF_PATH.rsplit("/", 1)[-1]),
+            ])),
+        ))
+        package_hash = hashlib.sha256(package).hexdigest()
+        status = (f"Package: libacl1\nStatus: install ok installed\n"
+                  f"Architecture: amd64\nVersion: {acl.VERSION}\n").encode()
+
+        def observe(*, changed_package=False, changed_elf=False, whiteout=False,
+                    linked_package=False, wrong_soname=False, duplicate_status=False,
+                    cli_installed=False, cli_file=False):
+            observed_status = status
+            if duplicate_status:
+                observed_status += b"\n" + status
+            if cli_installed:
+                observed_status += (b"\nPackage: acl\nStatus: install ok installed\n"
+                                    b"Architecture: amd64\nVersion: 2.4.0-1\n")
+            members = [
+                (acl.PACKAGE_PATH.lstrip("/"), "file",
+                 package + b"tampered" if changed_package else package),
+                (acl.ELF_PATH.lstrip("/"), "file", elf[:-1] + b"x" if changed_elf else elf),
+                (acl.SONAME_PATH.lstrip("/"), "symlink",
+                 "other-library" if wrong_soname else acl.ELF_PATH.rsplit("/", 1)[-1]),
+                ("var/lib/dpkg/status", "file", observed_status),
+            ]
+            if cli_file:
+                members.append(("usr/bin/setfacl", "file", b"synthetic"))
+            layers = [members]
+            if whiteout:
+                layers.append([("usr/share/pamolive/acl-source/.wh."
+                                "libacl1_2.4.0-1_amd64.deb", "file", b"")])
+            if linked_package:
+                layers.append([(acl.PACKAGE_PATH.lstrip("/"), "symlink", "/tmp/replaced")])
+            facts = gate.archive_facts(self.layered_module_archive(layers), [],
+                                       read_paths=gate.ACL_OBSERVATION_PATHS)
+            with patch.object(acl, "PACKAGE_SHA256", package_hash):
+                return gate.acl_image_observation(facts)
+
+        clean = observe()
+        self.assertTrue(clean["expected_final_footprint_observed"])
+        self.assertFalse(clean["authorizes_exception"])
+        self.assertEqual(clean["elf_sha256"], hashlib.sha256(elf).hexdigest())
+        for options in ({"changed_package": True}, {"changed_elf": True},
+                        {"whiteout": True}, {"linked_package": True},
+                        {"wrong_soname": True}, {"duplicate_status": True},
+                        {"cli_installed": True}, {"cli_file": True}):
+            with self.subTest(**options):
+                self.assertFalse(observe(**options)["expected_final_footprint_observed"])
+        self.os["matches"] = [self.match(cve, name="libacl1", version=acl.VERSION,
+                                         source="acl", state="wont-fix")
+                              for cve in ("CVE-2026-54369", "CVE-2026-54370")]
+        self.assertFalse(self.evaluate()["passed"])
+
     def test_digestmd5_literal_path_observation_keeps_hidden_layer_and_gate(self):
         clean = gate.archive_facts(self.layered_module_archive([[]]), [])
         clean_report = gate.sasl_digestmd5_path_observation(clean)
@@ -619,6 +771,78 @@ class ImageScanPolicyTests(TestCase):
         self.assertEqual({item["finding"]["vulnerability_id"] for item in result["blockers"]},
                          {"CVE-2026-82560", "CVE-2026-9538"})
 
+    def test_module_load_critical_observation_never_grants_exception(self):
+        path = "/usr/share/perl5/Module/Load.pm"
+        direct = [[("usr/share/perl5/Module/Load.pm", "file", b"synthetic")]]
+        alias = [[("opt/modules/Load.pm", "file", b"synthetic"),
+                  ("usr/share/perl5/Module", "symlink", "/opt/modules")]]
+        unresolved = [[("usr/share/perl5/Module", "symlink", "/opt/missing")]]
+        for layers, expected in ((direct, "present"), (alias, "present"),
+                                 ([[]], "absent"), (unresolved, "indeterminate")):
+            with self.subTest(expected=expected, layers=layers):
+                facts = gate.archive_facts(self.layered_module_archive(layers), [])
+                diagnostic = gate.targeted_module_final_observations(
+                    facts, roots=["/usr/share/perl5"])
+                checks = {item["path"]: item["status"] for item in diagnostic["checks"]}
+                self.assertEqual(checks[path], expected)
+                self.assertFalse(diagnostic["runtime_absence_proven"])
+                self.assertFalse(diagnostic["authorizes_exception"])
+                literal = gate.targeted_module_path_observations(facts)
+                self.assertIn("/Module/Load.pm", {
+                    item["suffix"] for item in literal["checks"]})
+                self.os["matches"] = [self.match(
+                    cve=cve, severity="Critical", name="perl-base",
+                    version="5.40.1-6+deb13u1", source="perl")
+                    for cve in ("CVE-2026-151128", "CVE-2026-151129")]
+                result = self.evaluate(facts)
+                self.assertFalse(result["passed"])
+                self.assertEqual({item.get("id") for item in result["blockers"]
+                                  if item["code"] == "critical"},
+                                 {"CVE-2026-151128", "CVE-2026-151129"})
+
+    def test_module_load_exact_archive_receipt_rejects_replacement_and_whiteout(self):
+        module = b"package Module::Load; our $VERSION = '0.40'; 1;\n"
+        module_digest = hashlib.sha256(module).hexdigest()
+        receipt = json.dumps({
+            "schema": "pamolive.perl-module-load-source.v1",
+            "source": gate.PERL_MODULE_LOAD_SOURCE,
+            "distribution": "Module-Load-0.40",
+            "archive_sha256": gate.PERL_MODULE_LOAD_ARCHIVE_SHA256,
+            "module_sha256": module_digest,
+        }).encode()
+        path = gate.PERL_MODULE_LOAD_PATH.lstrip("/")
+        receipt_path = gate.PERL_MODULE_LOAD_RECEIPT.lstrip("/")
+        elf = bytearray(64)
+        elf[:6] = b"\x7fELF\x02\x01"
+        elf[18:20] = (62).to_bytes(2, "little")
+
+        def observe(layers):
+            layers = [[("usr/bin/synthetic", "file", bytes(elf)), *layers[0]], *layers[1:]]
+            facts = gate.archive_facts(self.layered_module_archive(layers), [],
+                                       read_paths=gate.PERL_MODULE_LOAD_OBSERVATION_PATHS)
+            return gate.perl_module_load_image_observation(facts)
+
+        with patch.object(gate, "PERL_MODULE_LOAD_SHA256", module_digest):
+            valid = observe([[(path, "file", module),
+                              (receipt_path, "file", receipt)]])
+            self.assertTrue(valid["expected_final_footprint_observed"])
+            self.assertFalse(valid["runtime_resolution_observed"])
+            self.assertFalse(valid["authorizes_exception"])
+            for layers in (
+                [[(path, "file", module + b"tampered"),
+                  (receipt_path, "file", receipt)]],
+                [[(path, "file", module),
+                  (receipt_path, "file", receipt.replace(b"Module-Load-0.40",
+                                                        b"Module-Load-0.39"))]],
+                [[(path, "file", module), (receipt_path, "file", receipt)],
+                 [("usr/local/share/perl/5.40.1/Module/.wh.Load.pm", "file", b"")]],
+                [[("opt/Load.pm", "file", module),
+                  (path, "symlink", "/opt/Load.pm"),
+                  (receipt_path, "file", receipt)]],
+            ):
+                with self.subTest(layers=layers):
+                    self.assertFalse(observe(layers)["expected_final_footprint_observed"])
+
     def test_final_module_observation_bounds_links_and_preserves_hardlink_inode(self):
         path = "/usr/share/perl5/Pod/Text.pm"
         chain = [(f"opt/link-{index}", "symlink", f"/opt/link-{index + 1}")
@@ -835,6 +1059,10 @@ class ImageScanPolicyTests(TestCase):
         self.assertEqual(diagnostic["schema"], "pamolive.exact-image-module-paths/2")
         self.assertFalse(diagnostic["runtime_absence_proven"])
         self.assertFalse(diagnostic["authorizes_exception"])
+        perl_observation = result["perl_module_load_image_observation"]
+        self.assertEqual(perl_observation["image_config_id"], self.config_id)
+        self.assertFalse(perl_observation["expected_final_footprint_observed"])
+        self.assertFalse(perl_observation["authorizes_exception"])
         self.assertNotIn("expat_binding", result)
 
         self.os["matches"] = [

@@ -19,7 +19,7 @@ ROOT = HERE.parents[1]
 TARGET = Path("/opt/google/chrome/chrome")
 PIN_PATH = "qualification/p1g_headless/chrome-bootstrap-pins.json"
 ROOT_INTERPRETER = "/usr/bin/python3.12"
-ROOT_CACHE_BASENAME = "google-chrome-stable_158.0.8127.107-1_amd64.deb"
+ROOT_CACHE_BASENAME = "google-chrome-stable_159.0.8154.112-1_amd64.deb"
 ROOT_INTERPRETER_SCHEMA = "pamolive.chrome-root-interpreter/1"
 INSTALLED_SCHEMA = "pamolive.chrome-bootstrap/3"
 ROOT_FLAGS = {
@@ -366,12 +366,12 @@ def root_cache_copy(private, source, expected):
     need(
         os.getuid() == os.geteuid() == 0
         and expected["Package"] == "google-chrome-stable"
-        and expected["Version"] == "158.0.8127.107-1"
+        and expected["Version"] == "159.0.8154.112-1"
         and expected["Architecture"] == "amd64"
         and expected["Filename"] == "pool/main/g/google-chrome-stable/" + ROOT_CACHE_BASENAME
-        and expected["Size"] == "152350628"
+        and expected["Size"] == "151773312"
         and expected["SHA256"]
-        == "fad824640cf22c30d0107952e4fa725da307e249e3401ffce67106e9229d6c78",
+        == "41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84",
         "apt_cache_package",
     )
     cache, package = root_cache_paths(private)
@@ -1346,7 +1346,7 @@ class Commands:
 
 
 PRESERVE = (
-    "GITHUB_ACTIONS,GITHUB_REPOSITORY,GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_HEAD_REF,"
+    "GITHUB_ACTIONS,GITHUB_REPOSITORY,GITHUB_EVENT_NAME,GITHUB_REF,GITHUB_HEAD_REF,GITHUB_BASE_REF,"
     "GITHUB_SHA,GITHUB_RUN_ID,GITHUB_RUN_ATTEMPT,RUNNER_TEMP,P1G_HEAD_REPOSITORY,"
     "PAMOLIVE_P1G_DISPOSABLE,PAMOLIVE_TEST_DATABASE_NAME,DATABASE_URL"
 )

@@ -61,7 +61,11 @@ démarrage du Python du conteneur**. Le contrôle optionnel du Config complète
 cette vérification pour l’environnement de l’image. Les variables `LD_*`
 (sauf LD_LIBRARY_PATH égal aux deux préfixes natifs), les commutateurs Python
 non approuvés, GCONV_PATH, GLIBC_TUNABLES et les chemins de chargement GIO/GI
-sont refusés, même vides. PYTHONUNBUFFERED et PYTHONDONTWRITEBYTECODE ne sont
+sont refusés, même vides. Les variables `PERL*` sont aussi refusées au
+préflight et au lancement des enfants : elles peuvent modifier le chargement
+des modules ou le comportement de l'interpréteur Perl. Ce contrôle ne prouve
+pas l'absence de modules ajoutés par un montage extérieur.
+PYTHONUNBUFFERED et PYTHONDONTWRITEBYTECODE ne sont
 admis qu’à `1` ; PYTHON_VERSION et PYTHON_SHA256 sont des métadonnées inertes
 du parent officiel Python. Une vérification dans `runtime.py` seule serait
 trop tardive pour empêcher une injection avant l’exécution de Python.
@@ -107,6 +111,18 @@ et de superbloc sont distinguées : un superbloc overlay `rw` ne contredit pas
 un montage racine `ro`, et un superbloc `ro` ne masque pas un montage racine
 `rw`. Les lectures `/proc`, environnements et montages sont bornées.
 La sonde termine par le contrôle HTTP de santé existant.
+
+Le superviseur applique désormais cette même politique de montages **avant** de
+lancer web, jobs et le moteur natif. Il lit uniquement les statuts et commandes
+de PID1 et de son propre PID, ainsi que son `mountinfo` borné. L'identité de
+Docker init, la racine en lecture seule, le tmpfs attendu et l'absence de
+montage masquant `/usr`, `/app` ou leurs ancêtres sont vérifiés par
+`check_mounts()`. Un profil de lancement incompatible échoue avant l'ouverture
+des services. La sonde complète continue de vérifier ensuite les processus et
+environnements effectifs ; ce nouveau contrôle ne délivre aucune disposition
+pour les CVE Perl du scanner. Il suppose que l'image et le code du superviseur
+exécuté sont ceux qui ont été qualifiés ; un administrateur de l'hôte capable
+de remplacer ce code avant son exécution reste hors de cette garantie.
 
 ### Init Docker et frontière de confiance hôte
 

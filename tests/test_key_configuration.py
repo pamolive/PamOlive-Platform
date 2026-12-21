@@ -73,11 +73,13 @@ class KeyConfigurationTests(TestCase):
                     clear=True,
                 ),
                 patch.object(os, "geteuid", return_value=0, create=True),
+                patch("deploy.check_runtime.check_startup_mounts") as mount_check,
                 patch("signal.signal"),
                 patch.object(subprocess, "Popen", side_effect=ChildLaunchAttempted) as launch,
                 self.assertRaisesRegex(SystemExit, "PAMOLIVE_ENCRYPTION_KEY"),
             ):
                 runpy.run_path(str(ROOT / "deploy/runtime.py"))
+            mount_check.assert_not_called()
             launch.assert_not_called()
 
     def test_explicitly_blank_signing_key_is_rejected_even_with_an_encryption_key(self):
@@ -127,9 +129,11 @@ class KeyConfigurationTests(TestCase):
                     clear=True,
                 ),
                 patch.object(os, "geteuid", return_value=0, create=True),
+                patch("deploy.check_runtime.check_startup_mounts") as mount_check,
                 patch("signal.signal"),
                 patch.object(subprocess, "Popen", side_effect=ChildLaunchAttempted) as launch,
                 self.assertRaises(ChildLaunchAttempted),
             ):
                 runpy.run_path(str(ROOT / "deploy/runtime.py"))
+            mount_check.assert_called_once_with()
             launch.assert_called_once()

@@ -1,5 +1,27 @@
 ARG LIBPQ_DEBIAN_VERSION=17.12-0+deb13u1
 ARG JANSSON_DEBIAN_VERSION=2.14-2+b3
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS acl-materials
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpgv && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY deploy/acl-source/acquire-public.sh /source/deploy/acl-source/acquire-public.sh
+RUN sh deploy/acl-source/acquire-public.sh /materials
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS acl-source-builder
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential debhelper gettext libattr1-dev dpkg-dev fakeroot gpgv binutils acl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY --from=acl-materials /materials /materials
+COPY deploy/acl-source/build-package.sh /source/deploy/acl-source/build-package.sh
+RUN --network=none mkdir -m 0755 /work \
+    && sh deploy/acl-source/build-package.sh /materials /work/acl
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS perl-module-load-source
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY deploy/perl_module_load_source.py /opt/pamolive-perl/perl_module_load_source.py
+RUN python -I -B -S /opt/pamolive-perl/perl_module_load_source.py /opt/pamolive-perl/source
+
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS ncurses-materials
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gpg=2.4.7-21+deb13u1+b5 && rm -rf /var/lib/apt/lists/*
 WORKDIR /source
@@ -46,6 +68,67 @@ RUN --network=none install -m 0755 /python-xml-build/pyexpat.cpython-312-x86_64-
 RUN --network=none python -I -B -S /opt/expat4/abi_gate.py capture /usr/share/pamolive/expat4/after && python -I -B -S /opt/expat4/abi_gate.py compare /expat-before.json /usr/share/pamolive/expat4/after/ABI.json
 RUN --network=none python -I -B -S /opt/expat4/qualify_linux.py /expat-materials /expat-tests
 
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS cairo-trixie-source
+RUN test "$(dpkg --print-architecture)" = amd64 \
+    && test -s /usr/share/keyrings/debian-archive-keyring.gpg
+COPY deploy/cairo-headless/trixie.sources deploy/cairo-headless/source-apt.conf deploy/cairo-headless/source.sha256 deploy/cairo-headless/materials.sh /opt/cairo-inputs/
+WORKDIR /opt/cairo-source
+RUN sh /opt/cairo-inputs/materials.sh acquire
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS cairo-trixie-package
+COPY --chmod=0444 deploy/cairo-headless/source.sha256 deploy/cairo-headless/prepare.py deploy/cairo-headless/disabled-exports.txt deploy/cairo-headless/materials.sh /opt/cairo-inputs/
+RUN sh /opt/cairo-inputs/materials.sh toolchain
+WORKDIR /opt/cairo-build
+COPY --from=cairo-trixie-source /opt/cairo-source/ ./
+RUN --network=none sh /opt/cairo-inputs/materials.sh prepare
+USER 65534:65534
+WORKDIR /opt/cairo-build/tree
+ENV HOME=/opt/cairo-build LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=parallel=2
+RUN --network=none sh /opt/cairo-inputs/materials.sh build
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS sasl-trixie-source
+RUN test "$(dpkg --print-architecture)" = amd64 && test -s /usr/share/keyrings/debian-archive-keyring.gpg
+COPY deploy/sasl-rebuild/forky.sources deploy/sasl-rebuild/source-apt.conf deploy/sasl-rebuild/source.sha256 deploy/sasl-rebuild/materials.sh /opt/sasl-inputs/
+WORKDIR /opt/sasl-source
+RUN sh /opt/sasl-inputs/materials.sh acquire
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS sasl-trixie-package
+COPY --chmod=0444 deploy/sasl-rebuild/materials.sh deploy/sasl-rebuild/source.sha256 /opt/sasl-inputs/
+RUN sh /opt/sasl-inputs/materials.sh toolchain
+WORKDIR /opt/sasl-build
+COPY --from=sasl-trixie-source /opt/sasl-source/ ./
+RUN --network=none sh /opt/sasl-inputs/materials.sh prepare
+USER 65534:65534
+WORKDIR /opt/sasl-build/tree
+ENV HOME=/opt/sasl-build LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=parallel=2
+RUN --network=none sh /opt/sasl-inputs/materials.sh build
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS util-linux-trixie-package
+COPY --chmod=0444 deploy/util-linux-trixie-backport/materials.sh deploy/util-linux-trixie-backport/source.sha256 deploy/util-linux-trixie-backport/patches.sha256 deploy/util-linux-trixie-backport/preimage.sha256 deploy/util-linux-trixie-backport/postimage.sha256 deploy/util-linux-trixie-backport/setarch-buildkit-test.patch /opt/util-linux-inputs/
+RUN test "$(dpkg --print-architecture)" = amd64 \
+    && test -s /usr/share/keyrings/debian-archive-keyring.pgp \
+    && chmod 0755 /opt/util-linux-inputs \
+    && sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources \
+    && grep -Fxq 'Types: deb deb-src' /etc/apt/sources.list.d/debian.sources \
+    && apt-get -o APT::Update::Error-Mode=any update \
+    && apt-get install -y --no-install-recommends --no-remove build-essential fakeroot quilt curl ca-certificates \
+    && apt-get build-dep -y --arch-only --no-install-recommends 'util-linux=2.41.5-0+deb13u1' \
+    && install -d -m 0755 -o _apt /work
+WORKDIR /work
+RUN sh /opt/util-linux-inputs/materials.sh acquire \
+    && chown -R 65534:65534 /work \
+    && rm -rf /var/lib/apt/lists/*
+ENV HOME=/work
+USER 65534:65534
+RUN --network=none sh /opt/util-linux-inputs/materials.sh build
+
+FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS util-linux-trixie-export
+COPY --chmod=0444 deploy/util-linux-trixie-backport/materials.sh /opt/util-linux-inputs/materials.sh
+RUN install -d -m 0755 -o 65534 -g 65534 /evidence && chmod 0755 /opt/util-linux-inputs
+USER 65534:65534
+RUN --network=none --mount=from=util-linux-trixie-package,source=/work,target=/packages,ro \
+    sh /opt/util-linux-inputs/materials.sh export
+
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS krb5-official
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends ca-certificates gpgv debian-archive-keyring && rm -rf /var/lib/apt/lists/*
 COPY deploy/krb5_official.py deploy/krb5_inventory.py /tmp/
@@ -86,7 +169,20 @@ RUN --network=none dpkg --install /tmp/expat-sdk/*.deb && rm -r /tmp/expat-sdk
 
 FROM expat-sdk AS freerdp-builder
 ARG JANSSON_DEBIAN_VERSION
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential cmake pkg-config curl ca-certificates gnupg patchelf libssl-dev zlib1g-dev libjpeg62-turbo-dev libjansson-dev=${JANSSON_DEBIAN_VERSION} patch libicu-dev liburiparser-dev libcairo2-dev
+COPY --chmod=0444 deploy/cairo-headless/materials.sh deploy/cairo-headless/package.sha256 /opt/cairo-inputs/
+RUN --mount=from=cairo-trixie-package,source=/opt/cairo-build,target=/packages,ro \
+    cairo='1.18.4-1+pamolive13u1' \
+    && sh /opt/cairo-inputs/materials.sh verify-packages /packages \
+    && apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends --no-remove \
+      build-essential cmake pkg-config curl ca-certificates gnupg patchelf \
+      libssl-dev zlib1g-dev libjpeg62-turbo-dev libjansson-dev=${JANSSON_DEBIAN_VERSION} \
+      patch libicu-dev liburiparser-dev \
+      "/packages/libcairo2_${cairo}_amd64.deb" \
+      "/packages/libcairo2-dev_${cairo}_amd64.deb" \
+      "/packages/libcairo-gobject2_${cairo}_amd64.deb" \
+      "/packages/libcairo-script-interpreter2_${cairo}_amd64.deb" \
+    && test "$(dpkg-query -W -f='${Version}' libcairo2-dev)" = "$cairo"
 COPY --from=krb5-official /packages/runtime /tmp/pamolive-krb5-runtime
 COPY --from=krb5-official /packages/sdk /tmp/pamolive-krb5-sdk
 RUN apt-get install -y --no-install-recommends /tmp/pamolive-krb5-runtime/*.deb /tmp/pamolive-krb5-sdk/*.deb && rm -r /tmp/pamolive-krb5-runtime /tmp/pamolive-krb5-sdk && rm -rf /var/lib/apt/lists/*
@@ -99,7 +195,12 @@ RUN sh /build-freerdp.sh
 
 FROM freerdp-builder AS guacd-builder
 ENV PKG_CONFIG_PATH=/opt/pamolive-freerdp/lib/pkgconfig LD_LIBRARY_PATH=/opt/pamolive-freerdp/lib
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends libtool-bin libcairo2-dev libpng-dev libpango1.0-dev libssh2-1-dev uuid-dev && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends --no-remove \
+      libtool-bin libcairo2-dev=1.18.4-1+pamolive13u1 libpng-dev \
+      libpango1.0-dev libssh2-1-dev uuid-dev \
+    && test "$(dpkg-query -W -f='${Version}' libcairo2)" = '1.18.4-1+pamolive13u1' \
+    && rm -rf /var/lib/apt/lists/*
 COPY deploy/build-guacd.sh /build-guacd.sh
 COPY deploy/guacd-deny-rdp-redirection.patch /guacd-deny-rdp-redirection.patch
 COPY deploy/guacd-freerdp3-gdi-lifecycle.patch /guacd-freerdp3-gdi-lifecycle.patch
@@ -109,6 +210,9 @@ RUN sh /build-guacd.sh
 FROM expat-sdk AS directory-builder
 ARG LIBPQ_DEBIAN_VERSION
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential libldap2-dev libsasl2-dev libpq-dev=${LIBPQ_DEBIAN_VERSION} libpq5=${LIBPQ_DEBIAN_VERSION} && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0444 deploy/sasl-rebuild/materials.sh deploy/sasl-rebuild/package.sha256 /opt/sasl-inputs/
+RUN --network=none --mount=from=sasl-trixie-package,source=/opt/sasl-build,target=/tmp/pamolive-sasl-build,ro \
+    sh /opt/sasl-inputs/materials.sh install-sdk /tmp/pamolive-sasl-build
 RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive5' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive5'
 COPY requirements-bootstrap.lock requirements-python-runtime-linux.lock requirements-python-build-tools-linux.lock requirements-python-native-sources-linux.lock requirements-python-native-test-linux.lock /tmp/
 COPY deploy/python_materials.py deploy/python-materials.linux-amd64.json /tmp/
@@ -118,7 +222,22 @@ RUN --network=none export PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHEC
 FROM expat-runtime AS runtime-build
 ARG JANSSON_DEBIAN_VERSION
 ARG LIBPQ_DEBIAN_VERSION
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends libcairo2 libpng16-16t64 libjpeg62-turbo libpango-1.0-0 libpangocairo-1.0-0 libssh2-1t64 libssl3t64 libjansson4=${JANSSON_DEBIAN_VERSION} libkrb5-3 libgssapi-krb5-2 libicu76 liburiparser1 zlib1g fonts-dejavu-core libldap2 libsasl2-2 libpq5=${LIBPQ_DEBIAN_VERSION} && rm -rf /var/lib/apt/lists/*
+COPY --chmod=0444 deploy/cairo-headless/materials.sh deploy/cairo-headless/package.sha256 /opt/cairo-inputs/
+RUN --mount=from=cairo-trixie-package,source=/opt/cairo-build,target=/packages,ro \
+    cairo='1.18.4-1+pamolive13u1' \
+    && sh /opt/cairo-inputs/materials.sh verify-packages /packages \
+    && apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends --no-remove \
+      "/packages/libcairo2_${cairo}_amd64.deb" libpng16-16t64 \
+      libjpeg62-turbo libpango-1.0-0 libpangocairo-1.0-0 libssh2-1t64 \
+      libssl3t64 libjansson4=${JANSSON_DEBIAN_VERSION} libkrb5-3 \
+      libgssapi-krb5-2 libicu76 liburiparser1 zlib1g fonts-dejavu-core \
+      libldap2 libsasl2-2 libpq5=${LIBPQ_DEBIAN_VERSION} \
+    && test "$(dpkg-query -W -f='${Version}' libcairo2)" = "$cairo" \
+    && rm -rf /opt/cairo-inputs /var/lib/apt/lists/*
+COPY --chmod=0444 deploy/sasl-rebuild/materials.sh deploy/sasl-rebuild/package.sha256 /opt/sasl-inputs/
+RUN --network=none --mount=from=sasl-trixie-package,source=/opt/sasl-build,target=/tmp/pamolive-sasl-build,ro \
+    sh /opt/sasl-inputs/materials.sh install-runtime /tmp/pamolive-sasl-build
 COPY --from=ncurses-source-builder /work/build/ncurses-bin_6.5+20250216-2+pamolive1_amd64.deb /tmp/pamolive-ncurses-bin.deb
 RUN --network=none test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2' \
     && echo 'd2ea7bb3f4a482e5f6162c4d9f9b120615da766952c309799c1416bea5f61090  /tmp/pamolive-ncurses-bin.deb' | sha256sum --check --status \
@@ -126,6 +245,16 @@ RUN --network=none test "$(dpkg-query --show --showformat='${Version}' ncurses-b
     && test "$(dpkg-query --show --showformat='${Version}' ncurses-bin)" = '6.5+20250216-2+pamolive1' \
     && echo '06a15e9ba1dfbe0f1223e10292f0220a9d98d3c3577cd27b025e7c15ab275b39  /usr/bin/infocmp' | sha256sum --check --status \
     && rm /tmp/pamolive-ncurses-bin.deb
+COPY --chmod=0444 --from=acl-source-builder /work/acl/libacl1_2.4.0-1_amd64.deb /usr/share/pamolive/acl-source/libacl1_2.4.0-1_amd64.deb
+RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libacl1)" = '2.3.2-2+b1' \
+    && echo 'c85883275271abecdeb11843d40a94ce27f546d1467abfc5bee32c05e42236ff  /usr/share/pamolive/acl-source/libacl1_2.4.0-1_amd64.deb' | sha256sum --check --status \
+    && dpkg --install /usr/share/pamolive/acl-source/libacl1_2.4.0-1_amd64.deb \
+    && test "$(dpkg-query --show --showformat='${Version}' libacl1)" = '2.4.0-1' \
+    && dpkg --verify libacl1
+COPY --from=perl-module-load-source /opt/pamolive-perl/source/Load.pm /usr/local/share/perl/5.40.1/Module/Load.pm
+COPY --from=perl-module-load-source /opt/pamolive-perl/source/receipt.json /usr/share/pamolive/perl-module-load/receipt.json
+RUN --network=none perl -MModule::Load -e 'die unless $Module::Load::VERSION eq "0.40" && $INC{"Module/Load.pm"} eq "/usr/local/share/perl/5.40.1/Module/Load.pm"' \
+    && echo '9e5fdc4a9afe31243056c69a9bd1e6b642181697c9ea54e4c2f04b4d6d5f35a8  /usr/local/share/perl/5.40.1/Module/Load.pm' | sha256sum --check --status
 COPY --from=freerdp-builder /opt/pamolive-freerdp/lib /opt/pamolive-freerdp/lib
 COPY --from=freerdp-builder /opt/pamolive-freerdp/share/pamolive-freerdp /opt/pamolive-freerdp/share/pamolive-freerdp
 COPY --from=guacd-builder /opt/pamolive-guac /opt/pamolive-guac
@@ -144,6 +273,7 @@ RUN --network=none export PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHEC
 COPY manage.py pyproject.toml README.md LICENSE .env.example ./
 COPY config/ ./config/
 COPY deploy/ ./deploy/
+RUN --network=none perl deploy/check_perl_module_load.pl
 COPY docs/ ./docs/
 COPY examples/ ./examples/
 COPY integrations/ ./integrations/
@@ -153,6 +283,16 @@ COPY templates/ ./templates/
 COPY tests/ ./tests/
 COPY third_party/ ./third_party/
 RUN --network=none python -I -B deploy/ncurses-remediation/verify-runtime.py
+RUN --network=none --mount=from=util-linux-trixie-export,source=/evidence,target=/packages,ro \
+    python -B -m deploy.util_linux_trixie_materials --directory /packages \
+    && python -B -m deploy.util_linux_trixie_materials --privilege-profile > /tmp/privileged-before.json \
+    && sh deploy/util-linux-trixie-backport/materials.sh install \
+    && apt-get check \
+    && python -B -m deploy.util_linux_trixie_materials --privilege-profile > /tmp/privileged-after.json \
+    && cmp /tmp/privileged-before.json /tmp/privileged-after.json \
+    && rm /tmp/privileged-before.json /tmp/privileged-after.json \
+    && install -d -m 0755 /usr/share/pamolive/util-linux-trixie \
+    && install -m 0444 deploy/util-linux-trixie-backport/qualification.json /usr/share/pamolive/util-linux-trixie/qualification.json
 RUN python deploy/native_inventory.py --capture --output /opt/pamolive-native-manifest.json
 RUN python deploy/krb5_official.py verify --output /tmp/krb5-verification.json && rm /tmp/krb5-verification.json
 RUN python manage.py collectstatic --noinput
@@ -186,10 +326,13 @@ COPY --from=snapshot-check /usr/share/pamolive/expat4/snapshot.json /usr/share/p
 FROM guacd-builder AS native-test-builder
 COPY tests/fixtures/rdp_fixture.c /tmp/rdp_fixture.c
 COPY tests/fixtures/winpr_jansson_regression.c /tmp/winpr_jansson_regression.c
+COPY deploy/expat-remediation/expat_141596_oracle.c /tmp/expat_141596_oracle.c
 COPY deploy/jansson_oracle_identity.py /tmp/jansson_oracle_identity.py
 RUN mkdir -p /opt/pamolive-test && cc -O2 -Wall -Wextra -Werror -Wno-error=deprecated-declarations -pthread /tmp/rdp_fixture.c -o /opt/pamolive-test/rdp-fixture -Wl,-rpath,/opt/pamolive-freerdp/lib $(pkg-config --cflags --libs freerdp3 winpr3)
 
 RUN cc -O2 -Wall -Wextra -Werror /tmp/winpr_jansson_regression.c -o /opt/pamolive-test/winpr-jansson-regression -Wl,-rpath,/opt/pamolive-freerdp/lib $(pkg-config --cflags --libs freerdp3 winpr3) -lm
+RUN cc -std=c11 -O1 -Wall -Wextra -Werror -I/usr/include/x86_64-linux-gnu /tmp/expat_141596_oracle.c -o /opt/pamolive-test/expat-141596-narrow -lexpat -ldl && \
+    cc -std=c11 -O1 -Wall -Wextra -Werror -DXML_UNICODE -I/usr/include/x86_64-linux-gnu /tmp/expat_141596_oracle.c -o /opt/pamolive-test/expat-141596-wide -lexpatw -ldl
 RUN --network=none /opt/pamolive-test/winpr-jansson-regression > /opt/pamolive-test/winpr-jansson-regression.json && python /tmp/jansson_oracle_identity.py build /opt/pamolive-test/build-identity.json
 
 # Isolated differential reference only. The old vulnerable library and executable

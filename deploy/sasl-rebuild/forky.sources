@@ -1,0 +1,6 @@
+Types: deb-src
+URIs: https://snapshot.debian.org/archive/debian/20261123T000000Z/
+Suites: forky
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+Check-Valid-Until: no

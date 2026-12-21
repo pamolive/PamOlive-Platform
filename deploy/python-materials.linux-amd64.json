@@ -107,17 +107,17 @@
       "version": "3.1.2"
     },
     {
-      "filename": "django-5.2.19-py3-none-any.whl",
+      "filename": "django-5.2.20-py3-none-any.whl",
       "kind": "wheel",
       "name": "django",
       "roles": [
         "runtime"
       ],
-      "sha256": "5965d974a5218a2b68a11dd1276434707f23886525c23f0598eccedaf4f4ca00",
-      "size": 8319631,
+      "sha256": "3b06f7a4843dea6bc14e33daf2044a40dc6df8c2105765ea03a29c64b61be0e0",
+      "size": 8320051,
       "source_files": {},
-      "url": "https://files.pythonhosted.org/packages/3c/fb/65b4e897d1268288a46457493d9aec6541be8be08e0093a93cc101c03ab2/django-5.2.19-py3-none-any.whl",
-      "version": "5.2.19"
+      "url": "https://files.pythonhosted.org/packages/57/23/f91e3911198229e639be6984c690dba7aef21c05f72390ebc5d517c01f8b/django-5.2.20-py3-none-any.whl",
+      "version": "5.2.20"
     },
     {
       "filename": "gunicorn-23.0.0-py3-none-any.whl",

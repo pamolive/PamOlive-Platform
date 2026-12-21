@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MAX_WHEEL = 2 * 1024**2
-PINS_SHA = "b19e49007f7f3655efdea0a4fc891ecfec89c2944809b5589dd6fd8376611de2"
+PINS_SHA = "5eb06d6764f03fdeb8defc7400a1a78907bdfc4d4da0d4c19b27fe2358d9e9e7"
 
 
 def need(condition):

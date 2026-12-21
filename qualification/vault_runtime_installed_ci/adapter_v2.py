@@ -7,8 +7,8 @@ import time
 import schema
 from support import ROOT, load, need, read_regular, sha
 
-MATERIALS = "074356440b344b672028cd8eec33f96c0a866d36e7f3910af4b10a231872a7c6"
-MANIFEST = "c3c219a7233a8fe3ef93eea81363fe9d846cfde538bb9c1fe3af967bb8b02ed0"
+MATERIALS = "23c4458d2a97d61481772c86ae3ba55c17ac0056fad654eedaaf23b54c3b8c72"
+MANIFEST = "7f9c1b2ff30fdff215ae19c3fc2a2370fedff18425c0989da86af469cde0ac05"
 INTERNAL = {
     "pamolive-vault-reservation-runtime": "0.1.0a1",
     "pamolive-vault-contracts": "0.1.0a1",

@@ -27,6 +27,42 @@ class SCIMLabWiringTests(unittest.TestCase):
             "P1G_SCIM_DISPOSABLE": "1",
         }
 
+    def test_internal_main_pr_accepts_all_disposable_profiles_and_rejects_spoofs(self):
+        candidate = {
+            **self.environment(),
+            "GITHUB_BASE_REF": "main",
+            "GITHUB_HEAD_REF": "agent/ordinary-reviewed-change",
+            "GITHUB_REF": "refs/pull/157/merge",
+        }
+        self.assertTrue(lab_support.is_main_target_pr(candidate))
+        for flags, database in (
+            ({"P1G_SCIM_DISPOSABLE": "1"}, "test_pamolive_p1g_browser_scim"),
+            ({"P1G_RDP_DISPOSABLE": "1"}, "test_pamolive_p1g_browser_rdp"),
+            ({"P1G_NATIVE_DISPOSABLE": "1"}, "test_pamolive_p1g_browser_ssh"),
+            ({}, "test_pamolive_p1g_browser"),
+        ):
+            with self.subTest(database=database):
+                row = {**candidate, "P1G_SCIM_DISPOSABLE": "0", **flags,
+                       "PAMOLIVE_TEST_DATABASE_NAME": database}
+                lab_support.guard(row, platform="linux", uid=1001)
+        self.assertEqual(
+            run_lab.test_database_name(native=True, main_target_pr=True),
+            "test_pamolive_p1g_browser_ssh",
+        )
+        for override in (
+            {"GITHUB_BASE_REF": "feature"},
+            {"GITHUB_BASE_REF": ""},
+            {"GITHUB_REF": "refs/heads/main"},
+            {"GITHUB_REF": "refs/pull/157/head"},
+            {"P1G_HEAD_REPOSITORY": "foreign/fork"},
+            {"GITHUB_HEAD_REF": ""},
+        ):
+            with self.subTest(override=override):
+                row = {**candidate, **override}
+                self.assertFalse(lab_support.is_main_target_pr(row))
+                with self.assertRaisesRegex(ValueError, "closed_event_ref_required"):
+                    lab_support.guard(row, platform="linux", uid=1001)
+
     def test_exact_main_and_review_branch_use_only_disposable_profiles(self):
         main = {
             **self.environment(),

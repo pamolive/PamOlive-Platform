@@ -12,9 +12,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-ADAPTER_HASH = "649ac99037fc41fa24b80fe93bd6833dd968dbdbaf879f51127d25972b5f4878"
-GATE_HASH = "0956e68ea06451fab2c3f5ce9f5aedf603b0fa5724f18366c937a48e5ebce8b2"
-MANIFEST_HASH = "c3c219a7233a8fe3ef93eea81363fe9d846cfde538bb9c1fe3af967bb8b02ed0"
+ADAPTER_HASH = "cd0163c4f0295d7dda9b5c8ece031d231aa1733e1c4591e7adcabf17580f000e"
+GATE_HASH = "0372cc187d72a4b8ce53c3d493bef7db564c2963502e678754bbbb18f61d9252"
+MANIFEST_HASH = "7f9c1b2ff30fdff215ae19c3fc2a2370fedff18425c0989da86af469cde0ac05"
 
 
 def load_adapter():

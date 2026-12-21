@@ -52,13 +52,15 @@ def expected_tests(*, native=False, rdp=False, scim=False):
     return 6 if scim else 5 if native else 2 if rdp else 1
 
 
-def test_database_name(*, native=False, rdp=False, scim=False, head_ref="", main_push=False):
+def test_database_name(*, native=False, rdp=False, scim=False, head_ref="",
+                       main_push=False, main_target_pr=False):
     if scim:
         return "test_pamolive_p1g_browser_scim"
     if rdp:
         return "test_pamolive_p1g_browser_rdp"
     if native and (
         main_push
+        or main_target_pr
         or head_ref in {
             support.SCIM_CUTOVER_BRANCH,
             support.CONVERGENCE_REVIEW_BRANCH,
@@ -199,6 +201,7 @@ def worker(private, *, native=False, rdp=False, scim=False):
                                 os.environ.get("GITHUB_EVENT_NAME") == "push"
                                 and os.environ.get("GITHUB_REF") == "refs/heads/main"
                             ),
+                            main_target_pr=support.is_main_target_pr(os.environ),
                         )
                     ],
                 )
@@ -365,6 +368,7 @@ def main():
         "GITHUB_EVENT_NAME",
         "GITHUB_REF",
         "GITHUB_HEAD_REF",
+        "GITHUB_BASE_REF",
         "GITHUB_SHA",
         "GITHUB_RUN_ID",
         "GITHUB_RUN_ATTEMPT",

@@ -95,6 +95,18 @@ def need(value, code):
         raise ValueError(code)
 
 
+def is_main_target_pr(env):
+    """Accept only an internal PR merge ref targeting the protected branch."""
+    return (
+        env.get("GITHUB_EVENT_NAME") == "pull_request"
+        and env.get("GITHUB_BASE_REF") == MAIN_BRANCH
+        and bool(env.get("GITHUB_HEAD_REF"))
+        and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
+        and re.fullmatch(r"refs/pull/[1-9][0-9]{0,9}/merge", env.get("GITHUB_REF", ""))
+        is not None
+    )
+
+
 def guard(env, *, platform=sys.platform, uid=None):
     uid = os.getuid() if uid is None and platform == "linux" else uid
     need(platform == "linux" and type(uid) is int and uid > 0, "linux_nonroot_required")
@@ -105,6 +117,7 @@ def guard(env, *, platform=sys.platform, uid=None):
         "disposable_repository_required",
     )
     event = env.get("GITHUB_EVENT_NAME")
+    main_target_pr = is_main_target_pr(env)
     main_push = (
         event == "push"
         and env.get("GITHUB_REF") == "refs/heads/" + MAIN_BRANCH
@@ -152,6 +165,7 @@ def guard(env, *, platform=sys.platform, uid=None):
         }
         and env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
     )
+    allowed |= main_target_pr
     if event == "pull_request" and env.get("GITHUB_HEAD_REF") == MAIN_GATE_BRANCH:
         allowed = main_gate_pr
     if event == "pull_request" and env.get("GITHUB_HEAD_REF") == MANDATE_REVIEW_BRANCH:
@@ -188,6 +202,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             and not scim_disposable
             and (
                 main_push
+                or main_target_pr
                 or main_gate_pr
                 or mandate_pr
                 or (
@@ -204,6 +219,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             and not rdp_disposable
             and (
                 main_push
+                or main_target_pr
                 or main_gate_pr
                 or (
                     event == "pull_request"
@@ -226,6 +242,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             and not scim_disposable
             and (
                 main_push
+                or main_target_pr
                 or main_gate_pr
                 or mandate_pr
                 or (
@@ -244,7 +261,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             not rdp_disposable
             and not scim_disposable
             and not (
-                (main_push or main_gate_pr or mandate_pr)
+                (main_push or main_target_pr or main_gate_pr or mandate_pr)
                 and env.get("P1G_NATIVE_DISPOSABLE") == "1"
             )
             and not (

@@ -413,6 +413,23 @@ class SealedContextTests(TestCase):
                 "type=tar,dest=/runner/expat4-42-1/native-evidence.tar",
             )
 
+    def test_expat_candidate_dispatch_only_before_docker(self):
+        branch = "refs/heads/agent/expat-causal-proof-20261209"
+        with patch.object(expat_gate.sys, "platform", "linux"):
+            for role in ("primary", "independent"):
+                with self.subTest(role=role):
+                    env = {**self.expat_ci_env(role), "GITHUB_REF": branch,
+                           "GITHUB_EVENT_NAME": "workflow_dispatch"}
+                    with patch.dict(os.environ, env):
+                        command = expat_gate.build_command(
+                            "expat-prepared", role, "a" * 40,
+                        )
+                        self.assertEqual(command[:3], ["docker", "buildx", "build"])
+                    with patch.dict(os.environ, {**env, "GITHUB_EVENT_NAME": "push"}):
+                        with self.assertRaisesRegex(ValueError, "expat_ci_identity"):
+                            expat_gate.build_command("expat-prepared", role,
+                                                     "a" * 40)
+
     def test_expat_refuses_wrong_job_or_changed_archive_before_docker(self):
         self.add_expat_dockerfile()
         with self.fs.install(), patch.object(expat_gate, "Path", MemoryPath):

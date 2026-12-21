@@ -35,8 +35,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     env:
-      VAULT_SOURCES_SHA: abc690ccb5457acd849789434b1d9d2ea248597253dbd747fb0d6c5daea0117a
-      VAULT_ASSETS_SHA: 71d26e9cc4b1c27465f875879fff28c0c657688f70f797b91f174f86fed6a1eb
+      VAULT_SOURCES_SHA: 6eedfeb844971880204fc807dce2226a725ad2effa60ea671a38168dcb54381d
+      VAULT_ASSETS_SHA: 10c1e36bf8c557421272f050690e9ce1aeee9a81f30a58d280cd91aa84b36f30
       VAULT_PAYLOAD_SHA: d9e7ff40d7395a109833225b5051feb1f85f6dc9f7061a07c3fa97110bc6b4a6
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
