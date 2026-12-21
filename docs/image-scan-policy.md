@@ -190,6 +190,10 @@ isolé lancé depuis l'image exacte, puis lie chemin, version et empreinte du
 module au diagnostic de l'archive. Cette liaison est une preuve de couverture
 pour cette configuration d'essai : les montages d'une instance réelle ne sont
 pas évalués et aucun verdict ni seuil du scan n'est modifié.
+Le reçu de liaison exige désormais `absent` aux racines `@INC` observées pour
+`Pod/Text.pm`, `Archive/Tar.pm` et `CPAN/Meta/YAML.pm`. Une présence ou une
+résolution indéterminée fait échouer la liaison ; cette preuve reste limitée à
+l'archive exacte et n'autorise aucune exception de politique.
 
 Reprise ADR-021 : `python -m unittest tests.test_build_recipe tests.test_image_scan_policy tests.test_krb5_inventory` couvre79 tests synthétiques, dont18 de recette et42 de politique. Les nouveaux cas couvrent source/workflow suivi ajouté-retiré-modifié, diagnostics devenus suivis, liens Git Windows, preuves fixes omises, variation honnête des logs, ABI altérée, archive changée entre passes, contexte/config d'un autre sujet,27 consommateurs GCC réellement relus et seulement quatre sorties C variables, assets fermés, ordre/count/digests raw/gzip, padding changé, gzip tronqué, métadonnées étendues et sparse. Aucun scanner, image, réseau, binaire Linux ou base n'est exécuté par cette suite. Le paragraphe suivant conserve la mesure historique du gate avant ADR-021.
 

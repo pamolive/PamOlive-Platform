@@ -16,6 +16,9 @@ SUFFIXES = (
     "/Pod/Text.pm", "/Archive/Tar.pm", "/Module/Load.pm",
     "/CPAN/Meta/YAML.pm",
 )
+UNAVAILABLE_SUFFIXES = frozenset((
+    "/Pod/Text.pm", "/Archive/Tar.pm", "/CPAN/Meta/YAML.pm",
+))
 STATUSES = {"present", "absent", "indeterminate"}
 
 
@@ -82,10 +85,13 @@ def bind(metadata, policy, runtime):
     }, "repair_runtime_identity")
     checks = diagnostic.get("checks")
     expected = {root + suffix for root in roots for suffix in SUFFIXES}
+    unavailable = {root + suffix for root in roots for suffix in UNAVAILABLE_SUFFIXES}
     require(isinstance(checks, list) and len(checks) == len(expected) and
             all(isinstance(row, dict) and row.get("path") in expected and
                 row.get("status") in STATUSES for row in checks) and
             {row["path"] for row in checks} == expected, "path_coverage")
+    require(all(row["status"] == "absent" for row in checks
+                if row["path"] in unavailable), "unavailable_module_present")
     return {
         "schema": SCHEMA,
         "archive_sha256": archive,
@@ -93,6 +99,7 @@ def bind(metadata, policy, runtime):
         "inc_roots": len(roots),
         "module_paths": len(checks),
         "path_coverage_complete": True,
+        "unavailable_modules_absent_at_archive_inc_paths": True,
         "runtime_mounts_assessed": runtime.get("runtime_mounts_assessed") is True,
         "module_load": runtime["module_load"],
         "module_load_sha256": MODULE_SHA256,

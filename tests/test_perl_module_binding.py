@@ -62,6 +62,17 @@ class PerlModuleBindingTests(TestCase):
         self.assertFalse(report["authorizes_exception"])
         self.assertFalse(report["runtime_mounts_assessed"])
         self.assertTrue(report["module_load_matches_archive"])
+        self.assertTrue(report["unavailable_modules_absent_at_archive_inc_paths"])
+
+    def test_scanner_package_label_does_not_hide_unavailable_module_at_inc_path(self):
+        for suffix in binding.UNAVAILABLE_SUFFIXES:
+            for status in ("present", "indeterminate"):
+                with self.subTest(suffix=suffix, status=status):
+                    metadata, policy, runtime = copy.deepcopy(fixtures())
+                    rows = policy["targeted_module_final_observations"]["checks"]
+                    next(row for row in rows if row["path"] == ROOTS[0] + suffix)["status"] = status
+                    with self.assertRaises(binding.BindingError):
+                        binding.bind(metadata, policy, runtime)
 
     def test_wrong_archive_or_config_refused(self):
         for index, key in ((0, "archive_sha256"), (0, "image_id"),
