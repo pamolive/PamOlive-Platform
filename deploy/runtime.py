@@ -50,6 +50,7 @@ def removed_environment_name(name):
 def loader_environment_name(name):
     return (
         name in LOADER_VARIABLES
+        or name.startswith("PERL")
         or (name.startswith("LD_") and name != "LD_LIBRARY_PATH")
         or (
             name.startswith("PYTHON")

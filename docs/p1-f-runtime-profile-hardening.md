@@ -61,7 +61,11 @@ démarrage du Python du conteneur**. Le contrôle optionnel du Config complète
 cette vérification pour l’environnement de l’image. Les variables `LD_*`
 (sauf LD_LIBRARY_PATH égal aux deux préfixes natifs), les commutateurs Python
 non approuvés, GCONV_PATH, GLIBC_TUNABLES et les chemins de chargement GIO/GI
-sont refusés, même vides. PYTHONUNBUFFERED et PYTHONDONTWRITEBYTECODE ne sont
+sont refusés, même vides. Les variables `PERL*` sont aussi refusées au
+préflight et au lancement des enfants : elles peuvent modifier le chargement
+des modules ou le comportement de l'interpréteur Perl. Ce contrôle ne prouve
+pas l'absence de modules ajoutés par un montage extérieur.
+PYTHONUNBUFFERED et PYTHONDONTWRITEBYTECODE ne sont
 admis qu’à `1` ; PYTHON_VERSION et PYTHON_SHA256 sont des métadonnées inertes
 du parent officiel Python. Une vérification dans `runtime.py` seule serait
 trop tardive pour empêcher une injection avant l’exécution de Python.
