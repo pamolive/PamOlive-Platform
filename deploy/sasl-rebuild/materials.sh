@@ -2,7 +2,7 @@
 set -eu
 
 source_version='2.1.28+dfsg1-12'
-version="$source_version~pamolive13u1"
+version="$source_version+pamolive13u1"
 inputs=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 case "${1-}" in

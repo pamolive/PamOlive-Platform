@@ -18,6 +18,12 @@ WORKDIR /opt/sasl-build/tree
 ENV HOME=/opt/sasl-build LC_ALL=C.UTF-8 DEB_BUILD_OPTIONS=parallel=2
 RUN --network=none sh /opt/sasl-inputs/materials.sh build
 
+# Diagnostic output only: binary packages from the fixed Debian source before
+# installation or product image qualification. This stage is never a release.
+FROM scratch AS sasl-version-probe
+COPY --from=builder /opt/sasl-build/*.deb /
+COPY --from=builder /opt/sasl-build/*.buildinfo /
+
 FROM trixie AS runtime
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --no-remove \

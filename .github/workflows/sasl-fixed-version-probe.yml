@@ -1,0 +1,62 @@
+name: SASL fixed version probe
+
+on:
+  push:
+    branches:
+      - agent/sasl-fixed-version-probe-20261221
+
+permissions:
+  contents: read
+
+jobs:
+  source-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - name: Build only the corrected Debian source packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/sasl-version-probe"
+          test ! -e "$root"
+          mkdir -m 0700 "$root"
+          docker buildx build --platform linux/amd64 \
+            --file qualification/sasl_trixie_build/Dockerfile \
+            --target sasl-version-probe --progress plain \
+            --output "type=local,dest=$root" .
+          version='2.1.28+dfsg1-12+pamolive13u1'
+          dpkg --compare-versions "$version" ge '2.1.28+dfsg1-12'
+          dpkg --compare-versions "$version" lt '2.1.28+dfsg1-13'
+          test "$(find "$root" -maxdepth 1 -name '*.deb' -type f | wc -l)" -eq 3
+          test "$(find "$root" -maxdepth 1 -name '*.buildinfo' -type f | wc -l)" -eq 1
+          for package in libsasl2-2 libsasl2-dev libsasl2-modules-db; do
+            path="$root/${package}_${version}_amd64.deb"
+            test -f "$path"
+            test "$(dpkg-deb -f "$path" Package)" = "$package"
+            test "$(dpkg-deb -f "$path" Source)" = cyrus-sasl2
+            test "$(dpkg-deb -f "$path" Version)" = "$version"
+            test "$(dpkg-deb -f "$path" Architecture)" = amd64
+            sha256sum "$path" >> "$root/package-hashes.txt"
+          done
+          mkdir -m 0700 "$root/unpacked"
+          dpkg-deb -x "$root/libsasl2-2_${version}_amd64.deb" "$root/unpacked"
+          dpkg-deb -x "$root/libsasl2-modules-db_${version}_amd64.deb" "$root/unpacked"
+          core=$(find "$root/unpacked/usr/lib/x86_64-linux-gnu" -type f -name 'libsasl2.so.2.*')
+          db=$(find "$root/unpacked/usr/lib/x86_64-linux-gnu/sasl2" -type f -name 'libsasldb.so.2.*')
+          test -n "$core" && test -n "$db"
+          test "$(printf '%s\n' "$core" | wc -l)" -eq 1
+          test "$(printf '%s\n' "$db" | wc -l)" -eq 1
+          sha256sum "$core" "$db" > "$root/library-hashes.txt"
+      - name: Retain probe packages and hashes without release admission
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sasl-fixed-version-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sasl-version-probe/*.deb
+            ${{ runner.temp }}/sasl-version-probe/*.buildinfo
+            ${{ runner.temp }}/sasl-version-probe/*.txt
+          if-no-files-found: error
+          retention-days: 7
