@@ -11,6 +11,12 @@ from deploy.native_package_materials import verify_archives
 from deploy.util_linux_trixie_materials import load_reviewed, parse
 
 
+def verify_synthetic_archive(root, expected):
+    verify_archives(
+        root, "synthetic", ("mount",), expected, scope="util_linux", versioned=False
+    )
+
+
 class UtilLinuxMaterialTests(unittest.TestCase):
     def test_reviewed_receipt_has_nine_distinct_packages(self):
         receipt = load_reviewed()
@@ -32,15 +38,17 @@ class UtilLinuxMaterialTests(unittest.TestCase):
             expected = {
                 "mount": {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
             }
-            verify_archives(root, "synthetic", ("mount",), expected, scope="util_linux", versioned=False)
+            verify_synthetic_archive(root, expected)
             package.write_bytes(payload + b"!")
             with self.assertRaisesRegex(ValueError, "util_linux_package_identity"):
-                verify_archives(root, "synthetic", ("mount",), expected, scope="util_linux", versioned=False)
+                verify_synthetic_archive(root, expected)
             package.write_bytes(b"!" + payload[1:])
             with self.assertRaisesRegex(ValueError, "util_linux_package_digest"):
-                verify_archives(root, "synthetic", ("mount",), expected, scope="util_linux", versioned=False)
+                verify_synthetic_archive(root, expected)
 
-    @unittest.skipIf(os.name == "nt", "Windows does not grant symlink creation to this test process")
+    @unittest.skipIf(
+        os.name == "nt", "Windows does not grant symlink creation to this test process"
+    )
     def test_archive_symlink_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -48,7 +56,7 @@ class UtilLinuxMaterialTests(unittest.TestCase):
             package.symlink_to(root / "outside.deb")
             expected = {"mount": {"bytes": 1, "sha256": hashlib.sha256(b"x").hexdigest()}}
             with self.assertRaisesRegex(ValueError, "util_linux_package_identity"):
-                verify_archives(root, "synthetic", ("mount",), expected, scope="util_linux", versioned=False)
+                verify_synthetic_archive(root, expected)
 
 
 if __name__ == "__main__":
