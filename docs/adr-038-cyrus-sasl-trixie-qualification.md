@@ -113,3 +113,12 @@ construction de la recette ADR-021 reste refusée par
 `recipe_build_authority_unavailable` ; cette qualification SASL ne peut pas
 être convertie en exception par simple ajout de JSON ou de noms de relecteurs.
 Le gate reste fermé.
+
+Un second [run du même commit](https://github.com/pamolive/PamOlive-Platform/actions/runs/50695999507)
+a refait le build et le scan. L'archive TAR et la configuration Docker ont des
+empreintes différentes : la reproductibilité octet par octet de l'image
+complète n'est pas établie. Les deux ELF SASL contrôlés ont toutefois les
+mêmes SHA-256, les essais LDAP/PostgreSQL ont réussi deux fois et les 35
+empreintes High ainsi que les deux identifiants Critical restent identiques.
+Cette répétition limite l'incertitude sur les bibliothèques SASL sans fournir
+l'attestation de provenance manquante pour l'ensemble du build.
