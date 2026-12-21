@@ -13,7 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CLI = Path("/usr/bin/docker")
 BOUNDED_SHA = "98233b610f2d53dfd698d0d91f61f3d3ebcb1693a847983f0472f89a885f414f"
-PUBLIC_SHA = "fb6b6723a073443ea6465800452cad906d5f064cce676029ffc5417670c30247"
+PUBLIC_SHA = "6a9d327946ef0b892c1e9f4d519f1e7ff81b20974ffc347e253670122c5cb831"
 PG = (
     "docker.io/library/postgres@sha256:"
     "6f7593c161689b6b02c78668b314af7da8811b592c5519108c57a49d0b6ad788"

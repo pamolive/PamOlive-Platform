@@ -99,14 +99,14 @@ program requires exactly PATH, HOME=/nonexistent, LANG=C, LC_ALL=C.
 The root child measures `/usr/bin/ctr` before, between and after these calls:
 
 1. `ctr --version`, the local global flag, with a 3s work limit and 512B/1KiB caps.
-2. Only for the eight exact package/version pairs in ADR029, the closed command
+2. Only for the ten exact package/version pairs in ADR029 and its v2.4.3 addendum, the closed command
    `ctr --address <allowed> --namespace moby --connect-timeout 3s --timeout 5s plugins ls --detailed`
    with three fixed Type/ID filters, 8s work limit and 32KiB/4KiB caps.
 
 The daemon version and CLI version are separate fields. A different valid CLI
 version is retained with its tool digest and typed refusal, but Plugins is not
 called. A version declaration alone does not authenticate binary/source identity.
-The runner/tool bootstrap TCB is explicit. Sources v2.2.3 and v2.4.2 have been examined;
+The runner/tool bootstrap TCB is explicit. Sources v2.2.3, v2.4.2 and the bounded v2.4.3 CLI path have been examined;
 no permissive vendor/version suffix or runtime profile is learned.
 
 `CONTAINERD_SUPPRESS_DEPRECATION_WARNINGS=true` is set explicitly for both ctr
@@ -183,7 +183,7 @@ of these missing fields. No previous success or build attestation is transferred
 
 Current packets replace cli_version with cli_identity={package,version}; both
 strings retain their exact spelling. Reviewed pairs are upstream module /v2
-at2.2.3/2.4.2 and Docker packaging labels containerd/containerd.io at2.4.2 only,
+at2.2.3/2.4.2, package label containerd at2.4.2/2.4.3 and containerd.io at2.4.2 only,
 each plain or v-prefixed. The package labels are not normalized into aliases.
 ROOT1/ROOT2 and old cli_version keys refuse current admission. An unreviewed
 numeric version may appear only in typed refusal DATA; Plugins still refuses.

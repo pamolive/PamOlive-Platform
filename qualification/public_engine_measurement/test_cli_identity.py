@@ -30,12 +30,12 @@ class CliIdentityTests(unittest.TestCase):
         case.run_root(reply=fixtures.result(json.dumps(packet).encode()))
         return case.report["containerd_prerequisites"]
 
-    def test_all_eight_exact_pairs_keep_package_and_version(self):
+    def test_all_ten_exact_pairs_keep_package_and_version(self):
         expected = {
             (package, prefix + version)
             for package, versions in (
                 ("github.com/containerd/containerd/v2", ("2.2.3", "2.4.2")),
-                ("containerd", ("2.4.2",)),
+                ("containerd", ("2.4.2", "2.4.3")),
                 ("containerd.io", ("2.4.2",)),
             )
             for version in versions
@@ -59,6 +59,7 @@ class CliIdentityTests(unittest.TestCase):
             b"ctr containerd.io 2.2.3\n",
             b"ctr containerd v9.9.9\n",
             b"ctr containerd.io v2.4.3\n",
+            b"ctr github.com/containerd/containerd/v2 v2.4.3\n",
             b"ctr containerd v2.04.2\n",
             b"ctr containerd.io v2.4.2+unknown\n",
             b"ctr containerd v2.4.2-vendor\n",
@@ -94,6 +95,22 @@ class CliIdentityTests(unittest.TestCase):
             self.assertIs(row["profile_accepted"], False)
             self.assertIs(row["operational_GO"], False)
         self.assertNotEqual(identities[0], identities[1])
+
+    def test_runner_containerd_243_is_only_data_not_authority(self):
+        packet, calls, _ = self.inspect(b"ctr containerd v2.4.3\n")
+        self.assertEqual(len(calls), 2)
+        row = self.parent(packet)
+        self.assertEqual(row["status"], "COMPLETE")
+        self.assertEqual(
+            row["data"]["cli_identity"],
+            {"package": "containerd", "version": "v2.4.3"},
+        )
+        self.assertIs(row["profile_accepted"], False)
+        self.assertIs(row["operational_GO"], False)
+        for other_package in ("containerd.io", "github.com/containerd/containerd/v2"):
+            refused, commands, _ = self.inspect(f"ctr {other_package} v2.4.3\n".encode())
+            self.assertEqual(refused["status"], "CLI_UNREVIEWED")
+            self.assertEqual(len(commands), 1)
 
     def test_parent_typed_identity_rejects_unreviewed_or_malformed_fields(self):
         packet, _, _ = self.inspect(b"ctr containerd v2.4.2\n")
