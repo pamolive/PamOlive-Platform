@@ -230,6 +230,7 @@ def check_mounts(text, *, processes=None, supervisor=None):
         "/lib64",
         "/bin",
         "/sbin",
+        "/etc/perl",
         "/etc/fonts",
         "/etc/ld.so.cache",
         "/etc/ld.so.preload",
