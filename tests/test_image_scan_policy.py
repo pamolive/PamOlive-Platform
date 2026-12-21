@@ -619,6 +619,37 @@ class ImageScanPolicyTests(TestCase):
         self.assertEqual({item["finding"]["vulnerability_id"] for item in result["blockers"]},
                          {"CVE-2026-82560", "CVE-2026-9538"})
 
+    def test_cpan_meta_yaml_observation_never_grants_exception(self):
+        path = "/usr/share/perl5/CPAN/Meta/YAML.pm"
+        cases = (
+            ([[("usr/share/perl5/CPAN/Meta/YAML.pm", "file", b"synthetic")]],
+             "present"),
+            ([[("opt/modules/YAML.pm", "file", b"synthetic"),
+                ("usr/share/perl5/CPAN/Meta", "symlink", "/opt/modules")]],
+             "present"),
+            ([[]], "absent"),
+            ([[("usr/share/perl5/CPAN/Meta", "symlink", "/opt/missing")]],
+             "indeterminate"),
+        )
+        for layers, expected in cases:
+            with self.subTest(expected=expected, layers=layers):
+                facts = gate.archive_facts(self.layered_module_archive(layers), [])
+                diagnostic = gate.targeted_module_final_observations(
+                    facts, roots=["/usr/share/perl5"])
+                checks = {item["path"]: item["status"] for item in diagnostic["checks"]}
+                self.assertEqual(checks[path], expected)
+                self.assertFalse(diagnostic["runtime_absence_proven"])
+                self.assertFalse(diagnostic["authorizes_exception"])
+                literal = gate.targeted_module_path_observations(facts)
+                self.assertIn("/CPAN/Meta/YAML.pm", {
+                    item["suffix"] for item in literal["checks"]})
+                self.os["matches"] = [self.match(
+                    cve="CVE-2026-148636", name="perl-base", source="perl")]
+                result = self.evaluate(facts)
+                self.assertFalse(result["passed"])
+                self.assertEqual(result["blockers"][0]["finding"]["vulnerability_id"],
+                                 "CVE-2026-148636")
+
     def test_module_load_critical_observation_never_grants_exception(self):
         path = "/usr/share/perl5/Module/Load.pm"
         direct = [[("usr/share/perl5/Module/Load.pm", "file", b"synthetic")]]

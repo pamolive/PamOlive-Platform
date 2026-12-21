@@ -65,7 +65,9 @@ GCC_SOURCES = {
         "harfbuzz_10.2.0-1+deb13u1.debian.tar.xz":
             "7694792ba03256931cbd068b9100d5bcca1d63496434af3c30b56babddd01d90"}},
 }
-TARGETED_MODULE_SUFFIXES = ("/Pod/Text.pm", "/Archive/Tar.pm", "/Module/Load.pm")
+TARGETED_MODULE_SUFFIXES = (
+    "/Pod/Text.pm", "/Archive/Tar.pm", "/Module/Load.pm", "/CPAN/Meta/YAML.pm",
+)
 DECLARED_PERL_IMAGE_ROOTS = (
     "/usr/share/perl5", "/usr/share/perl/5.40",
     "/usr/lib/x86_64-linux-gnu/perl-base",

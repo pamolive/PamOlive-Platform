@@ -169,8 +169,9 @@ Le scope SBOM déclaré couvre applications et composants natifs explicitement i
 Le résultat du gate conserve le constat historique `targeted_module_path_observations`
 (schéma `/1`, noms littéraux de toutes les couches). Le champ supplémentaire
 `targeted_module_final_observations` (schéma `/2`) examine uniquement les chemins
-`Pod/Text.pm` et `Archive/Tar.pm` sous une liste finie de racines déclarées. Il
-reconstitue les nœuds finaux après remplacements, whiteouts et répertoires opaques,
+`Pod/Text.pm`, `Archive/Tar.pm`, `Module/Load.pm` et `CPAN/Meta/YAML.pm` sous une
+liste finie de racines déclarées. Il reconstitue les nœuds finaux après
+remplacements, whiteouts et répertoires opaques,
 puis résout au plus 16 liens symboliques, sans extraction ni accès au système hôte.
 Un lien cassé, cyclique, remontant au-delà de `/` ou une écriture ambiguë sous un lien
 donne `indeterminate`. `absent` signifie seulement qu'aucun nœud n'est présent à
