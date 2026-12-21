@@ -95,6 +95,16 @@ PERL_MODULE_LOAD_SOURCE = (
     "https://cpan.metacpan.org/authors/id/B/BI/BINGOS/Module-Load-0.40.tar.gz"
 )
 PERL_MODULE_LOAD_OBSERVATION_PATHS = (PERL_MODULE_LOAD_PATH, PERL_MODULE_LOAD_RECEIPT)
+CPAN_META_YAML_PATH = "/usr/local/share/perl/5.40.1/CPAN/Meta/YAML.pm"
+CPAN_META_YAML_RECEIPT = "/usr/share/pamolive/cpan-meta-yaml/receipt.json"
+CPAN_META_YAML_SHA256 = "0adc8e641a3b126b977b17c938a0b49e89935d8453880f012ca5c551c0b0060f"
+CPAN_META_YAML_ARCHIVE_SHA256 = (
+    "552569d2c6167ae1e00e017b37a32e431f80cf7855d11b1fcbd43a826f4a6d3f"
+)
+CPAN_META_YAML_SOURCE = (
+    "https://cpan.metacpan.org/authors/id/E/ET/ETHER/CPAN-Meta-YAML-0.021.tar.gz"
+)
+CPAN_META_YAML_OBSERVATION_PATHS = (CPAN_META_YAML_PATH, CPAN_META_YAML_RECEIPT)
 
 
 class ScanPolicyError(ValueError):
@@ -958,6 +968,51 @@ def perl_module_load_image_observation(facts):
     }
 
 
+def cpan_meta_yaml_image_observation(facts):
+    """Measure the pinned 0.021 file and receipt in the exact final archive."""
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict)
+            and isinstance(facts.contents, dict) and isinstance(facts.captured, dict)
+            and isinstance(facts.ambiguous_nodes, set), "cpan_meta_yaml_archive_facts")
+    path = CPAN_META_YAML_PATH
+    nodes = facts.final_nodes
+    status = _final_image_path_status(nodes, sorted(nodes), facts.ambiguous_nodes, path)
+    regular = status == "present" and nodes.get(path, {}).get("type") == "file"
+    module = facts.captured.get(path)
+    module_sha256 = hashlib.sha256(module).hexdigest() if isinstance(module, bytes) else None
+    module_valid = (regular and module_sha256 == CPAN_META_YAML_SHA256
+                    and facts.contents.get(path, {}).get("sha256") == module_sha256)
+    receipt_bytes = facts.captured.get(CPAN_META_YAML_RECEIPT)
+    receipt = None
+    if (isinstance(receipt_bytes, bytes) and len(receipt_bytes) <= 2048
+            and nodes.get(CPAN_META_YAML_RECEIPT, {}).get("type") == "file"
+            and _final_image_path_status(nodes, sorted(nodes), facts.ambiguous_nodes,
+                                         CPAN_META_YAML_RECEIPT) == "present"):
+        try:
+            receipt = json_bytes(receipt_bytes, 2048)
+        except (ValueError, TypeError):
+            pass
+    expected = {
+        "schema": "pamolive.cpan-meta-yaml-source.v1",
+        "source": CPAN_META_YAML_SOURCE,
+        "distribution": "CPAN-Meta-YAML-0.021",
+        "archive_sha256": CPAN_META_YAML_ARCHIVE_SHA256,
+        "module_sha256": CPAN_META_YAML_SHA256,
+    }
+    receipt_valid = receipt == expected
+    return {
+        "schema": "pamolive.cpan-meta-yaml-exact-image-observation.v1",
+        "scope": "final_archive_file_and_receipt_only",
+        "module_path": path,
+        "module_sha256": module_sha256,
+        "module_matches_pinned_source": bool(module_valid),
+        "receipt_path": CPAN_META_YAML_RECEIPT,
+        "receipt_matches_pinned_source": receipt_valid,
+        "expected_final_footprint_observed": bool(module_valid and receipt_valid),
+        "runtime_resolution_observed": False,
+        "authorizes_exception": False,
+    }
+
+
 def json_bytes(raw, maximum=2 * 1024**2):
     require(isinstance(raw, bytes) and len(raw) <= maximum, "archive_json_budget")
     value = json.loads(raw, object_pairs_hook=pairs)
@@ -1502,8 +1557,10 @@ def main(argv=None):
         conditions = [condition for entry in policy["findings"]
                       if entry.get("disposition") in DISPOSITIONS - {"untriaged"}
                       for condition in entry.get("conditions", [])]
-        facts = archive_facts(archive, conditions,
-                              read_paths=PERL_MODULE_LOAD_OBSERVATION_PATHS)
+        facts = archive_facts(
+            archive, conditions,
+            read_paths=PERL_MODULE_LOAD_OBSERVATION_PATHS + CPAN_META_YAML_OBSERVATION_PATHS,
+        )
         official_krb5 = verify_archive_official_krb5(archive)
         require_official_krb5_policy(policy)
         os_report, compiled, positive, sbom = (read_json(path) for path in (
@@ -1547,6 +1604,9 @@ def main(argv=None):
             facts, roots=DECLARED_PERL_IMAGE_ROOTS)
         result["perl_module_load_image_observation"] = {
             **perl_module_load_image_observation(facts),
+            "image_config_id": metadata["image_id"]}
+        result["cpan_meta_yaml_image_observation"] = {
+            **cpan_meta_yaml_image_observation(facts),
             "image_config_id": metadata["image_id"]}
         result["ncurses_image_observation"] = {
             **ncurses_observation, "image_config_id": metadata["image_id"]}
