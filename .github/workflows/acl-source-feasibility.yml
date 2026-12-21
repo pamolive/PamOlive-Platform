@@ -1,0 +1,95 @@
+name: ACL source feasibility (not release)
+on:
+  push:
+    branches:
+      - agent/acl-source-feasibility-20261221
+    paths:
+      - .github/workflows/acl-source-feasibility.yml
+      - deploy/acl-feasibility/**
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  feasibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Acquire pinned public Debian source
+        run: |
+          test "$(uname -m)" = x86_64
+          sh deploy/acl-feasibility/acquire-public.sh "$RUNNER_TEMP/acl-materials"
+      - name: Build disposable Trixie source builder
+        run: |
+          timeout 1800 docker build --pull=false \
+            --file deploy/acl-feasibility/Dockerfile.lab \
+            --tag pamolive-acl-feasibility:local \
+            deploy/acl-feasibility
+      - name: Rebuild and probe ACL only in disposable container
+        run: |
+          set -o pipefail
+          mkdir -m 0700 "$RUNNER_TEMP/acl-work"
+          cleanup() {
+            if [ -s "$RUNNER_TEMP/acl-cid" ]; then
+              docker rm -f "$(cat "$RUNNER_TEMP/acl-cid")" >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup EXIT
+          timeout 3600 docker run --cidfile "$RUNNER_TEMP/acl-cid" --rm \
+            --network none --cpus=2 --memory=6g \
+            --memory-swap=6g --pids-limit=256 --cap-drop=ALL \
+            --cap-add=CHOWN --cap-add=FOWNER --cap-add=DAC_OVERRIDE \
+            --cap-add=SETUID --cap-add=SETGID \
+            --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,size=1g \
+            --volume "$GITHUB_WORKSPACE:/source:ro" \
+            --volume "$RUNNER_TEMP/acl-materials:/materials:ro" \
+            --volume "$RUNNER_TEMP/acl-work:/work:rw" \
+            --env HOST_UID="$(id -u)" --env HOST_GID="$(id -g)" \
+            --workdir /source pamolive-acl-feasibility:local \
+            sh deploy/acl-feasibility/build-and-probe.sh /materials /work/acl \
+            2>&1 | tee "$RUNNER_TEMP/acl-build.log"
+      - name: Verify bounded non-promoting receipt
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          work = pathlib.Path(os.environ['RUNNER_TEMP']) / 'acl-work' / 'acl'
+          receipt = json.loads((work / 'feasibility.json').read_text())
+          if receipt['schema'] != 'pamolive.acl-source-feasibility.v1':
+              raise SystemExit('Wrong feasibility receipt')
+          if set(receipt['packages']) != {'acl_2.4.0-1_amd64.deb', 'libacl1_2.4.0-1_amd64.deb'}:
+              raise SystemExit('Wrong package set')
+          if receipt['synthetic_acl_and_tar_compatibility'] is not True:
+              raise SystemExit('Compatibility fixture failed')
+          if any(receipt[key] is not False for key in (
+              'product_image_built', 'product_scan_passed',
+              'authorizes_exception', 'release_qualified')):
+              raise SystemExit('Feasibility receipt overclaims authority')
+          PY
+      - name: Retain bounded public diagnostics only
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/acl-evidence"
+          copy_bounded() {
+            if [ -f "$1" ] && [ ! -L "$1" ]; then
+              head -c 1048576 "$1" > "$RUNNER_TEMP/acl-evidence/$2"
+            fi
+          }
+          copy_bounded "$RUNNER_TEMP/acl-materials/signature-status.txt" source-signature.txt
+          copy_bounded "$RUNNER_TEMP/acl-work/acl/signature-status.txt" build-signature.txt
+          copy_bounded "$RUNNER_TEMP/acl-work/acl/feasibility.json" feasibility.json
+          copy_bounded "$RUNNER_TEMP/acl-work/acl/libacl-dynamic.txt" libacl-dynamic.txt
+          copy_bounded "$RUNNER_TEMP/acl-work/acl/libacl-symbols.txt" libacl-symbols.txt
+          copy_bounded "$RUNNER_TEMP/acl-work/acl/tar-version.txt" tar-version.txt
+          if [ -f "$RUNNER_TEMP/acl-build.log" ]; then
+            tail -c 1048576 "$RUNNER_TEMP/acl-build.log" > "$RUNNER_TEMP/acl-evidence/build-tail.log"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: acl-source-feasibility-not-release
+          path: ${{ runner.temp }}/acl-evidence/
+          if-no-files-found: warn
+          retention-days: 7
