@@ -57,7 +57,7 @@ def main():
     print(json.dumps(row))
     return (
         0
-        if result.wasSuccessful() and result.testsRun == 65 and not result.skipped and not ATTEMPTS
+        if result.wasSuccessful() and result.testsRun == 66 and not result.skipped and not ATTEMPTS
         else 1
     )
 
