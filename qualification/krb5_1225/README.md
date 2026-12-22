@@ -1,0 +1,39 @@
+# MIT Kerberos 1.22.5 — source candidate, not runtime admission
+
+MIT 1.22.5 contains the upstream fixes for the four Kerberos findings still
+reported against PamOlive's Debian 13 runtime libraries. This directory is a
+read-only source comparison. The production image still contains
+`1.21.3-5+deb13u2`; nothing here changes its binaries or scan policy.
+
+The public tarball and detached signature came from the links on the
+[MIT distribution page](https://web.mit.edu/kerberos/dist/). The tarball is
+fetched into a temporary CI checkout; it is not committed to this branch.
+Its length and SHA-256, and the committed signature's, are pinned in
+`source_review.py`. A local GPG
+verification in a fresh home returned `VALIDSIG` for
+`C4493CB739F4A89F9852CBC20CBA08575F8372DF`, the primary fingerprint
+published by MIT. The public key bundle was retained from the earlier
+candidate's untrusted keyserver material; GPG reported `TRUST_UNDEFINED`.
+That verification binds the archive to the published fingerprint, but does
+not establish a personal trust path or complete revocation history.
+
+`python -m unittest qualification.krb5_1225.test_source_review` runs three
+N0 tests. The source review reads both archives with the existing bounded
+parser, checks their exact byte pins and rejects altered inputs. All ten
+previously rebased Debian patches apply by unique exact context to 1.22.5.
+Four patch-plan source preimages changed; the old plan's hashes and the
+"already upstream" conclusions must be regenerated and reviewed. Context
+applicability alone is not functional or ABI qualification.
+
+`.github/workflows/krb5-1-22-5-source.yml` first downloads the one public
+archive, checks its pinned bytes, and then verifies its detached signature
+on an isolated Linux runner before any archive parsing. GPG uses a fresh home
+with automatic key retrieval disabled.
+It exports only bounded source/signature receipts, never the source archive or
+an installed binary. The workflow does not modify the product or its release
+gate.
+
+Before a product update, this candidate still requires Linux GPG verification,
+Debian packaging rebase and build, native tests, export-by-export ABI review,
+TLS/GSS/consumer tests, exact-image receipts, PostgreSQL and product
+regressions, a fresh scan, and independent AppSec disposition of each CVE.
