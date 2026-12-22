@@ -79,7 +79,7 @@ struct jpeg_error {
     jmp_buf jump;
 };
 
-static void jpeg_abort(struct jpeg_common_struct *context)
+static void proof_jpeg_error(struct jpeg_common_struct *context)
 {
     struct jpeg_error *error = (struct jpeg_error *)context->err;
     longjmp(error->jump, 1);
@@ -98,7 +98,7 @@ static int jpeg_proof(const unsigned char *input, size_t length, struct proof *p
     if (image == NULL)
         return 2;
     image->err = jpeg_std_error(&error.base);
-    error.base.error_exit = jpeg_abort;
+    error.base.error_exit = proof_jpeg_error;
     if (setjmp(error.jump)) {
         if (created)
             jpeg_destroy_decompress(image);
