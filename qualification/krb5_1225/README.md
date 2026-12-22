@@ -47,6 +47,13 @@ candidate into the product or settle the three pending semantic reviews.
 The first successful native build and its ABI refusal are recorded in
 `native_build_review.md`.
 
+When that strict ABI gate refuses the candidate, a separate diagnostic runs
+the pinned synthetic GSS consumer against the uninstalled 1.22.5 libraries.
+It verifies the loaded provider bytes, enumerates mechanisms and contacts only
+a closed loopback KDC that never grants credentials. Its receipt stays DATA:
+passing this one consumer does not restore the missing export, prove all
+consumers compatible, or admit the packages into PamOlive.
+
 `.github/workflows/krb5-1-22-5-source.yml` first downloads the one public
 archive, checks its pinned bytes, and then verifies its detached signature
 on an isolated Linux runner before any archive parsing. GPG uses a fresh home

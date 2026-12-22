@@ -6,6 +6,8 @@ on:
       - .github/workflows/krb5-1-22-5-native.yml
       - qualification/krb5_1225/native_build_probe.py
       - qualification/krb5_1225/test_native_build_probe.py
+      - qualification/krb5_1225/candidate_consumer_probe.py
+      - qualification/krb5_1225/test_candidate_consumer_probe.py
       - qualification/krb5_1225/Dockerfile.native
       - qualification/krb5_1225/source_review.py
       - qualification/krb5_1225/packaging_probe.py
@@ -47,7 +49,8 @@ jobs:
           python -B -S -m unittest \
             qualification.krb5_1225.test_source_review \
             qualification.krb5_1225.test_packaging_probe \
-            qualification.krb5_1225.test_native_build_probe
+            qualification.krb5_1225.test_native_build_probe \
+            qualification.krb5_1225.test_candidate_consumer_probe
       - name: Build a separate Debian 13 tool container
         run: |
           docker build --platform linux/amd64 --no-cache --progress plain \
@@ -65,6 +68,21 @@ jobs:
             --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
             --mount "type=bind,src=$RUNNER_TEMP/krb5-1225-native,dst=/out" \
             pamolive-krb5-1225-native-data:${{ github.sha }} /out/build
+      - name: Exercise candidate GSS consumer after the ABI refusal
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/krb5-1225-native/build/build-result.json" && \
+             test -f "$RUNNER_TEMP/krb5-1225-native/build/ABI-comparison-refusal.json"; then
+            timeout --kill-after=30s 120s docker run --rm --platform linux/amd64 \
+              --network none --cap-drop ALL --security-opt no-new-privileges \
+              --pids-limit 64 --memory 1g --cpus 1 \
+              --user "$(id -u):$(id -g)" \
+              --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
+              --mount "type=bind,src=$RUNNER_TEMP/krb5-1225-native,dst=/out" \
+              --entrypoint python \
+              pamolive-krb5-1225-native-data:${{ github.sha }} \
+              -B -S -m qualification.krb5_1225.candidate_consumer_probe /out/build
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
         if: always()
         with:
@@ -76,6 +94,10 @@ jobs:
             ${{ runner.temp }}/krb5-1225-native/build/prepared.json
             ${{ runner.temp }}/krb5-1225-native/build/build-result.json
             ${{ runner.temp }}/krb5-1225-native/build/ABI-*.json
+            ${{ runner.temp }}/krb5-1225-native/build/candidate-consumer-DATA.json
+            ${{ runner.temp }}/krb5-1225-native/build/consumer-*/result.json
+            ${{ runner.temp }}/krb5-1225-native/build/consumer-*/stdout
+            ${{ runner.temp }}/krb5-1225-native/build/consumer-*/stderr
             ${{ runner.temp }}/krb5-1225-native/build/quilt-*/result.json
             ${{ runner.temp }}/krb5-1225-native/build/quilt-*/stdout
             ${{ runner.temp }}/krb5-1225-native/build/quilt-*/stderr
