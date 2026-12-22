@@ -35,8 +35,7 @@ def command(gpg, home, *args):
         ],
         cwd=ROOT,
         env=environment,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         timeout=20,
         check=False,
     )
