@@ -25,12 +25,21 @@ Four patch-plan source preimages changed; the old plan's hashes and the
 "already upstream" conclusions must be regenerated and reviewed. Context
 applicability alone is not functional or ABI qualification.
 
+`packaging_probe.py` checks the pinned Debian `1.22.1-3` packaging archive and
+all 16 original patch hashes and series order against the earlier plan. It
+measures the new pre/post images for each patch and confirms the additional
+keyring test patch applies by exact context. Five prior preimage pins differ
+(in four files). Three omitted patches need renewed semantic review: OpenSSL
+compatibility, KKDCP certificate host verification, and LDAP bounds handling.
+The probe explicitly reports that these semantics, the native build and ABI
+have not been admitted.
+
 `.github/workflows/krb5-1-22-5-source.yml` first downloads the one public
 archive, checks its pinned bytes, and then verifies its detached signature
 on an isolated Linux runner before any archive parsing. GPG uses a fresh home
 with automatic key retrieval disabled.
 It exports only bounded source/signature receipts, never the source archive or
-an installed binary. The workflow does not modify the product or its release
+an installed binary. The packaging receipt is similarly DATA only. The workflow does not modify the product or its release
 gate.
 
 Before a product update, this candidate still requires Linux GPG verification,
