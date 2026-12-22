@@ -44,6 +44,8 @@ bounded logs are retained; the candidate `.deb` files stay on the temporary
 runner. The baseline ABI in that container is diagnostic and is explicitly
 not the PamOlive image baseline. A green native build cannot admit the
 candidate into the product or settle the three pending semantic reviews.
+The first successful native build and its ABI refusal are recorded in
+`native_build_review.md`.
 
 `.github/workflows/krb5-1-22-5-source.yml` first downloads the one public
 archive, checks its pinned bytes, and then verifies its detached signature
