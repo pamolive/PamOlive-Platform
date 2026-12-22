@@ -1,6 +1,8 @@
 # Isolated DATA builder only. No package is installed in the PamOlive image.
 FROM python:3.12.16-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
 
+ARG BUILD_UID=1001
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential binutils ca-certificates debian-archive-keyring \
     dpkg-dev debhelper fakeroot quilt byacc comerr-dev docbook-to-man keyutils \
@@ -9,6 +11,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-kdcproxy python3-pyrad libkrb5-3 libk5crypto3 \
     libkrb5support0 libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
+
+# Native tests ask getpwuid() for the synthetic builder principal.
+RUN useradd --uid "$BUILD_UID" --create-home --shell /usr/sbin/nologin pamolive-build
 
 WORKDIR /repo
 ENTRYPOINT ["python", "-B", "-S", "-m", "qualification.krb5_1225.native_build_probe"]

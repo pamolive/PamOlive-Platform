@@ -51,6 +51,7 @@ jobs:
       - name: Build a separate Debian 13 tool container
         run: |
           docker build --platform linux/amd64 --no-cache --progress plain \
+            --build-arg BUILD_UID="$(id -u)" \
             -f qualification/krb5_1225/Dockerfile.native \
             -t pamolive-krb5-1225-native-data:${{ github.sha }} \
             qualification/krb5_1225
