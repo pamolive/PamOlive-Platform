@@ -1,0 +1,29 @@
+name: Test-only paint decoder DATA
+on:
+  push:
+    branches: [agent/pillow-test-decoder-20261222]
+    paths:
+      - .github/workflows/paint-decoder-data.yml
+      - qualification/paint_decoder/**
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - name: Install public PNG and JPEG development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libpng-dev libjpeg-dev
+      - name: Compile the test-only decoder with hardening
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong \
+            -D_FORTIFY_SOURCE=2 -fPIE -pie -Wl,-z,relro,-z,now \
+            qualification/paint_decoder/paint_probe.c -lpng -ljpeg \
+            -o "$RUNNER_TEMP/paint-probe"
+      - name: Test synthetic PNG and JPEG images without Pillow
+        run: python -B -S qualification/paint_decoder/test_probe.py "$RUNNER_TEMP/paint-probe"
