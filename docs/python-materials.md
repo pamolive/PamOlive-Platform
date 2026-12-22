@@ -1,5 +1,14 @@
 # Linux Python materials (ADR021 partial integration)
 
+Current-image note (22 December 2026): the profile below is retained for
+historical verification. The active Docker recipe uses
+`deploy/python_materials_no_pillow.py`,
+`deploy/python-materials.no-pillow.linux-amd64.json` and the active locks under
+`deploy/`; it does not install Pillow. The historical tool and manifest remain
+in the repository for the old verifier but are removed from the final image
+filesystem after source COPY. The image source-coverage gate requires both
+paths to be absent.
+
 This profile pins Python input **bytes** for CPython 3.12.16, regular cp312,
 Linux amd64/x86_64 and glibc 2.41. It preserves the existing package versions,
 including libpq 17.12 and Pillow 13.0.0. It does not change the development

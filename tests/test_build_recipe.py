@@ -112,6 +112,20 @@ class RecipeFixture(TestCase):
 
 
 class PythonLockCoverageTests(TestCase):
+    def test_historical_python_acquisition_files_are_absent_from_runtime(self):
+        historical = ("deploy/python_materials.py",
+                      "deploy/python-materials.linux-amd64.json")
+        declared = {"files": {name: recipe.sha(name.encode()) for name in historical},
+                    "generated_assets": {}}
+        empty = gate.ArchiveFacts(set(), {}, entries={}, contents={})
+        self.assertEqual(gate.source_coverage(declared, empty)["source_files"], 0)
+        for name in historical:
+            contents = {"/app/" + name: {"sha256": declared["files"][name]}}
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    gate.ScanPolicyError, "source_archive_changed"):
+                gate.source_coverage(declared, gate.ArchiveFacts(
+                    set(), {}, entries={}, contents=contents))
+
     def test_active_runtime_lock_is_required_and_archived_locks_are_not_copied(self):
         runtime = "deploy/requirements-python-runtime-active-linux.lock"
         archived = "requirements-python-runtime-linux.lock"

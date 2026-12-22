@@ -148,6 +148,7 @@ RUN --network=none export PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHEC
 COPY manage.py pyproject.toml README.md LICENSE .env.example ./
 COPY config/ ./config/
 COPY deploy/ ./deploy/
+RUN --network=none rm /app/deploy/python_materials.py /app/deploy/python-materials.linux-amd64.json
 COPY docs/ ./docs/
 COPY examples/ ./examples/
 COPY integrations/ ./integrations/

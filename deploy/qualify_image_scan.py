@@ -907,7 +907,9 @@ def source_coverage(recipe, facts):
              "platform_modules", "templates", "tests", "third_party"}
     root_files = {"requirements.lock", "requirements-bootstrap.lock", "manage.py",
                   "pyproject.toml", "README.md", "LICENSE", ".env.example"}
-    not_copied = {"deploy/check_image_scan_ci.sh"}
+    not_copied = {"deploy/check_image_scan_ci.sh",
+                  "deploy/python_materials.py",
+                  "deploy/python-materials.linux-amd64.json"}
     expected = {"/app/" + name: value for name, value in recipe["files"].items()
                 if name not in not_copied and (PurePosixPath(name).parts[0] in roots or
                                                name in root_files)}
