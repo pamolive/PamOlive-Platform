@@ -1,0 +1,83 @@
+name: Kerberos 1.22.5 native DATA
+on:
+  push:
+    branches: [agent/krb5-1-22-5-source-ci-20261222]
+    paths:
+      - .github/workflows/krb5-1-22-5-native.yml
+      - qualification/krb5_1225/native_build_probe.py
+      - qualification/krb5_1225/test_native_build_probe.py
+      - qualification/krb5_1225/Dockerfile.native
+      - qualification/krb5_1225/source_review.py
+      - qualification/krb5_1225/packaging_probe.py
+      - qualification/krb5_1225/verify_signature.py
+      - deploy/krb5-remediation/patch-plan.json
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Restrict the DATA build to its exact repository and branch
+        run: |
+          test "$GITHUB_REPOSITORY" = pamolive/PamOlive-Platform
+          test "$GITHUB_REF" = refs/heads/agent/krb5-1-22-5-source-ci-20261222
+          test "$GITHUB_EVENT_NAME" = push
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Download the exact MIT archive without redirects
+        run: |
+          curl --fail --silent --show-error --proto '=https' --max-redirs 0 --max-time 120 --max-filesize 12000000 \
+            --output qualification/krb5_1225/materials/krb5-1.22.5.tar.gz \
+            https://kerberos.org/dist/krb5/1.22/krb5-1.22.5.tar.gz
+          python -I -B -S - <<'PY'
+          import hashlib
+          from pathlib import Path
+          path=Path('qualification/krb5_1225/materials/krb5-1.22.5.tar.gz')
+          with path.open('rb') as stream: raw=stream.read(8770774)
+          if len(raw)!=8770773 or hashlib.sha256(raw).hexdigest()!='b46a99a5e56ea8f027e9315dd0a149f37b72257d56c61d415d6293d43674f43d': raise SystemExit('source_pin')
+          PY
+      - name: Verify the MIT signature and all DATA preflight tests
+        run: |
+          python -B -S -m qualification.krb5_1225.verify_signature > "$RUNNER_TEMP/krb5-native-signature.json"
+          python -B -S -m unittest \
+            qualification.krb5_1225.test_source_review \
+            qualification.krb5_1225.test_packaging_probe \
+            qualification.krb5_1225.test_native_build_probe
+      - name: Build a separate Debian 13 tool container
+        run: |
+          docker build --platform linux/amd64 --no-cache --progress plain \
+            -f qualification/krb5_1225/Dockerfile.native \
+            -t pamolive-krb5-1225-native-data:${{ github.sha }} \
+            qualification/krb5_1225
+      - name: Compile signed source offline without installing into PamOlive
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/krb5-1225-native"
+          timeout --kill-after=30s 3600s docker run --rm --platform linux/amd64 \
+            --network none --cap-drop ALL --security-opt no-new-privileges \
+            --pids-limit 512 --memory 6g --cpus 2 \
+            --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/repo,readonly" \
+            --mount "type=bind,src=$RUNNER_TEMP/krb5-1225-native,dst=/out" \
+            pamolive-krb5-1225-native-data:${{ github.sha }} /out/build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
+        if: always()
+        with:
+          name: krb5-1225-native-DATA-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 3
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/krb5-native-signature.json
+            ${{ runner.temp }}/krb5-1225-native/build/prepared.json
+            ${{ runner.temp }}/krb5-1225-native/build/build-result.json
+            ${{ runner.temp }}/krb5-1225-native/build/ABI-*.json
+            ${{ runner.temp }}/krb5-1225-native/build/quilt-*/result.json
+            ${{ runner.temp }}/krb5-1225-native/build/quilt-*/stdout
+            ${{ runner.temp }}/krb5-1225-native/build/quilt-*/stderr
+            ${{ runner.temp }}/krb5-1225-native/build/dpkg-buildpackage/result.json
+            ${{ runner.temp }}/krb5-1225-native/build/dpkg-buildpackage/stdout
+            ${{ runner.temp }}/krb5-1225-native/build/dpkg-buildpackage/stderr

@@ -34,6 +34,17 @@ compatibility, KKDCP certificate host verification, and LDAP bounds handling.
 The probe explicitly reports that these semantics, the native build and ABI
 have not been admitted.
 
+The separate `krb5-1-22-5-native.yml` workflow builds an experimental Debian
+package only after rechecking the MIT signature and packaging inputs. Its
+builder uses a pinned Debian 13 base, then runs the source preparation,
+fuzz-zero patch application, compile and ABI comparison without network and
+without mounting any product volume. Newly generated quilt patches have
+exact round-trip checks against the pinned source. Only build receipts and
+bounded logs are retained; the candidate `.deb` files stay on the temporary
+runner. The baseline ABI in that container is diagnostic and is explicitly
+not the PamOlive image baseline. A green native build cannot admit the
+candidate into the product or settle the three pending semantic reviews.
+
 `.github/workflows/krb5-1-22-5-source.yml` first downloads the one public
 archive, checks its pinned bytes, and then verifies its detached signature
 on an isolated Linux runner before any archive parsing. GPG uses a fresh home
