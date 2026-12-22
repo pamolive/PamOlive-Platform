@@ -45,8 +45,10 @@ The exact additional CLI2.4.2 policy follows [its local version printer](https:/
 [NewClient suppression](https://raw.githubusercontent.com/containerd/containerd/v2.4.2/cmd/ctr/commands/client.go),
 [Plugins command](https://raw.githubusercontent.com/containerd/containerd/v2.4.2/cmd/ctr/commands/plugins/plugins.go)
 and [separate service paths](https://raw.githubusercontent.com/containerd/containerd/v2.4.2/plugins/services/introspection/local.go).
-No vendor suffix, unexamined2.4.3, positional `version`, Server/UUID or runtime
-inspection is admitted. Environment, filters, caps and nested H1 are unchanged.
+Only the additional exact `containerd v2.4.3` CLI line is admitted after the
+22 December 2026 source review in ADR-029. Its plain version and other package
+labels remain refused. No vendor suffix, positional `version`, Server/UUID or
+runtime inspection is admitted. Environment, filters, caps and nested H1 are unchanged.
 36 local pure tests and six independent countercases pass; a new real trial
 remains necessary. No operating profile or image/PGDATA authority is learned.
 

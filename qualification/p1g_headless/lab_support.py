@@ -20,6 +20,7 @@ EVIDENCE_REVIEW_BRANCH = "agent/p1g-evidence-navigation-main"
 CONVERGENCE_REVIEW_BRANCH = "agent/p1fg-convergence-main"
 NATIVE_FLOW_BRANCH = "agent/p1g-native-browser-flow"
 NATIVE_RDP_BRANCH = "agent/p1g-native-browser-rdp"
+PAINT_DECODER_BRANCH = "agent/pillow-test-decoder-20261222"
 SCIM_JOURNEY_BRANCH = "agent/p1g-browser-scim-journey"
 SCIM_JOINER_BRANCH = "agent/p1g-browser-scim-joiner"
 SCIM_MOVER_BRANCH = "agent/p1g-browser-scim-mover"
@@ -142,6 +143,7 @@ def guard(env, *, platform=sys.platform, uid=None):
             CONVERGENCE_REVIEW_BRANCH,
             NATIVE_FLOW_BRANCH,
             NATIVE_RDP_BRANCH,
+            PAINT_DECODER_BRANCH,
             SCIM_JOURNEY_BRANCH,
             SCIM_JOINER_BRANCH,
             SCIM_MOVER_BRANCH,
@@ -156,6 +158,12 @@ def guard(env, *, platform=sys.platform, uid=None):
         allowed = main_gate_pr
     if event == "pull_request" and env.get("GITHUB_HEAD_REF") == MANDATE_REVIEW_BRANCH:
         allowed = mandate_pr
+    if event == "pull_request" and env.get("GITHUB_HEAD_REF") == PAINT_DECODER_BRANCH:
+        allowed = (
+            env.get("P1G_HEAD_REPOSITORY") == "pamolive/PamOlive-Platform"
+            and re.fullmatch(r"refs/pull/[1-9][0-9]{0,9}/merge", env.get("GITHUB_REF", ""))
+            is not None
+        )
     need(
         allowed and re.fullmatch(r"[a-f0-9]{40}", env.get("GITHUB_SHA", "")) is not None,
         "closed_event_ref_required",
@@ -193,7 +201,10 @@ def guard(env, *, platform=sys.platform, uid=None):
                 or (
                     event == "pull_request"
                     and env.get("GITHUB_HEAD_REF") in {
-                        NATIVE_RDP_BRANCH, SCIM_CUTOVER_BRANCH, CONVERGENCE_REVIEW_BRANCH
+                        NATIVE_RDP_BRANCH,
+                        PAINT_DECODER_BRANCH,
+                        SCIM_CUTOVER_BRANCH,
+                        CONVERGENCE_REVIEW_BRANCH,
                     }
                 )
             )

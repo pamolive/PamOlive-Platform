@@ -167,7 +167,7 @@ Le scope SBOM déclaré couvre applications et composants natifs explicitement i
 Le résultat du gate conserve le constat historique `targeted_module_path_observations`
 (schéma `/1`, noms littéraux de toutes les couches). Le champ supplémentaire
 `targeted_module_final_observations` (schéma `/2`) examine uniquement les chemins
-`Pod/Text.pm` et `Archive/Tar.pm` sous une liste finie de racines déclarées. Il
+`Pod/Text.pm`, `Archive/Tar.pm` et `Module/Load.pm` sous une liste finie de racines déclarées. Il
 reconstitue les nœuds finaux après remplacements, whiteouts et répertoires opaques,
 puis résout au plus 16 liens symboliques, sans extraction ni accès au système hôte.
 Un lien cassé, cyclique, remontant au-delà de `/` ou une écriture ambiguë sous un lien
@@ -183,6 +183,20 @@ modifie ni le verdict, ni les seuils, ni les dispositions VEX. Avant toute
 exception fondée sur une absence de code, il faut mesurer `@INC` dans l'image
 qualifiée, lier cette mesure au digest et borner les volumes/configurations de
 déploiement.
+
+L'observation de `Module/Load.pm` aide à examiner les deux constats critiques
+`CVE-2026-151128` et `CVE-2026-151129` attribués au paquet `perl-base`.
+Leur blocage reste inconditionnel, même lorsque ce chemin est absent des racines
+déclarées : ni la provenance du paquet ni cette observation limitée ne prouvent
+à elles seules que le code vulnérable est inaccessible.
+
+Le gate vérifie aussi sur les nœuds finaux de l'archive que
+`/app/deploy/python_materials.py` et
+`/app/deploy/python-materials.linux-amd64.json` sont absents. Une présence ou
+un état indéterminé ajoute un blocage `retired_python_acquisition_in_image`.
+Leurs fichiers source restent dans Git pour les vérificateurs historiques ;
+leur présence dans le contexte ou dans une étape intermédiaire n'est pas une
+preuve de présence dans l'image finale.
 
 Reprise ADR-021 : `python -m unittest tests.test_build_recipe tests.test_image_scan_policy tests.test_krb5_inventory` couvre79 tests synthétiques, dont18 de recette et42 de politique. Les nouveaux cas couvrent source/workflow suivi ajouté-retiré-modifié, diagnostics devenus suivis, liens Git Windows, preuves fixes omises, variation honnête des logs, ABI altérée, archive changée entre passes, contexte/config d'un autre sujet,27 consommateurs GCC réellement relus et seulement quatre sorties C variables, assets fermés, ordre/count/digests raw/gzip, padding changé, gzip tronqué, métadonnées étendues et sparse. Aucun scanner, image, réseau, binaire Linux ou base n'est exécuté par cette suite. Le paragraphe suivant conserve la mesure historique du gate avant ADR-021.
 

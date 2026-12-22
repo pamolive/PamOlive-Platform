@@ -12,7 +12,7 @@ import urllib.error
 from pathlib import Path
 from unittest import mock
 
-from deploy import python_materials as pm
+from deploy import python_materials_no_pillow as pm
 from tests.test_python_materials import Response, manifest
 
 

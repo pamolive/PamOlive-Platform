@@ -22,3 +22,30 @@ Primary sources read:
 - [Legacy packaging default](https://raw.githubusercontent.com/docker/containerd-packaging/4179daadda73869df656240bf5446a72f15d1a21/dockerfiles/deb.dockerfile), lines105–106; [Debian rules](https://raw.githubusercontent.com/docker/containerd-packaging/4179daadda73869df656240bf5446a72f15d1a21/debian/rules), line36. The legacy default REF is1.7; its explicit PACKAGE override mechanism is proof of the label mechanism, not proof of a shipped2.4.2 artifact.
 
 Exact fetched DATA bytes/hashes accompany this proposal. Mutable branch source is vendor/TLS evidence, not cryptographic release authentication.
+
+## Addendum — runner CLI v2.4.3, 22 December 2026
+
+The public report from CI run `51108157211` projects four Docker queries but
+refuses containerd roots before its Plugins query. Its bounded diagnostic is
+`CLI_UNREVIEWED` for the exact identity `containerd v2.4.3`; the observed CLI
+binary SHA-256 is `43101e85224b5b4cc2f89bd4bf5b7b99fcfbb77978126af202a16755c447697b`.
+That hash is an observation of this disposable runner, not an expected release
+digest or proof of its build provenance.
+
+The [v2.4.3 version printer](https://raw.githubusercontent.com/containerd/containerd/v2.4.3/cmd/ctr/app/main.go)
+still writes the command name, `version.Package` and `cmd.Version` as one line.
+The [v2.4.3 Makefile](https://raw.githubusercontent.com/containerd/containerd/v2.4.3/Makefile)
+retains the PACKAGE link variable. The reviewed
+[Plugins command](https://raw.githubusercontent.com/containerd/containerd/v2.4.3/cmd/ctr/commands/plugins/plugins.go),
+[NewClient path](https://raw.githubusercontent.com/containerd/containerd/v2.4.3/cmd/ctr/commands/client.go)
+and [local introspection service](https://raw.githubusercontent.com/containerd/containerd/v2.4.3/plugins/services/introspection/local.go)
+retain the finite read path used by this collector. The existing Docker
+packaging source above documents how its `containerd` package label is linked;
+the runner observation alone does not establish a supply-chain identity.
+
+Admit only the newly reviewed literal pair `containerd v2.4.3`. Keep
+`containerd 2.4.3`, the other package labels at 2.4.3, suffixes, extra lines and
+the former identities distinct. Re-run the real read-only probe and require
+its complete nested result before accepting the observation. This is a CLI
+compatibility admission only: it changes no containerd server or image
+qualification, no production authority and no vulnerability decision.

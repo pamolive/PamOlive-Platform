@@ -469,7 +469,7 @@ jobs:
           set -euo pipefail
           umask 077
           source="$GITHUB_WORKSPACE/qualification/public_engine_measurement"
-          printf '%s  %s\n' 98a8c2438f969468b949a6529a8ff526dc377f853b1cbd41c53692ab746533d8 "$source/collector.py" | sha256sum --check --status
+          printf '%s  %s\n' d0271f8bf21229757880f7ac4759f704bfcb317d88b8b9e6dad3c100c9d91366 "$source/collector.py" | sha256sum --check --status
           work="$RUNNER_TEMP/public-engine-${{ github.run_id }}-${{ github.run_attempt }}"
           test ! -e "$work"
           env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C \
@@ -594,10 +594,10 @@ jobs:
 
 
           def inputs(source):
-              spec = importlib.util.spec_from_file_location("p2_materials_gate", source / "deploy/python_materials.py")
+              spec = importlib.util.spec_from_file_location("p2_materials_gate", source / "deploy/python_materials_no_pillow.py")
               gate = importlib.util.module_from_spec(spec)
               spec.loader.exec_module(gate)
-              manifest, manifest_sha = gate.load_manifest(source / "deploy/python-materials.linux-amd64.json")
+              manifest, manifest_sha = gate.load_manifest(source / "deploy/python-materials.no-pillow.linux-amd64.json")
               gate.check_locks(manifest, source)
               rows = {row["name"]: row for row in manifest["materials"] if row["name"] in NAMES}
               require(set(rows) == NAMES and all(row["kind"] == "wheel" for row in rows.values()), "seven_public_wheels")
@@ -702,7 +702,7 @@ jobs:
                   built[name] = {"filename": wheel.name, "sha256": sha(wheel), "size": wheel.stat().st_size}
               expected = {"build": {"pip": rows["pip"]["version"], **{name: rows[name]["version"] for name in ("setuptools", "wheel", "packaging")}}, "envelope": {"pip": rows["pip"]["version"], "pamolive-vault-envelope": "0.1.0a1", **{name: rows[name]["version"] for name in TEST_NAMES}}, "contracts": {"pip": rows["pip"]["version"], "pamolive-vault-contracts": "0.1.0a1"}}
               source_files = {path.relative_to(source).as_posix(): sha(path) for path in (source / "components").rglob("*") if path.is_file() and "__pycache__" not in path.parts and not path.name.endswith(".pyc")}
-              source_files.update({name: sha(source / name) for name in ("deploy/python_materials.py", "deploy/python-materials.linux-amd64.json", "requirements-bootstrap.lock", "requirements-python-build-tools-linux.lock", "requirements-p2-test-linux.lock")})
+              source_files.update({name: sha(source / name) for name in ("deploy/python_materials_no_pillow.py", "deploy/python-materials.no-pillow.linux-amd64.json", "requirements-bootstrap.lock", "requirements-python-build-tools-linux.lock", "requirements-p2-test-linux.lock")})
               revision = os.environ.get("GITHUB_SHA")
               require(revision is None or re.fullmatch(r"[0-9a-f]{40}", revision), "source_revision")
               proof = {"schema": "pamolive.p2-installed-libraries.v1", "ci_source_revision": revision, "controller_sha256": sha(Path(__file__)), "source_files_sha256": source_files, "manifest_sha256": manifest_sha, "public_wheels": {row["filename"]: row["sha256"] for row in rows.values()}, "built_wheels": built, "venvs": {}, "tests": {}, "build_verified": False, "attestation_verified": False, "authority_created": False}
@@ -794,6 +794,7 @@ jobs:
          github.head_ref == 'agent/p1g-native-browser-flow' ||
          github.head_ref == 'agent/p1g-request-diagnostic' ||
          github.head_ref == 'agent/p1g-native-browser-rdp' ||
+         github.head_ref == 'agent/pillow-test-decoder-20261222' ||
          github.head_ref == 'agent/p1g-browser-scim-journey' ||
          github.head_ref == 'agent/p1g-browser-scim-joiner' ||
          github.head_ref == 'agent/p1g-browser-scim-mover' ||
@@ -836,7 +837,12 @@ jobs:
           umask 077
           test -x /opt/google/chrome/chrome
           timeout --kill-after=15s 120s sudo -n /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get update
-          timeout --kill-after=15s 240s sudo -n /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --no-install-recommends libnss3-tools build-essential libldap2-dev libsasl2-dev libssl-dev libpq-dev
+          timeout --kill-after=15s 240s sudo -n /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --no-install-recommends libnss3-tools build-essential libldap2-dev libsasl2-dev libssl-dev libpq-dev libpng-dev libjpeg-dev
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong \
+            -D_FORTIFY_SOURCE=2 -fPIE -pie -Wl,-z,relro,-z,now \
+            "$RUNNER_TEMP/p1g-source/tests/fixtures/paint_probe.c" -lpng -ljpeg \
+            -o "$RUNNER_TEMP/paint-probe"
+          python -B -S "$RUNNER_TEMP/p1g-source/qualification/paint_decoder/test_probe.py" "$RUNNER_TEMP/paint-probe"
           python -m venv "$RUNNER_TEMP/p1g-venv"
           "$RUNNER_TEMP/p1g-venv/bin/python" -m pip --disable-pip-version-check install -r "$RUNNER_TEMP/p1g-source/requirements-dev.lock"
           "$RUNNER_TEMP/p1g-venv/bin/python" -m pip --disable-pip-version-check install --only-binary=:all: --no-deps --require-hashes -r "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/requirements-headless-linux-cp312.lock"
@@ -850,7 +856,7 @@ jobs:
           PAMOLIVE_TEST_DATABASE_NAME: test_pamolive_p1g_browser
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          P1G_CHROME_PINS_SHA: 6f9f68aedff9d962b68a6dc912521f670db2c8cae1962be36fa82d902ef56b68
+          P1G_CHROME_PINS_SHA: 8552f9b77db58f8c6a198ef190f6e16a77e3042a5f87ce3c36020c9eb0588d64
         shell: bash
         run: |
           set -euo pipefail
@@ -1149,7 +1155,7 @@ jobs:
               assert len(raw) == row.st_size and len(raw) <= cap
               return raw
           name = "qualification/p1g_headless/chrome-bootstrap-pins.json"
-          expected = "6f9f68aedff9d962b68a6dc912521f670db2c8cae1962be36fa82d902ef56b68"
+          expected = "8552f9b77db58f8c6a198ef190f6e16a77e3042a5f87ce3c36020c9eb0588d64"
           raw = read(root / name, 131072)
           assert len(raw) <= 131072 and hashlib.sha256(raw).hexdigest() == expected
           receipt = json.loads(read(receipt_path, 4 * 1024**2))
@@ -1165,7 +1171,7 @@ jobs:
               assert hashlib.sha256(raw).hexdigest() == expected == receipt["files"][name]
           PY
           python -I -B -S "$source/qualification/p1g_headless/run_chrome_pure.py"
-          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha 6f9f68aedff9d962b68a6dc912521f670db2c8cae1962be36fa82d902ef56b68 --native-scope-preflight-required
+          "$RUNNER_TEMP/p1g-venv/bin/python" -I -B -S "$source/qualification/p1g_headless/chrome_bootstrap.py" --pins-sha 8552f9b77db58f8c6a198ef190f6e16a77e3042a5f87ce3c36020c9eb0588d64 --native-scope-preflight-required
       - name: Classify fixed Chrome parent metadata after refusal
         if: failure()
         shell: bash
@@ -1312,6 +1318,7 @@ jobs:
            (github.head_ref == 'agent/p1g-main-headless-gate' ||
             github.head_ref == 'agent/p1g-mandate-withdrawal' ||
             github.head_ref == 'agent/p1g-native-browser-rdp' ||
+            github.head_ref == 'agent/pillow-test-decoder-20261222' ||
             github.head_ref == 'agent/p1g-browser-scim-cutover' ||
             github.head_ref == 'agent/p1fg-convergence-main') &&
            github.event.pull_request.head.repo.full_name == github.repository)
@@ -1341,6 +1348,7 @@ jobs:
            (github.head_ref == 'agent/p1g-main-headless-gate' ||
             github.head_ref == 'agent/p1g-mandate-withdrawal' ||
             github.head_ref == 'agent/p1g-native-browser-rdp' ||
+            github.head_ref == 'agent/pillow-test-decoder-20261222' ||
             github.head_ref == 'agent/p1g-browser-scim-cutover' ||
             github.head_ref == 'agent/p1fg-convergence-main') &&
            github.event.pull_request.head.repo.full_name == github.repository)
@@ -1352,6 +1360,7 @@ jobs:
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_NATIVE_DISPOSABLE: '1'
           P1G_RDP_DISPOSABLE: '1'
+          PAMOLIVE_PAINT_PROOF_HELPER: ${{ runner.temp }}/paint-probe
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
         run: |
           set -euo pipefail

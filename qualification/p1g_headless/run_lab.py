@@ -36,6 +36,21 @@ def success_state(*, native=False, rdp=False, scim=False):
     )
 
 
+def checked_paint_helper(environment):
+    """Pass only the compiled, private test decoder to the disposable worker."""
+    expected = Path(environment["RUNNER_TEMP"]).resolve(strict=True) / "paint-probe"
+    actual = Path(environment.get("PAMOLIVE_PAINT_PROOF_HELPER", ""))
+    row = expected.lstat()
+    support.need(
+        actual == expected
+        and stat.S_ISREG(row.st_mode)
+        and stat.S_IMODE(row.st_mode) == 0o700
+        and row.st_uid == os.getuid(),
+        "owned_paint_decoder_required",
+    )
+    return str(expected)
+
+
 def scim_facts_complete(value):
     return (
         value.get("single_intent_end_to_end") is True
@@ -321,6 +336,7 @@ def main():
         support.need(os.environ.get("P1G_NATIVE_DISPOSABLE") == "1", "native_disposable_required")
     if args.rdp:
         support.need(os.environ.get("P1G_RDP_DISPOSABLE") == "1", "rdp_disposable_required")
+        checked_paint_helper(os.environ)
         expected = (
             Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
             / (
@@ -373,6 +389,7 @@ def main():
         "P1G_NATIVE_DISPOSABLE",
         "P1G_RDP_DISPOSABLE",
         "P1G_RDP_SOCKET",
+        "PAMOLIVE_PAINT_PROOF_HELPER",
         "P1G_SCIM_DISPOSABLE",
         "PAMOLIVE_TEST_DATABASE_NAME",
         "DATABASE_URL",

@@ -58,7 +58,11 @@ GCC_SOURCES = {
         "harfbuzz_10.2.0-1+deb13u1.debian.tar.xz":
             "7694792ba03256931cbd068b9100d5bcca1d63496434af3c30b56babddd01d90"}},
 }
-TARGETED_MODULE_SUFFIXES = ("/Pod/Text.pm", "/Archive/Tar.pm")
+TARGETED_MODULE_SUFFIXES = ("/Pod/Text.pm", "/Archive/Tar.pm", "/Module/Load.pm")
+RETIRED_PYTHON_ACQUISITION_PATHS = (
+    "/app/deploy/python_materials.py",
+    "/app/deploy/python-materials.linux-amd64.json",
+)
 DECLARED_PERL_IMAGE_ROOTS = (
     "/usr/share/perl5", "/usr/share/perl/5.40",
     "/usr/lib/x86_64-linux-gnu/perl-base",
@@ -894,6 +898,18 @@ def targeted_module_final_observations(facts, *, roots):
     }
 
 
+def retired_python_acquisition_observation(facts):
+    """Require retired acquisition tools to be absent from the final image."""
+    require(isinstance(facts, ArchiveFacts) and isinstance(facts.final_nodes, dict) and
+            isinstance(facts.ambiguous_nodes, set), "retired_python_archive_facts")
+    paths = sorted(facts.final_nodes)
+    checks = [{"path": path, "status": _final_image_path_status(
+        facts.final_nodes, paths, facts.ambiguous_nodes, path)}
+        for path in RETIRED_PYTHON_ACQUISITION_PATHS]
+    return {"schema": "pamolive.retired-python-acquisition-image-absence.v1",
+            "checks": checks, "verified": all(item["status"] == "absent" for item in checks)}
+
+
 def json_bytes(raw, maximum=2 * 1024**2):
     require(isinstance(raw, bytes) and len(raw) <= maximum, "archive_json_budget")
     value = json.loads(raw, object_pairs_hook=pairs)
@@ -905,10 +921,11 @@ def source_coverage(recipe, facts):
     """Exact COPY source bytes and a closed map of generated client assets."""
     roots = {"config", "deploy", "docs", "examples", "integrations", "platform_core",
              "platform_modules", "templates", "tests", "third_party"}
-    root_files = {"requirements.lock", "requirements-bootstrap.lock",
-                  "requirements-python-runtime-linux.lock", "manage.py",
+    root_files = {"requirements.lock", "requirements-bootstrap.lock", "manage.py",
                   "pyproject.toml", "README.md", "LICENSE", ".env.example"}
-    not_copied = {"deploy/check_image_scan_ci.sh"}
+    not_copied = {"deploy/check_image_scan_ci.sh",
+                  "deploy/python_materials.py",
+                  "deploy/python-materials.linux-amd64.json"}
     expected = {"/app/" + name: value for name, value in recipe["files"].items()
                 if name not in not_copied and (PurePosixPath(name).parts[0] in roots or
                                                name in root_files)}
@@ -1480,6 +1497,10 @@ def main(argv=None):
         result["sasl_digestmd5_path_observation"] = sasl_digestmd5_path_observation(facts)
         result["targeted_module_final_observations"] = targeted_module_final_observations(
             facts, roots=DECLARED_PERL_IMAGE_ROOTS)
+        result["retired_python_acquisition"] = retired_python_acquisition_observation(facts)
+        if not result["retired_python_acquisition"]["verified"]:
+            result["blockers"].append({"code": "retired_python_acquisition_in_image"})
+            result["passed"] = False
         result["ncurses_image_observation"] = {
             **ncurses_observation, "image_config_id": metadata["image_id"]}
         result["source_targets"] = {"compiled": compiled_target, "positive": positive_target,
