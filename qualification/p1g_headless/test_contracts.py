@@ -501,6 +501,26 @@ class Contracts(unittest.TestCase):
         with self.assertRaises(ValueError):
             lab.guard(env, platform="linux", uid=1001)
 
+    def test_paint_decoder_review_branch_is_same_repo_PR_with_disposable_rdp_only(self):
+        env = environment()
+        env.update(
+            GITHUB_EVENT_NAME="pull_request",
+            GITHUB_REF="refs/pull/160/merge",
+            GITHUB_HEAD_REF=lab.PAINT_DECODER_BRANCH,
+            P1G_HEAD_REPOSITORY="pamolive/PamOlive-Platform",
+            P1G_RDP_DISPOSABLE="1",
+            PAMOLIVE_TEST_DATABASE_NAME="test_pamolive_p1g_browser_rdp",
+        )
+        lab.guard(env, platform="linux", uid=1001)
+        for change in (
+            {"GITHUB_REF": "refs/heads/main"},
+            {"P1G_HEAD_REPOSITORY": "foreign/fork"},
+            {"P1G_RDP_DISPOSABLE": "0"},
+            {"PAMOLIVE_TEST_DATABASE_NAME": "test_pamolive_p1g_browser"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                lab.guard({**env, **change}, platform="linux", uid=1001)
+
     def test_PC_root_unknown_event_repo_branch_refused(self):
         for platform, uid in (("win32", 1001), ("linux", 0)):
             with self.subTest(platform=platform, uid=uid), self.assertRaises(ValueError):

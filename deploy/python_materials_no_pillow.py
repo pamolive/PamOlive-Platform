@@ -51,7 +51,7 @@ RUNTIME = {
     "click": "8.5.1",
     "cryptography": "50.0.2",
     "dj-database-url": "3.1.2",
-    "django": "5.2.19",
+    "django": "5.2.20",
     "gunicorn": "23.0.0",
     "h11": "0.16.0",
     "packaging": "26.3",
