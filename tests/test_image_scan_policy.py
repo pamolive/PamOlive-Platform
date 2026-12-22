@@ -538,11 +538,30 @@ class ImageScanPolicyTests(TestCase):
                   for item in observed["checks"]}
         self.assertFalse(checks["/Pod/Text.pm"])
         self.assertTrue(checks["/Archive/Tar.pm"])
+        self.assertTrue(checks["/Module/Load.pm"])
         with self.assertRaisesRegex(gate.ScanPolicyError, "module_path_archive_facts"):
             gate.targeted_module_path_observations((set(), {}))
 
         self.os["matches"] = [self.match(cve="CVE-2026-82560", name="perl-base", source="perl")]
         self.assertFalse(self.evaluate(facts)["passed"])
+
+    def test_module_load_path_is_observed_but_cannot_waive_critical(self):
+        path = "/usr/share/perl5/Module/Load.pm"
+        facts = gate.archive_facts(self.layered_module_archive([
+            [(path.lstrip("/"), "file", b"synthetic")]
+        ]), [])
+        paths = gate.targeted_module_path_observations(facts)
+        literal = {item["suffix"]: item["no_literal_member_with_suffix_in_any_layer"]
+                   for item in paths["checks"]}
+        self.assertFalse(literal["/Module/Load.pm"])
+        final = self.final_module_status([[(path.lstrip("/"), "file", b"synthetic")]])
+        self.assertEqual(final[path], "present")
+        self.os["matches"] = [self.match("CVE-2026-151128", severity="Critical",
+                                         name="perl-base", source="perl")]
+        self.assertFalse(self.evaluate(facts)["passed"])
+        absent = gate.archive_facts(self.layered_module_archive([[]]), [])
+        self.assertEqual(self.final_module_status([[]])[path], "absent")
+        self.assertFalse(self.evaluate(absent)["passed"])
 
     def test_module_path_observation_does_not_follow_directory_symlink(self):
         layer = io.BytesIO()
@@ -566,6 +585,7 @@ class ImageScanPolicyTests(TestCase):
         checks = {item["suffix"]: item["no_literal_member_with_suffix_in_any_layer"]
                   for item in observed["checks"]}
         self.assertTrue(checks["/Pod/Text.pm"])
+        self.assertTrue(checks["/Module/Load.pm"])
         self.assertFalse(observed["symlink_resolution_performed"])
         self.assertFalse(observed["runtime_absence_proven"])
 
