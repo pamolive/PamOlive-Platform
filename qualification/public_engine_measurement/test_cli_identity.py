@@ -30,7 +30,7 @@ class CliIdentityTests(unittest.TestCase):
         case.run_root(reply=fixtures.result(json.dumps(packet).encode()))
         return case.report["containerd_prerequisites"]
 
-    def test_all_eight_exact_pairs_keep_package_and_version(self):
+    def test_all_nine_exact_pairs_keep_package_and_version(self):
         expected = {
             (package, prefix + version)
             for package, versions in (
@@ -41,6 +41,7 @@ class CliIdentityTests(unittest.TestCase):
             for version in versions
             for prefix in ("", "v")
         }
+        expected.add(("containerd", "v2.4.3"))
         self.assertEqual(p.CLI_PAIRS, expected)
         for package, version in expected:
             packet, calls, stats = self.inspect(f"ctr {package} {version}\n".encode())
@@ -59,6 +60,8 @@ class CliIdentityTests(unittest.TestCase):
             b"ctr containerd.io 2.2.3\n",
             b"ctr containerd v9.9.9\n",
             b"ctr containerd.io v2.4.3\n",
+            b"ctr containerd 2.4.3\n",
+            b"ctr github.com/containerd/containerd/v2 v2.4.3\n",
             b"ctr containerd v2.04.2\n",
             b"ctr containerd.io v2.4.2+unknown\n",
             b"ctr containerd v2.4.2-vendor\n",
@@ -85,8 +88,10 @@ class CliIdentityTests(unittest.TestCase):
 
     def test_parent_preserves_each_packaging_label_as_distinct_data(self):
         identities = []
-        for package in ("containerd", "containerd.io"):
-            packet, _, _ = self.inspect(f"ctr {package} v2.4.2\n".encode())
+        for package, version in (("containerd", "v2.4.2"),
+                                 ("containerd.io", "v2.4.2"),
+                                 ("containerd", "v2.4.3")):
+            packet, _, _ = self.inspect(f"ctr {package} {version}\n".encode())
             row = self.parent(packet)
             self.assertEqual(row["status"], "COMPLETE")
             self.assertEqual(row["data"]["cli_identity"], packet["cli_identity"])
@@ -94,6 +99,7 @@ class CliIdentityTests(unittest.TestCase):
             self.assertIs(row["profile_accepted"], False)
             self.assertIs(row["operational_GO"], False)
         self.assertNotEqual(identities[0], identities[1])
+        self.assertNotEqual(identities[0], identities[2])
 
     def test_parent_typed_identity_rejects_unreviewed_or_malformed_fields(self):
         packet, _, _ = self.inspect(b"ctr containerd v2.4.2\n")

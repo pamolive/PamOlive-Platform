@@ -414,7 +414,7 @@ CLI_PAIRS = frozenset(
     )
     for version in versions
     for prefix in ("", "v")
-)
+) | frozenset({("containerd", "v2.4.3")})
 CLI_LINE = (
     rb"ctr (github\.com/containerd/containerd/v2|containerd|containerd\.io) "
     rb"(v?[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,3})\n"
