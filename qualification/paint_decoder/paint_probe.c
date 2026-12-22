@@ -92,7 +92,7 @@ static int jpeg_proof(const unsigned char *input, size_t length, struct proof *p
     JSAMPARRAY row;
     unsigned int x;
     volatile int created = 0;
-    int result = 2;
+    volatile int result = 2;
 
     image = calloc(1, sizeof(*image));
     if (image == NULL)
