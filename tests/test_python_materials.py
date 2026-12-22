@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
+from deploy import python_materials as historical_pm
 from deploy import python_materials_no_pillow as pm
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -104,6 +105,22 @@ class PythonMaterialsTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
+
+    def test_historical_and_active_locks_are_separate_and_both_verifiable(self):
+        historical, _ = historical_pm.load_manifest(
+            ROOT / "deploy/python-materials.linux-amd64.json"
+        )
+        historical_pm.check_locks(historical, ROOT)
+        pm.check_locks(manifest(), ROOT)
+        self.assertEqual(historical_pm.LOCKS["runtime"], "requirements-python-runtime-linux.lock")
+        self.assertEqual(historical_pm.LOCKS["native-test"], "requirements-python-native-test-linux.lock")
+        self.assertNotEqual(pm.LOCKS["runtime"], historical_pm.LOCKS["runtime"])
+        self.assertNotEqual(pm.LOCKS["native-test"], historical_pm.LOCKS["native-test"])
+        docker = (ROOT / "Dockerfile").read_text()
+        self.assertNotIn("COPY requirements-python-native-test-linux.lock", docker)
+        self.assertNotIn("-r requirements-python-runtime-linux.lock", docker)
+        self.assertIn("-r /tmp/deploy/requirements-python-runtime-active-linux.lock", docker)
+        self.assertNotIn("pillow==", (ROOT / pm.LOCKS["native-test"]).read_text())
 
     def test_closed_reviewed_sets_locks_and_prior_pins(self):
         m = manifest()

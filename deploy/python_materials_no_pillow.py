@@ -74,10 +74,10 @@ BUILD = {"setuptools": "84.2.1", "wheel": "0.48.0", "packaging": "26.3"}
 SOURCES = {"psycopg-c": "3.2.10", "python-ldap": "3.4.8"}
 EXPECTED = RUNTIME | BUILD | SOURCES | {"pip": "26.3"}
 LOCKS = {
-    "runtime": "requirements-python-runtime-linux.lock",
+    "runtime": "deploy/requirements-python-runtime-active-linux.lock",
     "build-tools": "requirements-python-build-tools-linux.lock",
     "sources": "requirements-python-native-sources-linux.lock",
-    "native-test": "requirements-python-native-test-linux.lock",
+    "native-test": "deploy/requirements-python-native-test-active-linux.lock",
     "bootstrap": "requirements-bootstrap.lock",
 }
 SO_PATHS = {

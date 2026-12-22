@@ -18,13 +18,18 @@ remediation is considered qualified.
 The active Python material set is versioned as
 `deploy/python_materials_no_pillow.py` and
 `deploy/python-materials.no-pillow.linux-amd64.json`. Its native-test lock is
-empty, and the active Dockerfile installs no Python test-only wheel. The older
-module and manifest remain byte-exact because several historical qualification
-campaigns pin them. Their Pillow row describes an archived input; it is not
-installed by the active image. The P2 CI acquisition uses the active set while
-its earlier evidence stays available for independent verification.
+`deploy/requirements-python-native-test-active-linux.lock`, which has no package
+line, and the active Dockerfile installs no Python test-only wheel. The older
+module, manifest and root native-test lock remain byte-exact because several
+historical qualification campaigns pin them. Their Pillow row describes an
+archived input; it is never copied into or installed by the active image. The
+P2 CI acquisition uses the active set while its earlier evidence stays
+available for independent verification.
 
 The same active material set pins Django 5.2.20 and its exact public PyPI wheel
-digest after the security advisories affecting 5.2.19. The prior 5.2.19
+digest after the security advisories affecting 5.2.19. Its separate active
+runtime lock is `deploy/requirements-python-runtime-active-linux.lock`; the
+original root runtime lock is retained for the historical verifier and is not
+copied into the image or used to install the application. The prior 5.2.19
 manifest remains frozen solely for historical verification. Application and
 image promotion still require the complete security and PostgreSQL CI gates.

@@ -112,15 +112,18 @@ class RecipeFixture(TestCase):
 
 
 class PythonLockCoverageTests(TestCase):
-    def test_runtime_lock_is_required_and_builder_locks_are_not_copied(self):
-        runtime = "requirements-python-runtime-linux.lock"
+    def test_active_runtime_lock_is_required_and_archived_locks_are_not_copied(self):
+        runtime = "deploy/requirements-python-runtime-active-linux.lock"
+        archived = "requirements-python-runtime-linux.lock"
         builder = "requirements-python-build-tools-linux.lock"
         declared = {"files": {runtime: recipe.sha(b"runtime"),
+                              archived: recipe.sha(b"archived"),
                               builder: recipe.sha(b"builder")}, "generated_assets": {}}
         contents = {"/app/" + runtime: {"sha256": declared["files"][runtime]}}
         facts = gate.ArchiveFacts(set(), {}, entries={}, contents=contents)
         self.assertEqual(gate.source_coverage(declared, facts)["source_files"], 1)
         for changed in ({}, {"/app/" + runtime: {"sha256": recipe.sha(b"changed")}},
+                        {**contents, "/app/" + archived: {"sha256": declared["files"][archived]}},
                         {**contents, "/app/" + builder: {"sha256": declared["files"][builder]}}):
             with self.subTest(contents=changed), self.assertRaisesRegex(
                     gate.ScanPolicyError, "source_archive_changed"):
