@@ -563,6 +563,22 @@ class ImageScanPolicyTests(TestCase):
         self.assertEqual(self.final_module_status([[]])[path], "absent")
         self.assertFalse(self.evaluate(absent)["passed"])
 
+    def test_retired_python_acquisition_checks_final_image_paths(self):
+        path = gate.RETIRED_PYTHON_ACQUISITION_PATHS[0]
+        absent = gate.archive_facts(self.layered_module_archive([[]]), [])
+        self.assertTrue(gate.retired_python_acquisition_observation(absent)["verified"])
+        present = gate.archive_facts(self.layered_module_archive([
+            [(path.lstrip("/"), "file", b"synthetic")]
+        ]), [])
+        report = gate.retired_python_acquisition_observation(present)
+        self.assertFalse(report["verified"])
+        self.assertEqual(report["checks"][0], {"path": path, "status": "present"})
+        removed = gate.archive_facts(self.layered_module_archive([
+            [(path.lstrip("/"), "file", b"synthetic")],
+            [("app/deploy/.wh.python_materials.py", "file", b"")]
+        ]), [])
+        self.assertTrue(gate.retired_python_acquisition_observation(removed)["verified"])
+
     def test_module_path_observation_does_not_follow_directory_symlink(self):
         layer = io.BytesIO()
         with tarfile.open(fileobj=layer, mode="w") as inner:
@@ -849,6 +865,16 @@ class ImageScanPolicyTests(TestCase):
             self.assertEqual(gate.main(args), 0)
         result = gate.read_json(self.repo / "result.json")
         self.assertTrue(result["passed"])
+        self.assertTrue(result["retired_python_acquisition"]["verified"])
+        blocked_args = list(args)
+        blocked_args[blocked_args.index("--output") + 1] = str(self.repo / "retired-blocked.json")
+        with patch.object(gate, "TOOL_SHA256", scanner_sha), patch.object(
+                gate, "retired_python_acquisition_observation",
+                return_value={"schema": "synthetic", "verified": False, "checks": []}):
+            self.assertEqual(gate.main(blocked_args), 2)
+        blocked = gate.read_json(self.repo / "retired-blocked.json")
+        self.assertFalse(blocked["passed"])
+        self.assertIn({"code": "retired_python_acquisition_in_image"}, blocked["blockers"])
         self.assertEqual(result["config_id"], self.config_id)
         self.assertEqual(result["input_sha256"]["archive"], gate.hash_file(archive))
         diagnostic = result["targeted_module_final_observations"]
