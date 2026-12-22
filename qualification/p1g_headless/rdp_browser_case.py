@@ -228,16 +228,22 @@ class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
                 "frames": 0,
                 "leak": False,
                 "invalid": False,
+                "invalid_reason": None,
                 "parser": Parser(),
                 "pixels": PaintProof(),
             }
             sockets.append(row)
 
+            def mark_invalid(reason):
+                row["invalid"] = True
+                if row["invalid_reason"] is None:
+                    row["invalid_reason"] = reason
+
             def frame(payload):
                 raw = payload.encode() if isinstance(payload, str) else payload
                 row["frames"] += 1
                 if not isinstance(raw, bytes) or len(raw) > 65536 or row["frames"] > 10000:
-                    row["invalid"] = True
+                    mark_invalid("frame_type_or_budget")
                     return
                 row["leak"] |= any(
                     marker in raw
@@ -246,10 +252,14 @@ class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
                 try:
                     for instruction in row["parser"].feed(raw):
                         if instruction.opcode in ("argv", "ready", "required", "clipboard", "file"):
-                            row["invalid"] = True
-                        row["pixels"].observe(instruction)
+                            mark_invalid("forbidden_instruction")
+                        try:
+                            row["pixels"].observe(instruction)
+                        except Exception:
+                            mark_invalid("image_or_color_rejected")
+                            break
                 except Exception:
-                    row["invalid"] = True
+                    mark_invalid("parser_rejected")
 
             socket.on("framereceived", frame)
             socket.on("close", lambda _socket: row.update(closed=True))
@@ -329,6 +339,8 @@ class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
         else:
             self.fail("rdp_post_key_pixels_not_observed_and_captured")
         self.assertFalse(row["leak"], "rdp_secret_in_WSS")
+        if row["invalid"]:
+            FACTS.setdefault("rdp_display_invalid_reasons", []).append(row["invalid_reason"])
         self.assertFalse(row["invalid"], "rdp_WSS_display_invalid")
         self.assertFalse(row["closed"], "rdp_WSS_closed_before_UI_stop")
 
@@ -453,6 +465,8 @@ class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
         self.db(verify_recording)
         row["parser"].finish()
         self.assertFalse(row["leak"], "rdp_secret_in_WSS")
+        if row["invalid"]:
+            FACTS.setdefault("rdp_display_invalid_reasons", []).append(row["invalid_reason"])
         self.assertFalse(row["invalid"], "rdp_WSS_display_invalid")
         FACTS["native_RDP_transport_observed"] = True
         if self.termination_mode == "mandate_revoke":
