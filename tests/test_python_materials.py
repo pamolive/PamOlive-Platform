@@ -113,7 +113,9 @@ class PythonMaterialsTests(unittest.TestCase):
         historical_pm.check_locks(historical, ROOT)
         pm.check_locks(manifest(), ROOT)
         self.assertEqual(historical_pm.LOCKS["runtime"], "requirements-python-runtime-linux.lock")
-        self.assertEqual(historical_pm.LOCKS["native-test"], "requirements-python-native-test-linux.lock")
+        self.assertEqual(
+            historical_pm.LOCKS["native-test"], "requirements-python-native-test-linux.lock"
+        )
         self.assertNotEqual(pm.LOCKS["runtime"], historical_pm.LOCKS["runtime"])
         self.assertNotEqual(pm.LOCKS["native-test"], historical_pm.LOCKS["native-test"])
         docker = (ROOT / "Dockerfile").read_text()
