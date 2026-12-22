@@ -14,13 +14,13 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from deploy import python_materials as pm
+from deploy import python_materials_no_pillow as pm
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def manifest():
-    return pm.load_manifest(ROOT / "deploy/python-materials.linux-amd64.json")[0]
+    return pm.load_manifest(ROOT / "deploy/python-materials.no-pillow.linux-amd64.json")[0]
 
 
 def source_fixture(row, *, extra=None, mismatch=False):
@@ -108,6 +108,16 @@ class PythonMaterialsTests(unittest.TestCase):
     def test_closed_reviewed_sets_locks_and_prior_pins(self):
         m = manifest()
         pm.check_locks(m, ROOT)
+        self.assertEqual(
+            hashlib.sha256((ROOT / "deploy/python_materials.py").read_bytes()).hexdigest(),
+            "0956e68ea06451fab2c3f5ce9f5aedf603b0fa5724f18366c937a48e5ebce8b2",
+        )
+        self.assertEqual(
+            hashlib.sha256(
+                (ROOT / "deploy/python-materials.linux-amd64.json").read_bytes()
+            ).hexdigest(),
+            "c3c219a7233a8fe3ef93eea81363fe9d846cfde538bb9c1fe3af967bb8b02ed0",
+        )
         sets = {
             role: {r["name"] for r in m["materials"] if role in r["roles"]} for role in pm.LOCKS
         }
@@ -116,7 +126,7 @@ class PythonMaterialsTests(unittest.TestCase):
         self.assertEqual(sets["build-tools"], {"setuptools", "wheel", "packaging"})
         self.assertEqual(sets["sources"], {"psycopg-c", "python-ldap"})
         self.assertEqual(sets["bootstrap"], {"pip"})
-        self.assertEqual(sets["native-test"], {"pillow"})
+        self.assertEqual(sets["native-test"], set())
         self.assertEqual(
             next(r for r in m["materials"] if r["name"] == "psycopg-c")["sha256"],
             "30183897f5fe7ff4375b7dfcec9d44dfe8a5e009080addc1626889324a9eb1ed",
@@ -134,7 +144,7 @@ class PythonMaterialsTests(unittest.TestCase):
                 row = next(r for r in m["materials"] if r["name"] == name)
                 self.assertIn(row["sha256"], line)
 
-    def test_original_linux_markers_versions_and_native_test_unchanged(self):
+    def test_original_linux_markers_versions_and_native_test_without_pillow(self):
         # Closed marker grammar avoids silently evaluating this Windows host.
         declarations = {}
         for line in (ROOT / "requirements.lock").read_text().splitlines():
@@ -151,7 +161,7 @@ class PythonMaterialsTests(unittest.TestCase):
             name, version = pin.split("==")
             declarations[name.lower()] = version
         self.assertEqual(declarations, pm.RUNTIME | pm.SOURCES)
-        self.assertIn("Pillow==13.0.0", (ROOT / "requirements-native-test.lock").read_text())
+        self.assertNotIn("Pillow", (ROOT / "requirements-native-test.lock").read_text())
         for old in (
             "requirements-directory.lock",
             "requirements-native-build.lock",
@@ -354,7 +364,7 @@ class PythonMaterialsTests(unittest.TestCase):
             ("build-tools", 3),
             ("bootstrap", 1),
             ("sources", 2),
-            ("native-test", 1),
+            ("native-test", 0),
         ):
             self.assertEqual(len(list((self.root / "fresh" / role).iterdir())), count)
         self.assertFalse(
@@ -530,7 +540,7 @@ class PythonMaterialsTests(unittest.TestCase):
                 [
                     "check-locks",
                     "--manifest",
-                    str(ROOT / "deploy/python-materials.linux-amd64.json"),
+                    str(ROOT / "deploy/python-materials.no-pillow.linux-amd64.json"),
                     "--locks",
                     str(ROOT),
                 ]
@@ -559,7 +569,7 @@ class PythonMaterialsTests(unittest.TestCase):
         self.assertNotIn("psycopg_c-3.2.10-*.whl", runtime)
         self.assertEqual(runtime.count("pip install --no-compile"), 3)
         for line in docker.splitlines():
-            if "pip install" in line or " -m pip " in line:
+            if "pip install" in line or "pip wheel" in line:
                 self.assertIn("RUN --network=none", line)
                 self.assertIn("--no-index", line)
                 self.assertIn("--require-hashes", line)

@@ -2,7 +2,8 @@
 
 import asyncio
 import base64
-from io import BytesIO
+import os
+import subprocess
 
 
 class PaintProof:
@@ -21,13 +22,22 @@ class PaintProof:
         return all(abs(actual - expected) <= 8 for actual, expected in zip(color, self.expected))
 
     def image(self, data):
-        from PIL import Image
-
-        with Image.open(BytesIO(data)) as image:
-            if image.format not in ("PNG", "JPEG") or image.width * image.height > 4 * 1024 * 1024:
-                raise AssertionError("Unexpected test-peer image shape")
-            pixels = image.convert("RGB").getcolors(maxcolors=4096) or []
-            self.matches = self.matches or any(self.color(color) for _, color in pixels)
+        if not isinstance(data, bytes) or not 0 < len(data) <= 4 * 1024 * 1024:
+            raise AssertionError("Unexpected test-peer image size")
+        helper = os.environ.get("PAMOLIVE_PAINT_PROOF_HELPER", "/opt/pamolive-test/paint-probe")
+        try:
+            result = subprocess.run(
+                [helper, *map(str, self.expected)],
+                input=data,
+                capture_output=True,
+                timeout=5,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise AssertionError("Test-peer image decoder unavailable") from exc
+        if result.returncode not in (0, 1) or result.stdout or result.stderr:
+            raise AssertionError("Unexpected test-peer image shape")
+        self.matches = self.matches or result.returncode == 0
 
     def observe(self, instruction):
         opcode, args = instruction.opcode, instruction.arguments

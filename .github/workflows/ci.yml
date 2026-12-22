@@ -594,10 +594,10 @@ jobs:
 
 
           def inputs(source):
-              spec = importlib.util.spec_from_file_location("p2_materials_gate", source / "deploy/python_materials.py")
+              spec = importlib.util.spec_from_file_location("p2_materials_gate", source / "deploy/python_materials_no_pillow.py")
               gate = importlib.util.module_from_spec(spec)
               spec.loader.exec_module(gate)
-              manifest, manifest_sha = gate.load_manifest(source / "deploy/python-materials.linux-amd64.json")
+              manifest, manifest_sha = gate.load_manifest(source / "deploy/python-materials.no-pillow.linux-amd64.json")
               gate.check_locks(manifest, source)
               rows = {row["name"]: row for row in manifest["materials"] if row["name"] in NAMES}
               require(set(rows) == NAMES and all(row["kind"] == "wheel" for row in rows.values()), "seven_public_wheels")
@@ -702,7 +702,7 @@ jobs:
                   built[name] = {"filename": wheel.name, "sha256": sha(wheel), "size": wheel.stat().st_size}
               expected = {"build": {"pip": rows["pip"]["version"], **{name: rows[name]["version"] for name in ("setuptools", "wheel", "packaging")}}, "envelope": {"pip": rows["pip"]["version"], "pamolive-vault-envelope": "0.1.0a1", **{name: rows[name]["version"] for name in TEST_NAMES}}, "contracts": {"pip": rows["pip"]["version"], "pamolive-vault-contracts": "0.1.0a1"}}
               source_files = {path.relative_to(source).as_posix(): sha(path) for path in (source / "components").rglob("*") if path.is_file() and "__pycache__" not in path.parts and not path.name.endswith(".pyc")}
-              source_files.update({name: sha(source / name) for name in ("deploy/python_materials.py", "deploy/python-materials.linux-amd64.json", "requirements-bootstrap.lock", "requirements-python-build-tools-linux.lock", "requirements-p2-test-linux.lock")})
+              source_files.update({name: sha(source / name) for name in ("deploy/python_materials_no_pillow.py", "deploy/python-materials.no-pillow.linux-amd64.json", "requirements-bootstrap.lock", "requirements-python-build-tools-linux.lock", "requirements-p2-test-linux.lock")})
               revision = os.environ.get("GITHUB_SHA")
               require(revision is None or re.fullmatch(r"[0-9a-f]{40}", revision), "source_revision")
               proof = {"schema": "pamolive.p2-installed-libraries.v1", "ci_source_revision": revision, "controller_sha256": sha(Path(__file__)), "source_files_sha256": source_files, "manifest_sha256": manifest_sha, "public_wheels": {row["filename"]: row["sha256"] for row in rows.values()}, "built_wheels": built, "venvs": {}, "tests": {}, "build_verified": False, "attestation_verified": False, "authority_created": False}
@@ -784,7 +784,8 @@ jobs:
       github.repository == 'pamolive/PamOlive-Platform' &&
       ((github.event_name == 'push' &&
         (github.ref == 'refs/heads/main' ||
-         github.ref == 'refs/heads/agent/p1-g-headless')) ||
+         github.ref == 'refs/heads/agent/p1-g-headless' ||
+         github.ref == 'refs/heads/agent/pillow-test-decoder-20261222')) ||
        (github.event_name == 'pull_request' &&
         (github.head_ref == 'agent/p1-g-headless' ||
          github.head_ref == 'agent/p1g-main-headless-gate' ||
@@ -836,7 +837,12 @@ jobs:
           umask 077
           test -x /opt/google/chrome/chrome
           timeout --kill-after=15s 120s sudo -n /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get update
-          timeout --kill-after=15s 240s sudo -n /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --no-install-recommends libnss3-tools build-essential libldap2-dev libsasl2-dev libssl-dev libpq-dev
+          timeout --kill-after=15s 240s sudo -n /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --no-install-recommends libnss3-tools build-essential libldap2-dev libsasl2-dev libssl-dev libpq-dev libpng-dev libjpeg-dev
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong \
+            -D_FORTIFY_SOURCE=2 -fPIE -pie -Wl,-z,relro,-z,now \
+            "$RUNNER_TEMP/p1g-source/tests/fixtures/paint_probe.c" -lpng -ljpeg \
+            -o "$RUNNER_TEMP/paint-probe"
+          python -B -S "$RUNNER_TEMP/p1g-source/qualification/paint_decoder/test_probe.py" "$RUNNER_TEMP/paint-probe"
           python -m venv "$RUNNER_TEMP/p1g-venv"
           "$RUNNER_TEMP/p1g-venv/bin/python" -m pip --disable-pip-version-check install -r "$RUNNER_TEMP/p1g-source/requirements-dev.lock"
           "$RUNNER_TEMP/p1g-venv/bin/python" -m pip --disable-pip-version-check install --only-binary=:all: --no-deps --require-hashes -r "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/requirements-headless-linux-cp312.lock"
@@ -1307,7 +1313,9 @@ jobs:
             "$RUNNER_TEMP/p1g-source/qualification/p1g_headless/run_lab.py" --native
       - name: Build and verify the sealed test-only RDP image
         if: >-
-          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'push' &&
+           (github.ref == 'refs/heads/main' ||
+            github.ref == 'refs/heads/agent/pillow-test-decoder-20261222')) ||
           (github.event_name == 'pull_request' &&
            (github.head_ref == 'agent/p1g-main-headless-gate' ||
             github.head_ref == 'agent/p1g-mandate-withdrawal' ||
@@ -1336,7 +1344,9 @@ jobs:
             pamolive-platform:native-test -m deploy.check_native_rdp
       - name: Exercise browser to WSS to a disposable RDP target
         if: >-
-          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'push' &&
+           (github.ref == 'refs/heads/main' ||
+            github.ref == 'refs/heads/agent/pillow-test-decoder-20261222')) ||
           (github.event_name == 'pull_request' &&
            (github.head_ref == 'agent/p1g-main-headless-gate' ||
             github.head_ref == 'agent/p1g-mandate-withdrawal' ||
@@ -1352,6 +1362,7 @@ jobs:
           PAMOLIVE_P1G_DISPOSABLE: '1'
           P1G_NATIVE_DISPOSABLE: '1'
           P1G_RDP_DISPOSABLE: '1'
+          PAMOLIVE_PAINT_PROOF_HELPER: ${{ runner.temp }}/paint-probe
           P1G_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
         run: |
           set -euo pipefail

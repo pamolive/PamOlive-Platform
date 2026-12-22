@@ -3,9 +3,14 @@
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 FIXTURES = Path(__file__).with_name("fixtures")
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from tests.fixtures.paint import PaintProof  # noqa: E402
 
 
 class PaintProbeTests(unittest.TestCase):
@@ -49,6 +54,22 @@ class PaintProbeTests(unittest.TestCase):
                 [str(self.binary), *color], input=b"", capture_output=True, timeout=5, check=False
             )
             self.assertEqual(result.returncode, 2)
+
+    def test_paint_proof_integration_and_fail_closed(self):
+        with patch.dict("os.environ", {"PAMOLIVE_PAINT_PROOF_HELPER": str(self.binary)}):
+            for name in ("match.png", "match.jpg"):
+                proof = PaintProof()
+                proof.image((FIXTURES / name).read_bytes())
+                self.assertTrue(proof.matches, name)
+            proof = PaintProof()
+            proof.image((FIXTURES / "highcolors.png").read_bytes())
+            self.assertFalse(proof.matches)
+            for data in (b"", b"BMnot-an-image", b"x" * (4 * 1024 * 1024 + 1)):
+                with self.subTest(length=len(data)), self.assertRaises(AssertionError):
+                    PaintProof().image(data)
+        with patch.dict("os.environ", {"PAMOLIVE_PAINT_PROOF_HELPER": "/missing/paint-probe"}):
+            with self.assertRaises(AssertionError):
+                PaintProof().image((FIXTURES / "match.png").read_bytes())
 
 
 if __name__ == "__main__":

@@ -1,2 +1,2 @@
-# Additional test-image dependency; not installed in the production image.
-Pillow==13.0.0
+# The native test image uses the bounded test-only PNG/JPEG decoder.
+# No additional Python test-image dependency.

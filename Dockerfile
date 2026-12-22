@@ -111,7 +111,8 @@ ARG LIBPQ_DEBIAN_VERSION
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends build-essential libldap2-dev libsasl2-dev libpq-dev=${LIBPQ_DEBIAN_VERSION} libpq5=${LIBPQ_DEBIAN_VERSION} && rm -rf /var/lib/apt/lists/*
 RUN --network=none test "$(dpkg-query --show --showformat='${Version}' libexpat1)" = '2.10.0-1+pamolive5' && test "$(dpkg-query --show --showformat='${Version}' libexpat1-dev)" = '2.10.0-1+pamolive5'
 COPY requirements-bootstrap.lock requirements-python-runtime-linux.lock requirements-python-build-tools-linux.lock requirements-python-native-sources-linux.lock requirements-python-native-test-linux.lock /tmp/
-COPY deploy/python_materials.py deploy/python-materials.linux-amd64.json /tmp/
+COPY deploy/python_materials_no_pillow.py /tmp/python_materials.py
+COPY deploy/python-materials.no-pillow.linux-amd64.json /tmp/python-materials.linux-amd64.json
 RUN python /tmp/python_materials.py acquire --manifest /tmp/python-materials.linux-amd64.json --locks /tmp --output /opt/python-inputs
 RUN --network=none export PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/python-inputs/bootstrap --only-binary=:all: --no-deps --require-hashes -r /tmp/requirements-bootstrap.lock && python -m pip install --no-compile --no-cache-dir --no-index --find-links=/opt/python-inputs/build-tools --only-binary=:all: --no-deps --require-hashes -r /tmp/requirements-python-build-tools-linux.lock && python -m pip wheel --no-cache-dir --no-index --find-links=/opt/python-inputs/sources --no-binary=:all: --no-build-isolation --check-build-dependencies --no-deps --require-hashes --wheel-dir /opt/directory-wheels -r /tmp/requirements-python-native-sources-linux.lock && python /tmp/python_materials.py capture-derived --manifest /tmp/python-materials.linux-amd64.json --locks /tmp --inputs /opt/python-inputs --wheels /opt/directory-wheels --output /opt/python-evidence && cp /tmp/python-materials.linux-amd64.json /tmp/requirements-bootstrap.lock /tmp/requirements-python-*.lock /opt/python-evidence/
 
@@ -185,9 +186,11 @@ COPY --from=snapshot-check /usr/share/pamolive/expat4/snapshot.json /usr/share/p
 
 FROM guacd-builder AS native-test-builder
 COPY tests/fixtures/rdp_fixture.c /tmp/rdp_fixture.c
+COPY tests/fixtures/paint_probe.c /tmp/paint_probe.c
 COPY tests/fixtures/winpr_jansson_regression.c /tmp/winpr_jansson_regression.c
 COPY deploy/jansson_oracle_identity.py /tmp/jansson_oracle_identity.py
 RUN mkdir -p /opt/pamolive-test && cc -O2 -Wall -Wextra -Werror -Wno-error=deprecated-declarations -pthread /tmp/rdp_fixture.c -o /opt/pamolive-test/rdp-fixture -Wl,-rpath,/opt/pamolive-freerdp/lib $(pkg-config --cflags --libs freerdp3 winpr3)
+RUN --network=none cc -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE -pie -Wl,-z,relro,-z,now /tmp/paint_probe.c -lpng -ljpeg -o /opt/pamolive-test/paint-probe
 
 RUN cc -O2 -Wall -Wextra -Werror /tmp/winpr_jansson_regression.c -o /opt/pamolive-test/winpr-jansson-regression -Wl,-rpath,/opt/pamolive-freerdp/lib $(pkg-config --cflags --libs freerdp3 winpr3) -lm
 RUN --network=none /opt/pamolive-test/winpr-jansson-regression > /opt/pamolive-test/winpr-jansson-regression.json && python /tmp/jansson_oracle_identity.py build /opt/pamolive-test/build-identity.json
@@ -204,9 +207,7 @@ RUN --network=none /tmp/json-backend-reference > /json-reference.jsonl && python
 FROM runtime AS native-test
 COPY --from=native-test-builder /opt/pamolive-test /opt/pamolive-test
 RUN --network=none /opt/pamolive-test/winpr-jansson-regression > /opt/pamolive-test/winpr-jansson-runtime.json && python deploy/jansson_oracle_identity.py runtime /opt/pamolive-test/runtime-identity.json
-COPY requirements-python-native-test-linux.lock /tmp/requirements-python-native-test-linux.lock
-COPY --from=directory-builder /opt/python-inputs/native-test /opt/python-native-test-wheels
-RUN --network=none python -m pip --isolated --disable-pip-version-check install --no-compile --no-cache-dir --no-index --find-links=/opt/python-native-test-wheels --only-binary=:all: --no-deps --require-hashes -r /tmp/requirements-python-native-test-linux.lock && python -m pip check && rm -r /opt/python-native-test-wheels
+RUN --network=none python -m pip check
 
 FROM scratch AS json-reference-data
 COPY --from=json-reference-test /json-reference.jsonl /json-reference.jsonl
