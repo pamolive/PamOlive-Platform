@@ -1,5 +1,6 @@
 """Browser-created RDP relay to an owned, synthetic CredSSP peer."""
 
+import binascii
 import os
 import re
 import ssl
@@ -29,6 +30,21 @@ from qualification.p1g_headless.browser_case import FACTS, TLS, P1GBrowser
 from qualification.p1g_headless.native_browser_case import unexpected_socket_pattern
 from tests.fixtures.paint import PaintProof
 from tests.test_identity_pam_journey import ingest_collector_observation
+
+
+def paint_rejection_category(exc):
+    """Keep a bounded failure category; never export frame bytes or exception text."""
+    if isinstance(exc, AssertionError):
+        return {
+            "Unexpected test-peer image size": "image_size",
+            "Test-peer image decoder unavailable": "decoder_unavailable",
+            "Unexpected test-peer image shape": "decoder_shape",
+        }.get(str(exc), "image_assertion")
+    if isinstance(exc, binascii.Error):
+        return "base64_rejected"
+    if isinstance(exc, (ValueError, TypeError)):
+        return "color_parse"
+    return "other_rejection"
 
 
 class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
@@ -255,8 +271,8 @@ class NativeP1GBrowserRDP(P1GBrowser, ASGILiveServerTestCase):
                             mark_invalid("forbidden_instruction")
                         try:
                             row["pixels"].observe(instruction)
-                        except Exception:
-                            mark_invalid("image_or_color_rejected")
+                        except Exception as exc:
+                            mark_invalid(paint_rejection_category(exc))
                             break
                 except Exception:
                     mark_invalid("parser_rejected")
