@@ -521,6 +521,32 @@ class Contracts(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 lab.guard({**env, **change}, platform="linux", uid=1001)
 
+    def test_rdp_worker_receives_only_owned_private_paint_decoder(self):
+        from qualification.p1g_headless import run_lab as controller
+
+        with tempfile.TemporaryDirectory() as tmp:
+            helper = Path(tmp) / "paint-probe"
+            env = {"RUNNER_TEMP": tmp, "PAMOLIVE_PAINT_PROOF_HELPER": str(helper)}
+            row = SimpleNamespace(st_mode=0o100700, st_uid=1001)
+            with (
+                mock.patch.object(Path, "resolve", lambda path, strict=False: path),
+                mock.patch.object(Path, "lstat", return_value=row),
+                mock.patch.object(os, "getuid", return_value=1001, create=True),
+            ):
+                self.assertEqual(controller.checked_paint_helper(env), str(helper))
+                for bad_env in ({**env, "PAMOLIVE_PAINT_PROOF_HELPER": ""},
+                                {**env, "PAMOLIVE_PAINT_PROOF_HELPER": str(Path(tmp) / "other")}):
+                    with self.subTest(bad_env=bad_env), self.assertRaisesRegex(
+                        ValueError, "owned_paint_decoder_required"
+                    ):
+                        controller.checked_paint_helper(bad_env)
+                for mode, owner in ((0o120700, 1001), (0o100755, 1001), (0o100700, 1002)):
+                    row.st_mode, row.st_uid = mode, owner
+                    with self.subTest(mode=mode, owner=owner), self.assertRaisesRegex(
+                        ValueError, "owned_paint_decoder_required"
+                    ):
+                        controller.checked_paint_helper(env)
+
     def test_PC_root_unknown_event_repo_branch_refused(self):
         for platform, uid in (("win32", 1001), ("linux", 0)):
             with self.subTest(platform=platform, uid=uid), self.assertRaises(ValueError):
